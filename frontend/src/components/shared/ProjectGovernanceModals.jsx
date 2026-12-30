@@ -97,15 +97,17 @@ export function ProposalWorkflowPanel({
   const [comment, setComment] = useState('');
   const [approvedBudget, setApprovedBudget] = useState('');
   const [decisionNo, setDecisionNo] = useState('');
+  const [contractNo, setContractNo] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const defaultBudget =
-      wf.proposedBudget > 0 ? wf.proposedBudget : Number(record?.budget || 0);
+      wf.proposedBudget > 0 ? wf.proposedBudget : Number(record?.schoolBudget || record?.budget || 0);
     setApprovedBudget(defaultBudget > 0 ? String(defaultBudget) : '');
-    setDecisionNo(wf.officialDecisionNo || '');
+    setDecisionNo(wf.officialDecisionNo || record?.assignmentDecisionNo || '');
+    setContractNo(record?.contractNumber || '');
     setComment('');
-  }, [record?._id, wf.proposedBudget, wf.officialDecisionNo, record?.budget]);
+  }, [record?._id, wf.proposedBudget, wf.officialDecisionNo, record?.budget, record?.schoolBudget, record?.assignmentDecisionNo, record?.contractNumber]);
 
   const handleFacultyAction = async (decision) => {
     if (decision === 'revision_requested' && comment.trim().length < 4) {
@@ -132,6 +134,7 @@ export function ProposalWorkflowPanel({
         decision,
         approvedBudget: Number(approvedBudget || 0),
         officialDecisionNo: decisionNo.trim(),
+        ...(refModule === 'M04' ? { contractNumber: contractNo.trim() } : {}),
         comment: comment.trim(),
       });
       setComment('');
@@ -307,9 +310,9 @@ export function ProposalWorkflowPanel({
               <p className="text-xs font-bold text-heading">
                 Phê duyệt chính thức &amp; Giao kinh phí thực hiện (Phòng QLKH&amp;XB)
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`grid grid-cols-1 ${refModule === 'M04' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                 <CurrencyInput
-                  label="Kinh phí phê duyệt chính thức (VNĐ)"
+                  label={refModule === 'M04' ? 'Ngân sách Trường cấp (VNĐ)' : 'Kinh phí hỗ trợ duyệt (VNĐ)'}
                   value={approvedBudget}
                   onValueChange={setApprovedBudget}
                 />
@@ -319,6 +322,14 @@ export function ProposalWorkflowPanel({
                   value={decisionNo}
                   onChange={(e) => setDecisionNo(e.target.value)}
                 />
+                {refModule === 'M04' && (
+                  <Input
+                    label="Số Hợp đồng NCKH ký kết"
+                    placeholder="VD: 48/2026/HĐ-KHCN-VHB"
+                    value={contractNo}
+                    onChange={(e) => setContractNo(e.target.value)}
+                  />
+                )}
               </div>
               <Textarea
                 rows={2}
@@ -361,6 +372,7 @@ export function OnlineProposalModal({
   onClose,
   refModule = 'M04',
   fieldOptions = [],
+  levelOptions = [],
   onSubmitProposal,
 }) {
   const user = useAuthStore((s) => s.user);
@@ -371,8 +383,18 @@ export function OnlineProposalModal({
   const [subType, setSubType] = useState(isM05 ? 'de_tai_nckh' : 'de_tai');
   const [level, setLevel] = useState('Cấp Trường');
   const [field, setField] = useState('Khoa học kỹ thuật và công nghệ');
+  const [researchTypes, setResearchTypes] = useState(['ung_dung']);
   const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [durationMonths, setDurationMonths] = useState('12');
   const [proposedBudget, setProposedBudget] = useState(isM05 ? '10000000' : '35000000');
+  const [counterpartBudget, setCounterpartBudget] = useState('');
+  const [counterpartSource, setCounterpartSource] = useState('');
+  const [partnerName, setPartnerName] = useState('');
+  const [urgencyAndOverview, setUrgencyAndOverview] = useState('');
+  const [methodology, setMethodology] = useState('');
+  const [scientificOut, setScientificOut] = useState('');
+  const [trainingOut, setTrainingOut] = useState('');
+  const [applicationOut, setApplicationOut] = useState('');
   const [members, setMembers] = useState([]);
   const [supervisors, setSupervisors] = useState([]);
   const [summary, setSummary] = useState('');
@@ -387,52 +409,85 @@ export function OnlineProposalModal({
     setSubType(isM05 ? 'de_tai_nckh' : 'de_tai');
     setLevel('Cấp Trường');
     setField(fieldOptions[0]?.value || 'Khoa học kỹ thuật và công nghệ');
+    setResearchTypes(['ung_dung']);
     setAcademicYear('2026-2027');
+    setDurationMonths('12');
     setProposedBudget(isM05 ? '10000000' : '35000000');
+    setCounterpartBudget('');
+    setCounterpartSource('');
+    setPartnerName('');
+    setUrgencyAndOverview('');
+    setMethodology('');
+    setScientificOut('');
+    setTrainingOut('');
+    setApplicationOut('');
     setSummary('');
     setKeywords('');
     setPendingFiles([]);
+
+    // Ưu tiên lấy đúng hồ sơ học thuật thật trong M03 (user.person) thay vì nhãn tài khoản hệ thống (VD: "Trưởng Khoa...")
+    const linkedPerson = user?.person || null;
 
     if (isM05) {
       if (user?.role === 'student') {
         setMembers([
           {
-            personId: user.personId || null,
-            fullName: user.fullName,
+            personId: linkedPerson?._id || user.personId || null,
+            code: linkedPerson?.code || '',
+            fullName: linkedPerson?.fullName || user.fullName,
             role: 'chu_nhiem',
           },
         ]);
         setSupervisors([]);
-      } else {
+      } else if (user?.role === 'lecturer' && linkedPerson) {
         setMembers([]);
-        setSupervisors(
-          user
-            ? [
-                {
-                  personId: user.personId || null,
-                  fullName: user.fullName,
-                  unitName: user.unit?.name || '',
-                  role: 'gvhd_1',
-                },
-              ]
-            : []
-        );
+        setSupervisors([
+          {
+            personId: linkedPerson._id,
+            code: linkedPerson.code || '',
+            fullName: linkedPerson.fullName,
+            academicDegree: linkedPerson.academicDegree || '',
+            unitName: user.unit?.name || '',
+            role: 'gvhd_1',
+          },
+        ]);
+      } else {
+        // Trưởng khoa / Chuyên viên mở form đăng ký hộ nhóm SV -> để trống ô GVHD để chọn đúng giảng viên trong Khoa
+        setMembers([]);
+        setSupervisors([]);
       }
+    } else if (linkedPerson && linkedPerson.personType !== 'student') {
+      setMembers([
+        {
+          personId: linkedPerson._id,
+          code: linkedPerson.code || '',
+          fullName: linkedPerson.fullName,
+          academicDegree: linkedPerson.academicDegree || '',
+          unitName: user?.unit?.name || '',
+          role: 'chu_nhiem',
+        },
+      ]);
+    } else if (user?.role === 'lecturer') {
+      setMembers([
+        {
+          personId: user.personId || null,
+          fullName: user.fullName,
+          unitName: user.unit?.name || '',
+          role: 'chu_nhiem',
+        },
+      ]);
     } else {
-      setMembers(
-        user
-          ? [
-              {
-                personId: user.personId || null,
-                fullName: user.fullName,
-                unitName: user.unit?.name || '',
-                role: 'chu_nhiem',
-              },
-            ]
-          : []
-      );
+      setMembers([]);
     }
   }, [open, isM05, user, fieldOptions]);
+
+  const toggleProposalResearchType = (val) => {
+    setResearchTypes((prev) => {
+      const exists = prev.includes(val);
+      const next = exists ? prev.filter((r) => r !== val) : [...prev, val];
+      return next.length > 0 ? next : ['ung_dung'];
+    });
+  };
 
   const handleSend = async (e) => {
     e?.preventDefault();
@@ -441,11 +496,15 @@ export function OnlineProposalModal({
       return;
     }
     if (summary.trim().length < 10) {
-      toast.warning('Vui lòng mô tả tóm tắt mục tiêu, nội dung và sản phẩm dự kiến của đề tài.');
+      toast.warning('Vui lòng mô tả mục tiêu nghiên cứu và nội dung thực hiện chính của đề tài.');
       return;
     }
-    if (isM05 && members.length === 0) {
-      toast.warning('Vui lòng chọn ít nhất 01 Sinh viên Chủ nhiệm thực hiện đề tài.');
+    if (members.length === 0) {
+      toast.warning(
+        isM05
+          ? 'Vui lòng chọn ít nhất 01 Sinh viên Chủ nhiệm thực hiện đề tài.'
+          : 'Vui lòng chọn Giảng viên Chủ nhiệm thực hiện đề tài.'
+      );
       return;
     }
 
@@ -470,8 +529,32 @@ export function OnlineProposalModal({
             titleEn: titleEn.trim(),
             level,
             field,
+            researchTypes,
             academicYear,
+            durationMonths: Number(durationMonths) || 12,
             proposedBudget: Number(proposedBudget || 0),
+            counterpartBudget: Number(counterpartBudget || 0),
+            counterpartSource: counterpartSource.trim(),
+            partnerOrganization: partnerName.trim() ? { name: partnerName.trim() } : undefined,
+            thesisDetails: {
+              urgencyAndOverview: urgencyAndOverview.trim(),
+              objectives: summary.trim(),
+              methodology: methodology.trim(),
+            },
+            outputs: {
+              scientific: {
+                enabled: Boolean(scientificOut.trim()),
+                description: scientificOut.trim(),
+              },
+              training: {
+                enabled: Boolean(trainingOut.trim()),
+                description: trainingOut.trim(),
+              },
+              application: {
+                enabled: Boolean(applicationOut.trim()),
+                description: applicationOut.trim(),
+              },
+            },
             members,
             summary: summary.trim(),
             keywords: keywords.trim(),
@@ -494,105 +577,215 @@ export function OnlineProposalModal({
     <Modal
       open={open}
       onClose={onClose}
-      size="xl"
+      size="2xl"
       title={
         isM05
-          ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên Trực tuyến'
-          : 'Đăng ký Đề xuất Đề tài / Nhiệm vụ KHCN Trực tuyến'
+          ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên (M05)'
+          : 'Đăng ký Thuyết minh Đề xuất Đề tài NCKH Giảng viên (M04)'
       }
-      description={`Quy trình 3 bước: Gửi đề xuất trực tuyến → Trưởng khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt & cấp kinh phí.`}
+      description={`Quy trình 3 cấp: Gửi thuyết minh đề xuất → Hội đồng Khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt Quyết định & ký Hợp đồng NCKH.`}
       footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>
             Hủy
           </Button>
           <Button size="sm" leftIcon={Send} loading={submitting} onClick={handleSend}>
-            Gửi Đề xuất lên Trưởng khoa sơ duyệt
+            Gửi Thuyết minh lên Trưởng khoa sơ duyệt
           </Button>
         </>
       }
     >
       <form onSubmit={handleSend} className="space-y-4">
         <Alert variant="info">
-          Đơn vị tiếp nhận sơ duyệt: <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>. Sau
-          khi gửi, bạn có thể theo dõi trực tiếp tiến độ duyệt cấp Khoa và cấp Trường ngay trên hệ
-          thống.
+          {isM05 ? (
+            <>
+              <strong>Hồ sơ NCKH Sinh viên (M05):</strong> Dành cho nhóm Sinh viên đăng ký dưới sự
+              bảo trợ chuyên môn của Giảng viên hướng dẫn. Đơn vị sơ duyệt:{' '}
+              <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>.
+            </>
+          ) : (
+            <>
+              <strong>Thuyết minh Đề tài NCKH Giảng viên (M04):</strong> Kê khai theo chuẩn quản lý
+              nhiệm vụ KHCN đại học (cấp quản lý, thời gian thực hiện theo tháng, dự toán ngân sách
+              Trường &amp; đối ứng, sản phẩm cam kết Dạng I – II – III). Đơn vị sơ duyệt:{' '}
+              <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>.
+            </>
+          )}
         </Alert>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <Select
-            label={isM05 ? 'Loại hình đề xuất SV' : 'Phân nhóm nhiệm vụ'}
-            value={subType}
-            onChange={(e) => setSubType(e.target.value)}
-            options={
-              isM05
-                ? [
-                    { value: 'de_tai_nckh', label: 'Đề tài NCKH Sinh viên' },
-                    { value: 'khoi_nghiep', label: 'Dự án Khởi nghiệp SV' },
-                    { value: 'khac', label: 'Hoạt động NCKH SV khác' },
-                  ]
-                : [
-                    { value: 'de_tai', label: 'Đề tài KHCN&ĐMST' },
-                    { value: 'nhiem_vu', label: 'Nhiệm vụ KHCN&ĐMST' },
-                  ]
-            }
-          />
-          <Select
-            label="Năm học đăng ký"
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            options={[
-              { value: '2026-2027', label: 'Năm học 2026–2027' },
-              { value: '2027-2028', label: 'Năm học 2027–2028' },
-            ]}
-          />
-          <CurrencyInput
-            label="Kinh phí đề xuất hỗ trợ (VNĐ)"
-            value={proposedBudget}
-            onValueChange={setProposedBudget}
-          />
-        </div>
+        {isM05 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <Select
+              label="Loại hình đề xuất SV"
+              value={subType}
+              onChange={(e) => setSubType(e.target.value)}
+              options={[
+                { value: 'de_tai_nckh', label: 'Đề tài NCKH Sinh viên' },
+                { value: 'khoi_nghiep', label: 'Dự án Khởi nghiệp SV' },
+                { value: 'khac', label: 'Hoạt động NCKH SV khác' },
+              ]}
+            />
+            <Select
+              label="Năm học đăng ký"
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              options={[
+                { value: '2026-2027', label: 'Năm học 2026–2027' },
+                { value: '2027-2028', label: 'Năm học 2027–2028' },
+              ]}
+            />
+            <CurrencyInput
+              label="Kinh phí đề xuất hỗ trợ (VNĐ)"
+              value={proposedBudget}
+              onValueChange={setProposedBudget}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+              <Select
+                label="Phân nhóm nhiệm vụ"
+                value={subType}
+                onChange={(e) => setSubType(e.target.value)}
+                options={[
+                  { value: 'de_tai', label: 'Đề tài NCKH Giảng viên' },
+                  { value: 'nhiem_vu', label: 'Nhiệm vụ KHCN&ĐMST đặt hàng' },
+                ]}
+              />
+              <Select
+                label="Cấp quản lý đề tài"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+                options={
+                  levelOptions.length > 0
+                    ? levelOptions
+                    : [
+                        { value: 'Cấp Khoa', label: 'Cấp Khoa / Cơ sở' },
+                        { value: 'Cấp Trường', label: 'Cấp Trường' },
+                        { value: 'Cấp Bộ / Tỉnh', label: 'Cấp Bộ / Tỉnh' },
+                        { value: 'Cấp Quốc gia', label: 'Cấp Quốc gia' },
+                      ]
+                }
+              />
+              <Select
+                label="Năm học đăng ký"
+                value={academicYear}
+                onChange={(e) => setAcademicYear(e.target.value)}
+                options={[
+                  { value: '2026-2027', label: 'Năm học 2026–2027' },
+                  { value: '2027-2028', label: 'Năm học 2027–2028' },
+                ]}
+              />
+              <Select
+                label="Thời gian thực hiện"
+                value={durationMonths}
+                onChange={(e) => setDurationMonths(e.target.value)}
+                options={[
+                  { value: '6', label: '06 tháng' },
+                  { value: '12', label: '12 tháng (Chuẩn cấp Trường)' },
+                  { value: '18', label: '18 tháng' },
+                  { value: '24', label: '24 tháng (Đề tài trọng điểm / Cấp Bộ)' },
+                  { value: '36', label: '36 tháng' },
+                ]}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <CurrencyInput
+                label="Dự toán Ngân sách Trường cấp"
+                value={proposedBudget}
+                onValueChange={setProposedBudget}
+              />
+              <CurrencyInput
+                label="Kinh phí đối ứng / Tài trợ ngoài"
+                value={counterpartBudget}
+                onValueChange={setCounterpartBudget}
+              />
+              <Input
+                label="Nguồn đối ứng & Đơn vị phối hợp"
+                value={partnerName || counterpartSource}
+                onChange={(e) => {
+                  setPartnerName(e.target.value);
+                  setCounterpartSource(e.target.value);
+                }}
+                placeholder="VD: Bệnh viện ĐK Hòa Bình / DN đối tác..."
+              />
+            </div>
+          </>
+        )}
 
         <Input
-          label="Tên đề tài đề xuất (Tiếng Việt)"
+          label="Tên đề tài nghiên cứu đề xuất (Tiếng Việt)"
           required
           value={titleVi}
           onChange={(e) => setTitleVi(e.target.value)}
-          placeholder="Nhập đầy đủ tên đề tài nghiên cứu đề xuất..."
+          placeholder="Nhập đầy đủ tên đề tài nghiên cứu theo chuẩn văn phong khoa học..."
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input
-            label="Tên tiếng Anh (Tùy chọn)"
+            label="Tên đề tài Tiếng Anh"
             value={titleEn}
             onChange={(e) => setTitleEn(e.target.value)}
-            placeholder="English title..."
+            placeholder="English research project title..."
           />
           {fieldOptions.length > 0 ? (
             <Select
-              label="Lĩnh vực nghiên cứu"
+              label="Lĩnh vực Khoa học & Công nghệ"
               value={field}
               onChange={(e) => setField(e.target.value)}
               options={fieldOptions}
             />
           ) : (
             <Input
-              label="Lĩnh vực nghiên cứu"
+              label="Lĩnh vực Khoa học & Công nghệ"
               value={field}
               onChange={(e) => setField(e.target.value)}
             />
           )}
         </div>
 
+        {!isM05 && (
+          <div>
+            <span className="block text-[13px] font-semibold text-heading mb-1.5">
+              Loại hình nghiên cứu KHCN
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'co_ban', label: 'Nghiên cứu cơ bản' },
+                { value: 'ung_dung', label: 'Nghiên cứu ứng dụng' },
+                { value: 'trien_khai', label: 'Triển khai thực nghiệm & Chuyển giao' },
+              ].map((rt) => {
+                const active = researchTypes.includes(rt.value);
+                return (
+                  <button
+                    key={rt.value}
+                    type="button"
+                    onClick={() => toggleProposalResearchType(rt.value)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-card text-muted-foreground border-border hover:text-heading'
+                    }`}
+                  >
+                    {rt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <PersonSnapshotPicker
           label={
             isM05
               ? 'Nhóm Sinh viên đăng ký thực hiện (01 SV Chủ nhiệm)'
-              : 'Nhóm Giảng viên / Thành viên thực hiện (01 Chủ nhiệm)'
+              : 'Nhóm Giảng viên & Nghiên cứu viên thực hiện (01 Chủ nhiệm đề tài)'
           }
           items={members}
           onChange={setMembers}
-          personTypeFilter={isM05 ? 'student' : undefined}
+          studentMode={isM05}
+          personTypeFilter={isM05 ? 'student' : 'lecturer'}
           defaultRole="chu_nhiem"
           roleOptions={
             isM05
@@ -604,7 +797,7 @@ export function OnlineProposalModal({
                   { value: 'chu_nhiem', label: 'Chủ nhiệm đề tài' },
                   { value: 'thu_ky', label: 'Thư ký khoa học' },
                   { value: 'thanh_vien_chinh', label: 'Thành viên chính' },
-                  { value: 'thanh_vien', label: 'Thành viên' },
+                  { value: 'thanh_vien', label: 'Thành viên tham gia' },
                 ]
           }
         />
@@ -623,20 +816,71 @@ export function OnlineProposalModal({
           />
         )}
 
+        {!isM05 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Textarea
+              label="Tính cấp thiết & Tổng quan tình hình nghiên cứu"
+              rows={2}
+              value={urgencyAndOverview}
+              onChange={(e) => setUrgencyAndOverview(e.target.value)}
+              placeholder="Nêu khoảng trống nghiên cứu trong/ngoài nước và nhu cầu thực tiễn tại Trường/địa phương..."
+            />
+            <Textarea
+              label="Cách tiếp cận & Phương pháp nghiên cứu"
+              rows={2}
+              value={methodology}
+              onChange={(e) => setMethodology(e.target.value)}
+              placeholder="Phương pháp thu thập dữ liệu, mô hình thực nghiệm, cỡ mẫu khảo sát..."
+            />
+          </div>
+        )}
+
         <Textarea
-          label="Tóm tắt tính cấp thiết, mục tiêu nghiên cứu & sản phẩm dự kiến *"
+          label={
+            isM05
+              ? 'Tóm tắt tính cấp thiết, mục tiêu nghiên cứu & sản phẩm dự kiến của nhóm SV'
+              : 'Mục tiêu nghiên cứu & Nội dung triển khai chủ yếu'
+          }
           rows={3}
           required
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
-          placeholder="Trình bày mục tiêu, phương pháp và sản phẩm đầu ra cam kết để Hội đồng Khoa sơ duyệt..."
+          placeholder="Trình bày mục tiêu tổng quát, mục tiêu cụ thể và các nội dung công việc theo giai đoạn..."
         />
+
+        {!isM05 && (
+          <div className="p-3.5 rounded-xl border border-border bg-surface-subtle space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-heading">
+              Sản phẩm Khoa học – Đào tạo – Ứng dụng cam kết khi nghiệm thu (Dạng I, II, III)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Input
+                label="Dạng I · Công bố Khoa học"
+                value={scientificOut}
+                onChange={(e) => setScientificOut(e.target.value)}
+                placeholder="VD: 01 bài Scopus/ISSN..."
+              />
+              <Input
+                label="Dạng II · Đào tạo & SHTT"
+                value={trainingOut}
+                onChange={(e) => setTrainingOut(e.target.value)}
+                placeholder="VD: Hướng dẫn 01 nhóm SV / Sách..."
+              />
+              <Input
+                label="Dạng III · Ứng dụng / Chuyển giao"
+                value={applicationOut}
+                onChange={(e) => setApplicationOut(e.target.value)}
+                placeholder="VD: Phần mềm, quy trình, báo cáo..."
+              />
+            </div>
+          </div>
+        )}
 
         <Input
           label="Từ khóa nghiên cứu"
           value={keywords}
           onChange={(e) => setKeywords(e.target.value)}
-          placeholder="VD: Trí tuệ nhân tạo, Dược liệu Hòa Bình, Khởi nghiệp xanh..."
+          placeholder="VD: Trí tuệ nhân tạo, Dược liệu Hòa Bình, Kinh tế số..."
         />
 
         <FormEvidenceSection

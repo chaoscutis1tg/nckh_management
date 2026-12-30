@@ -39,6 +39,41 @@ const hostOrgSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const partnerOrgSchema = new mongoose.Schema(
+  {
+    name: { type: String, trim: true, default: '' },
+    organizationType: { type: String, trim: true, default: '' }, // doanh_nghiep | benh_vien | so_ban_nganh | vien_truong | khac
+    contactPerson: { type: String, trim: true, default: '' },
+    phone: { type: String, trim: true, default: '' },
+    address: { type: String, trim: true, default: '' },
+    transferContent: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
+const extensionRecordSchema = new mongoose.Schema(
+  {
+    extensionNo: { type: Number, min: 1, max: 3, default: 1 },
+    decisionNo: { type: String, trim: true, default: '' },
+    previousEndDate: { type: Date, default: null },
+    extendedEndDate: { type: Date, default: null },
+    extendedMonths: { type: Number, min: 1, max: 24, default: 3 },
+    reason: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
+const thesisDetailsSchema = new mongoose.Schema(
+  {
+    urgencyAndOverview: { type: String, trim: true, default: '' },
+    objectives: { type: String, trim: true, default: '' },
+    scopeAndSubjects: { type: String, trim: true, default: '' },
+    methodology: { type: String, trim: true, default: '' },
+    expectedImpact: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const projectSchema = new mongoose.Schema(
   {
     code: {
@@ -104,6 +139,36 @@ const projectSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    durationMonths: {
+      type: Number,
+      min: 1,
+      max: 60,
+      default: 12,
+    },
+    contractNumber: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    contractSignedDate: {
+      type: Date,
+      default: null,
+    },
+    assignmentDecisionNo: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    assignmentDecisionDate: {
+      type: Date,
+      default: null,
+    },
+    midtermReportStatus: {
+      type: String,
+      enum: ['chua_den_ky', 'da_nop', 'dat_yeu_cau', 'can_bo_sung'],
+      default: 'chua_den_ky',
+    },
     unitId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Unit',
@@ -113,6 +178,18 @@ const projectSchema = new mongoose.Schema(
     hostOrganization: {
       type: hostOrgSchema,
       default: () => ({ name: 'Trường Đại học Victoria Hòa Bình' }),
+    },
+    partnerOrganization: {
+      type: partnerOrgSchema,
+      default: () => ({}),
+    },
+    thesisDetails: {
+      type: thesisDetailsSchema,
+      default: () => ({}),
+    },
+    extensions: {
+      type: [extensionRecordSchema],
+      default: [],
     },
     members: {
       type: [personSnapshotSchema],
@@ -136,6 +213,21 @@ const projectSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       default: 0,
+    },
+    schoolBudget: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    counterpartBudget: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    counterpartSource: {
+      type: String,
+      trim: true,
+      default: '',
     },
     disbursedAmount: {
       type: Number,

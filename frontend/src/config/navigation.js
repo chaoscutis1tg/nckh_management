@@ -69,10 +69,12 @@ export const NAV_GROUPS = [
     items: [
       {
         path: '/de-tai',
-        title: 'Đề tài & Nhiệm vụ KHCN',
+        title: 'Đề tài NCKH Giảng viên',
         titlesByRole: {
-          [ROLES.FACULTY_LEADER]: 'Đề tài KHCN của Khoa',
-          [ROLES.LECTURER]: 'Đề tài KHCN tham gia',
+          [ROLES.ADMIN]: 'Đề tài NCKH Giảng viên',
+          [ROLES.STAFF]: 'Đề tài NCKH Giảng viên',
+          [ROLES.FACULTY_LEADER]: 'Đề tài NCKH Giảng viên',
+          [ROLES.LECTURER]: 'Đề tài NCKH Giảng viên',
         },
         code: 'M04',
         icon: FolderKanban,
@@ -80,9 +82,11 @@ export const NAV_GROUPS = [
       },
       {
         path: '/nckh-sinh-vien',
-        title: 'NCKH Sinh viên',
+        title: 'Đề tài NCKH Sinh viên',
         titlesByRole: {
-          [ROLES.FACULTY_LEADER]: 'NCKH Sinh viên Khoa',
+          [ROLES.ADMIN]: 'Đề tài NCKH Sinh viên',
+          [ROLES.STAFF]: 'Đề tài NCKH Sinh viên',
+          [ROLES.FACULTY_LEADER]: 'Đề tài NCKH Sinh viên',
           [ROLES.LECTURER]: 'Hướng dẫn NCKH Sinh viên',
           [ROLES.STUDENT]: 'Đề tài NCKH & Khởi nghiệp',
         },

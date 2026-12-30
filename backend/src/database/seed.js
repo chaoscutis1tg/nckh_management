@@ -231,14 +231,40 @@ export async function ensureInitialSeedData() {
       field: 'Khoa học kỹ thuật và công nghệ',
       researchTypes: ['ung_dung', 'trien_khai'],
       academicYear: '2026-2027',
+      durationMonths: 12,
       startDate: new Date('2026-03-01'),
       endDate: new Date('2026-12-20'),
+      contractNumber: '01/2026/HĐ-KHCN-VHB',
+      contractSignedDate: new Date('2026-03-01'),
+      assignmentDecisionNo: '38/QĐ-VHB',
+      assignmentDecisionDate: new Date('2026-02-25'),
+      midtermReportStatus: 'dat_yeu_cau',
       unitId: cnttId,
       hostOrganization: {
         name: 'Trường Đại học Victoria Hòa Bình',
         email: 'qlkh@vhb.edu.vn',
         phone: '02183858888',
         headName: 'Ban Giám hiệu',
+      },
+      partnerOrganization: {
+        name: 'Phòng Quản lý Khoa học và Xuất bản – ĐH Victoria Hòa Bình',
+        organizationType: 'Đơn vị quản lý KHCN trong Trường',
+        contactPerson: 'ThS. Chuyên viên QLKH&XB',
+        phone: '02183858888',
+        address: 'TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Chuyển giao vận hành chính thức phần mềm quản lý 11 phân hệ dữ liệu NCKH toàn trường.',
+      },
+      thesisDetails: {
+        urgencyAndOverview:
+          'Chuẩn hóa và số hóa toàn diện quy trình quản lý đề tài giảng viên, đề tài sinh viên, công bố khoa học, giáo trình, giải ngân 2 phía và quy đổi giờ NCKH tại Trường ĐH Victoria Hòa Bình.',
+        objectives:
+          'Xây dựng hệ thống phần mềm Web tập trung đáp ứng 11 phân hệ nghiệp vụ (M01–M11) với khả năng truy xuất tức thì và xuất báo cáo chuẩn Nghị định 30/2020/NĐ-CP.',
+        scopeAndSubjects:
+          'Áp dụng cho Phòng QLKH&XB, các Khoa chuyên môn, đội ngũ giảng viên và sinh viên nghiên cứu khoa học toàn trường.',
+        methodology:
+          'Kiến trúc phân lớp RESTful API (Node.js/Express + MongoDB chỉ mục kép ESR) kết hợp giao diện React hiện đại tối ưu đa thiết bị.',
+        expectedImpact:
+          'Giảm 75% thời gian tổng hợp báo cáo định kỳ, minh bạch hóa đối soát kinh phí 2 phía và chuẩn hóa cơ sở dữ liệu kiểm định chất lượng đại học.',
       },
       members: [
         {

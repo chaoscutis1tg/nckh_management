@@ -1874,6 +1874,268 @@ export async function ensureComprehensive5YearVhbDataset() {
     }
   }
 
+  // Đồng bộ làm giàu toàn bộ trường chuyên sâu Đề tài NCKH Giảng viên (M04) cho cả dữ liệu 5 năm đã seed
+  const PARTNER_BY_UNIT_CODE = {
+    CNTT: [
+      {
+        name: 'Viễn thông Hòa Bình (VNPT Hòa Bình)',
+        organizationType: 'Doanh nghiệp Công nghệ – Viễn thông',
+        contactPerson: 'KS. Nguyễn Thành Nam – Phó Giám đốc Trung tâm CNTT',
+        phone: '02183852999',
+        address: 'Đường Trần Hưng Đạo, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Thử nghiệm tích hợp mô-đun phần mềm AI/IoT và chuyển giao tài liệu kiến trúc kỹ thuật.',
+      },
+      {
+        name: 'Trung tâm Công nghệ thông tin & Truyền thông – Sở TT&TT Hòa Bình',
+        organizationType: 'Đơn vị sự nghiệp Sở ban ngành',
+        contactPerson: 'ThS. Bùi Quang Huy',
+        phone: '02183854112',
+        address: 'Phường Phương Lâm, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Chuyển giao bộ quy trình bảo mật dữ liệu số và báo cáo thử nghiệm thực địa.',
+      },
+    ],
+    KTQT: [
+      {
+        name: 'Hiệp hội Doanh nghiệp Tỉnh Hòa Bình',
+        organizationType: 'Tổ chức Hiệp hội Doanh nghiệp',
+        contactPerson: 'Ông Lê Minh Tuấn – Ban Hỗ trợ SME',
+        phone: '02183856333',
+        address: 'Phường Đồng Tiến, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Chuyển giao bộ chỉ số đánh giá chuyển đổi số, quản trị ESG và cẩm nang logistics xanh.',
+      },
+      {
+        name: 'Trung tâm Khuyến công & Tư vấn Phát triển Công nghiệp Hòa Bình',
+        organizationType: 'Cơ quan xúc tiến thương mại địa phương',
+        contactPerson: 'ThS. Hoàng Thị Lan',
+        phone: '02183853771',
+        address: 'Đường Cù Chính Lan, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Ứng dụng mô hình phát triển thương hiệu nông sản OCOP trên sàn thương mại điện tử.',
+      },
+    ],
+    YD: [
+      {
+        name: 'Bệnh viện Đa khoa Tỉnh Hòa Bình',
+        organizationType: 'Bệnh viện Đa khoa Tuyến Tỉnh',
+        contactPerson: 'BSCKII. Đinh Văn Hùng – Phòng Kế hoạch Tổng hợp',
+        phone: '02183896545',
+        address: 'Phường Đồng Tiến, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Phối hợp khảo sát lâm sàng, chuẩn hóa phác đồ chăm sóc điều dưỡng và dược lâm sàng.',
+      },
+      {
+        name: 'Trung tâm Kiểm soát Bệnh tật (CDC) Tỉnh Hòa Bình',
+        organizationType: 'Cơ sở Y tế Dự phòng Tuyến Tỉnh',
+        contactPerson: 'ThS.BS. Quách Thị Mai',
+        phone: '02183852418',
+        address: 'TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Chuyển giao tài liệu truyền thông y tế cộng đồng và quy trình sàng lọc dược liệu bản địa.',
+      },
+    ],
+    NNTT: [
+      {
+        name: 'Sở Tư pháp Tỉnh Hòa Bình',
+        organizationType: 'Cơ quan Quản lý Nhà nước địa phương',
+        contactPerson: 'ThS. Phạm Văn Kiên – Phòng Phổ biến GDPL',
+        phone: '02183852309',
+        address: 'Phường Phương Lâm, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Cung cấp báo cáo kiến nghị hoàn thiện pháp luật thương mại điện tử và bảo vệ dữ liệu cá nhân.',
+      },
+      {
+        name: 'Đài Phát thanh và Truyền hình Tỉnh Hòa Bình',
+        organizationType: 'Cơ quan Báo chí – Truyền thông',
+        contactPerson: 'Nhà báo Bùi Thu Hà',
+        phone: '02183852186',
+        address: 'TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Phối hợp sản xuất chuyên mục truyền thông số quảng bá văn hóa bản địa vùng Tây Bắc.',
+      },
+    ],
+    MTUD: [
+      {
+        name: 'Sở Văn hóa, Thể thao và Du lịch Tỉnh Hòa Bình',
+        organizationType: 'Cơ quan Quản lý Văn hóa – Du lịch',
+        contactPerson: 'ThS. Đinh Thị Thảo – Phòng Quản lý Du lịch',
+        phone: '02183852604',
+        address: 'Đại lộ Thịnh Lang, TP. Hòa Bình, Tỉnh Hòa Bình',
+        transferContent: 'Chuyển giao bộ nhận diện thương hiệu số và mẫu thiết kế sản phẩm du lịch cộng đồng Mai Châu.',
+      },
+      {
+        name: 'Hợp tác xã Dệt thổ cẩm & Du lịch Cộng đồng Bản Lác – Mai Châu',
+        organizationType: 'Hợp tác xã Văn hóa – Du lịch địa phương',
+        contactPerson: 'Nghệ nhân Hà Thị Vân',
+        phone: '0915246810',
+        address: 'Xã Chiềng Châu, Huyện Mai Châu, Tỉnh Hòa Bình',
+        transferContent: 'Ứng dụng họa tiết thổ cẩm Mường – Thái vào thiết kế thời trang và không gian nghỉ dưỡng xanh.',
+      },
+    ],
+  };
+
+  const METHODOLOGY_BY_UNIT = {
+    CNTT: 'Kết hợp nghiên cứu thực nghiệm phần mềm, huấn luyện và kiểm chứng mô hình học máy trên tập dữ liệu thực tế, kiểm thử hiệu năng – bảo mật và đánh giá thử nghiệm có đối chứng tại đơn vị triển khai.',
+    KTQT: 'Kết hợp nghiên cứu định tính (phỏng vấn sâu chuyên gia, thảo luận nhóm doanh nghiệp) và phân tích định lượng mô hình cấu trúc tuyến tính SEM/kinh tế lượng trên dữ liệu khảo sát thực địa tại tỉnh Hòa Bình.',
+    YD: 'Thiết kế nghiên cứu mô tả cắt ngang kết hợp can thiệp/thử nghiệm tiền lâm sàng tuân thủ quy chuẩn Đạo đức nghiên cứu Y sinh học, xử lý thống kê y học trên phần mềm SPSS/R.',
+    NNTT: 'Phương pháp phân tích luật học so sánh, tổng hợp án lệ/văn bản quy phạm pháp luật kết hợp khảo sát xã hội học và phân tích diễn ngôn truyền thông đa phương tiện.',
+    MTUD: 'Phương pháp điền dã mỹ thuật học – văn hóa bản địa, phác thảo tạo hình số 2D/3D, chế tác mẫu thử vật liệu bền vững và lấy ý kiến thẩm định của hội đồng nghệ thuật – doanh nghiệp du lịch.',
+  };
+
+  const allLecturerProjects = await Project.find({}).sort({ code: 1 }).lean();
+  const lecturerEnrichOps = [];
+
+  for (let idx = 0; idx < allLecturerProjects.length; idx += 1) {
+    const prj = allLecturerProjects[idx];
+    // Chỉ bổ sung cho các đề tài chưa có contractNumber & thesisDetails.objectives để đảm bảo idempotent
+    if (prj.contractNumber && prj.thesisDetails?.objectives) continue;
+
+    const uDoc = unitById.get(String(prj.unitId)) || unitByCode.get('CNTT');
+    const uCode = uDoc?.code || 'CNTT';
+    const yearNum = Number(String(prj.academicYear || '2026-2027').slice(0, 4)) || 2026;
+    const seqNo = String(idx + 1).padStart(2, '0');
+    const isApprovedLifecycle = !['de_xuat'].includes(prj.status);
+
+    const durationMonths =
+      prj.level === 'Cấp Quốc gia'
+        ? 24
+        : prj.level === 'Cấp Bộ/Tỉnh'
+          ? 18
+          : prj.level === 'Hợp tác Doanh nghiệp' && idx % 2 === 0
+            ? 18
+            : 12;
+
+    const startDt = prj.startDate
+      ? new Date(prj.startDate)
+      : new Date(`${yearNum}-09-15T00:00:00.000Z`);
+    const signedDt = new Date(startDt.getTime());
+    const decisionDt = new Date(startDt.getTime() - 5 * 24 * 3600 * 1000);
+
+    const contractNumber = isApprovedLifecycle
+      ? `${seqNo}/${yearNum}/HĐ-KHCN-VHB`
+      : '';
+    const assignmentDecisionNo = isApprovedLifecycle
+      ? `${120 + idx}/QĐ-VHB`
+      : '';
+
+    let midtermReportStatus = 'chua_den_ky';
+    if (prj.status === 'da_nghiem_thu') {
+      midtermReportStatus = 'dat_yeu_cau';
+    } else if (prj.status === 'dang_thuc_hien') {
+      const mPool = ['dat_yeu_cau', 'da_nop', 'chua_den_ky', 'can_bo_sung'];
+      midtermReportStatus = mPool[idx % mPool.length];
+    } else if (prj.status === 'tam_dung') {
+      midtermReportStatus = 'can_bo_sung';
+    }
+
+    // Cơ cấu nguồn kinh phí: Tổng budget giữ nguyên 100% để khớp tuyệt đối với phiếu Giải ngân đã lập
+    const totalBudget = Number(prj.budget) || 0;
+    const hasCounterpart =
+      totalBudget >= 40_000_000 &&
+      (prj.level === 'Hợp tác Doanh nghiệp' || prj.level === 'Cấp Bộ/Tỉnh' || idx % 4 === 0);
+    const counterpartBudget = hasCounterpart
+      ? Math.round((totalBudget * 0.3) / 1_000_000) * 1_000_000
+      : 0;
+    const schoolBudget = Math.max(0, totalBudget - counterpartBudget);
+    const counterpartSource = hasCounterpart
+      ? prj.level === 'Cấp Bộ/Tỉnh'
+        ? 'Ngân sách Sự nghiệp KH&CN Tỉnh Hòa Bình đồng tài trợ'
+        : 'Kinh phí đối ứng từ Doanh nghiệp / Đơn vị phối hợp thụ hưởng'
+      : '';
+
+    // Đơn vị đối tác phối hợp / thụ hưởng chuyển giao (~60% đề tài Giảng viên)
+    const partnerCandidates = PARTNER_BY_UNIT_CODE[uCode] || PARTNER_BY_UNIT_CODE.CNTT;
+    const attachPartner =
+      prj.level === 'Hợp tác Doanh nghiệp' ||
+      prj.level === 'Cấp Bộ/Tỉnh' ||
+      idx % 2 === 0;
+    const partnerOrganization = attachPartner
+      ? partnerCandidates[idx % partnerCandidates.length]
+      : {
+          name: '',
+          organizationType: '',
+          contactPerson: '',
+          phone: '',
+          address: '',
+          transferContent: '',
+        };
+
+    // Gia hạn tiến độ mẫu (~20% đề tài đã duyệt để kiểm thử thực tế gia hạn tối đa 2 lần)
+    const extensions = [];
+    if (isApprovedLifecycle && prj.endDate && idx % 5 === 1) {
+      const currentEnd = new Date(prj.endDate);
+      const prevEnd = new Date(currentEnd.getTime());
+      prevEnd.setUTCMonth(prevEnd.getUTCMonth() - 3);
+      const extDecisionDate = new Date(prevEnd.getTime() - 12 * 24 * 3600 * 1000);
+      extensions.push({
+        extensionNo: 1,
+        decisionNo: `${210 + idx}/QĐ-GH-QLKH`,
+        decisionDate: extDecisionDate,
+        extendedMonths: 3,
+        previousEndDate: prevEnd,
+        extendedEndDate: currentEnd,
+        reason:
+          'Bổ sung cỡ mẫu khảo sát thực địa tại đơn vị đối tác và chờ phản biện vòng 2 bài báo tạp chí chuyên ngành.',
+      });
+    }
+
+    const thesisDetails = {
+      urgencyAndOverview: `Xuất phát từ yêu cầu đổi mới chất lượng đào tạo gắn với thực tiễn phát triển kinh tế – xã hội tỉnh Hòa Bình và vùng Tây Bắc, nhiệm vụ "${prj.titleVi}" tổng quan hệ thống các công trình trong và ngoài nước giai đoạn 2020–${yearNum}, chỉ rõ khoảng trống nghiên cứu cần giải quyết tại ${uDoc?.name || 'Trường ĐH Victoria Hòa Bình'}.`,
+      objectives: `Xây dựng cơ sở lý luận, mô hình/quy trình thực nghiệm hoàn chỉnh và bộ sản phẩm ứng dụng phục vụ trực tiếp công tác giảng dạy đại học, chuyển giao công nghệ của ${uDoc?.name || 'Khoa chuyên môn'}.`,
+      scopeAndSubjects: `Phạm vi triển khai trong năm học ${prj.academicYear || '2026-2027'} (${durationMonths} tháng) tại Trường Đại học Victoria Hòa Bình${partnerOrganization.name ? ` và đơn vị phối hợp ${partnerOrganization.name}` : ''}.`,
+      methodology: METHODOLOGY_BY_UNIT[uCode] || METHODOLOGY_BY_UNIT.CNTT,
+      expectedImpact:
+        'Nâng cao năng lực nghiên cứu của đội ngũ giảng viên, đóng góp bài báo khoa học chuẩn Hội đồng Giáo sư Nhà nước / Scopus, đồng thời làm tài liệu tham khảo trực tiếp cho sinh viên và chuyển giao thực tiễn.',
+    };
+
+    const enrichedOutputs = {
+      scientific: {
+        enabled: true,
+        description:
+          prj.level === 'Cấp Quốc gia' || prj.level === 'Cấp Bộ/Tỉnh'
+            ? '01 bài báo quốc tế Scopus/WoS + 02 bài báo tạp chí tính điểm HĐGSNN + Báo cáo tổng kết'
+            : '01–02 bài báo đăng tạp chí khoa học chuyên ngành có ISSN (tính điểm HĐGSNN) + Báo cáo tổng kết',
+      },
+      training: {
+        enabled: true,
+        description:
+          idx % 3 === 0
+            ? 'Hướng dẫn 01 nhóm Sinh viên NCKH cùng hướng đề tài + Đăng ký 01 quyền tác giả/SHTT'
+            : 'Hỗ trợ hướng dẫn 01 nhóm Sinh viên NCKH / Khóa luận tốt nghiệp và bổ sung học liệu chuyên ngành',
+      },
+      application: {
+        enabled: Boolean(attachPartner || idx % 3 !== 2),
+        description: partnerOrganization.name
+          ? `Biên bản bàn giao sản phẩm/quy trình ứng dụng thực tế tại ${partnerOrganization.name}`
+          : 'Quy trình / Mô hình phần mềm triển khai phục vụ đào tạo và quản lý tại Trường ĐH Victoria Hòa Bình',
+      },
+    };
+
+    lecturerEnrichOps.push({
+      updateOne: {
+        filter: { _id: prj._id },
+        update: {
+          $set: {
+            durationMonths,
+            contractNumber,
+            contractSignedDate: isApprovedLifecycle ? signedDt : null,
+            assignmentDecisionNo,
+            assignmentDecisionDate: isApprovedLifecycle ? decisionDt : null,
+            midtermReportStatus,
+            schoolBudget,
+            counterpartBudget,
+            counterpartSource,
+            partnerOrganization,
+            thesisDetails,
+            extensions,
+            outputs: enrichedOutputs,
+          },
+        },
+      },
+    });
+  }
+
+  if (lecturerEnrichOps.length > 0) {
+    await Project.bulkWrite(lecturerEnrichOps, { ordered: false });
+    console.log(
+      `[Seed 5Y] Đã chuẩn hóa hồ sơ chuyên sâu Đề tài Giảng viên (Hợp đồng, Thuyết minh, Đối ứng, Đối tác & Gia hạn) cho ${lecturerEnrichOps.length} đề tài M04.`
+    );
+  }
+
   // Gắn trạng thái Quy trình Đề xuất trực tuyến 3 cấp (A2) cho các đề tài ở trạng thái 'de_xuat' / 'thuyet_minh'
   const proposedProjects = await Project.find({
     deletedAt: null,

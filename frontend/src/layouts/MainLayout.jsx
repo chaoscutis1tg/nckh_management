@@ -62,6 +62,7 @@ export default function MainLayout() {
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine === false : false
   );
+  const sidebarNavRef = useRef(null);
   const notifRef = useRef(null);
 
   useEffect(() => {
@@ -269,13 +270,13 @@ export default function MainLayout() {
         />
       )}
 
-      {/* SIDEBAR CỐ ĐỊNH TOÀN CHIỀU CAO MÀN HÌNH (FIXED 100dvh) + HỖ TRỢ THU GỌN */}
+      {/* SIDEBAR CỐ ĐỊNH TOÀN CHIỀU CAO MÀN HÌNH (FIXED 100dvh · ỔN ĐỊNH KÍCH THƯỚC & VỊ TRÍ CUỘN) */}
       <aside
         aria-label="Điều hướng phân hệ NCKH VHB"
         onScroll={() => setHoveredTooltip(null)}
         className={`fixed inset-y-0 left-0 z-40 h-dvh w-72 ${
-          sidebarCollapsed ? 'lg:w-20' : 'lg:w-72'
-        } vhb-brand-gradient text-white flex flex-col overflow-hidden shadow-[4px_0_24px_rgba(20,27,69,0.12)] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:translate-x-0 ${
+          sidebarCollapsed ? 'lg:w-20' : 'lg:w-[296px]'
+        } vhb-brand-gradient text-white flex flex-col overflow-hidden overscroll-contain select-none shadow-[4px_0_24px_rgba(20,27,69,0.12)] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -342,8 +343,9 @@ export default function MainLayout() {
         )}
 
         <nav
+          ref={sidebarNavRef}
           onScroll={() => setHoveredTooltip(null)}
-          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden vhb-sidebar-scroll py-3.5 relative z-10 ${
+          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain vhb-sidebar-scroll py-3.5 relative z-10 ${
             sidebarCollapsed ? 'px-3 lg:px-2.5 space-y-4 lg:space-y-3' : 'px-3 space-y-4'
           }`}
         >
@@ -381,14 +383,14 @@ export default function MainLayout() {
                           onMouseLeave={() => setHoveredTooltip(null)}
                           aria-label={`${labelText} (${item.code})`}
                           className={({ isActive }) =>
-                            `group flex items-center rounded-xl text-[13px] font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-white ${
+                            `group flex items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white ${
                               sidebarCollapsed
                                 ? 'justify-between gap-2 px-3 py-2 lg:justify-center lg:px-0 lg:py-2.5'
                                 : 'justify-between gap-2 px-3 py-2'
                             } ${
                               isActive
                                 ? 'bg-white text-[#141B45] font-semibold shadow-[0_4px_14px_rgba(0,0,0,0.16)]'
-                                : 'text-slate-100/90 hover:bg-white/10 hover:text-white'
+                                : 'text-slate-100/90 font-medium hover:bg-white/10 hover:text-white'
                             }`
                           }
                         >
@@ -410,7 +412,7 @@ export default function MainLayout() {
                                   aria-hidden="true"
                                 />
                                 <span
-                                  className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}
+                                  className={`whitespace-nowrap truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}
                                 >
                                   {labelText}
                                 </span>
@@ -494,7 +496,7 @@ export default function MainLayout() {
       {/* VÙNG NỘI DUNG BÊN PHẢI: Co dãn tự động theo độ rộng Sidebar */}
       <div
         className={`min-h-dvh flex flex-col min-w-0 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-72'
+          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-[296px]'
         }`}
       >
         <header className="h-14 sm:h-16 bg-card/95 backdrop-blur-md border-b border-border/80 px-3 sm:px-6 lg:px-7 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 lg:static">

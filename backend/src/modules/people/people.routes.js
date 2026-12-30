@@ -136,6 +136,9 @@ router.get(
       unitName: p.unitId?.name || p.externalOrganization || '',
       email: p.email || '',
       phone: p.phone || '',
+      studentClass: p.studentClass || '',
+      cohort: p.cohort || '',
+      major: p.major || '',
     }));
 
     sendSuccess(res, { data: snapshots });

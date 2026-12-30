@@ -154,7 +154,13 @@ export function PersonSnapshotPicker({
                             {formatPersonWithDegree(s.academicDegree, s.fullName)}
                           </p>
                           <p className="text-[11px] text-muted-foreground truncate">
-                            {[s.code, s.unitName].filter(Boolean).join(' · ')}
+                            {[
+                              s.code,
+                              s.studentClass ? `Lớp ${s.studentClass}` : '',
+                              s.unitName,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </p>
                         </div>
                         <span className="text-[10px] font-semibold text-primary shrink-0">+ Chọn</span>

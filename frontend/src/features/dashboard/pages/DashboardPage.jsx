@@ -329,7 +329,7 @@ export default function DashboardPage() {
     : [
         {
           id: 'projects',
-          label: isLecturer ? 'Đề tài & HD Sinh viên' : 'Đề tài & Nhiệm vụ KHCN',
+          label: isLecturer ? 'Đề tài GV & HD Sinh viên' : 'Đề tài Giảng viên & SV',
           total: (counts.projects ?? 0) + (counts.studentProjects ?? 0),
           badge: 'M04 · M05',
           icon: FolderKanban,
@@ -339,12 +339,12 @@ export default function DashboardPage() {
           primaryPath: '/de-tai',
           metrics: [
             {
-              label: isLecturer ? 'Đề tài tham gia' : 'Đề tài GV/Trường',
+              label: isLecturer ? 'Đề tài GV tham gia' : 'Đề tài NCKH Giảng viên',
               value: counts.projects ?? 0,
               to: '/de-tai',
             },
             {
-              label: isLecturer ? 'Hướng dẫn SV' : 'NCKH Sinh viên',
+              label: isLecturer ? 'Hướng dẫn NCKH SV' : 'Đề tài NCKH Sinh viên',
               value: counts.studentProjects ?? 0,
               to: '/nckh-sinh-vien',
             },

@@ -35,7 +35,7 @@ import { Project, PROJECT_CATEGORIES, RESEARCH_TYPES } from './project.model.js'
 const router = Router();
 router.use(requireAuth, requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER, ROLES.LECTURER));
 const projectRepo = new BaseRepository(Project, {
-  defaultSearchFields: ['titleNormalized', 'code', 'leaderNameNormalized'],
+  defaultSearchFields: ['titleNormalized', 'code', 'leaderNameNormalized', 'contractNumber', 'assignmentDecisionNo'],
   scopeConfig: {
     allowUnitBrowse: true,
     personIdFields: ['members.personId', 'councilEvaluation.members.personId'],
@@ -399,6 +399,32 @@ const councilSchema = z
     }
   });
 
+const extensionItemSchema = z.object({
+  extensionNo: z.preprocess((v) => Number(v) || 1, z.number().int().min(1).max(3)),
+  decisionNo: z.string().trim().optional().default(''),
+  previousEndDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
+  extendedEndDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
+  extendedMonths: z.preprocess((v) => Number(v) || 3, z.number().int().min(1).max(24)),
+  reason: z.string().trim().optional().default(''),
+});
+
+const partnerOrgZod = z.object({
+  name: z.string().trim().optional().default(''),
+  organizationType: z.string().trim().optional().default(''),
+  contactPerson: z.string().trim().optional().default(''),
+  phone: z.string().trim().optional().default(''),
+  address: z.string().trim().optional().default(''),
+  transferContent: z.string().trim().optional().default(''),
+});
+
+const thesisDetailsZod = z.object({
+  urgencyAndOverview: z.string().trim().optional().default(''),
+  objectives: z.string().trim().optional().default(''),
+  scopeAndSubjects: z.string().trim().optional().default(''),
+  methodology: z.string().trim().optional().default(''),
+  expectedImpact: z.string().trim().optional().default(''),
+});
+
 const projectBodySchema = z
   .object({
     code: z.string().trim().min(2, 'Vui lòng nhập mã đề tài'),
@@ -412,6 +438,18 @@ const projectBodySchema = z
     academicYear: z.string().trim().optional().default('2026-2027'),
     startDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
     endDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
+    durationMonths: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? 12 : Number(v)),
+      z.number().int().min(1).max(60).optional().default(12)
+    ),
+    contractNumber: z.string().trim().optional().default(''),
+    contractSignedDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
+    assignmentDecisionNo: z.string().trim().optional().default(''),
+    assignmentDecisionDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
+    midtermReportStatus: z
+      .enum(['chua_den_ky', 'da_nop', 'dat_yeu_cau', 'can_bo_sung'])
+      .optional()
+      .default('chua_den_ky'),
     unitId: z.string().nullable().optional(),
     hostOrganization: z
       .object({
@@ -427,6 +465,9 @@ const projectBodySchema = z
         headName: z.string().trim().optional().default(''),
       })
       .optional(),
+    partnerOrganization: partnerOrgZod.optional(),
+    thesisDetails: thesisDetailsZod.optional(),
+    extensions: z.array(extensionItemSchema).max(3).optional().default([]),
     members: z.array(snapshotMemberSchema).min(1, 'Đề tài cần ít nhất 1 thành viên (Chủ nhiệm)'),
     councilEvaluation: councilSchema.optional(),
     outputs: z
@@ -437,6 +478,15 @@ const projectBodySchema = z
       })
       .optional(),
     budget: z.preprocess((v) => (v === '' || v === null || v === undefined ? 0 : Number(v)), z.number().min(0, 'Kinh phí phải là số không âm')),
+    schoolBudget: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      z.number().min(0).nullable().optional()
+    ),
+    counterpartBudget: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+      z.number().min(0).optional().default(0)
+    ),
+    counterpartSource: z.string().trim().optional().default(''),
     summary: z.string().trim().optional().default(''),
     keywords: z.string().trim().optional().default(''),
     expectedUpdatedAt: z.string().optional(),
@@ -692,11 +742,29 @@ const onlineProposeProjectSchema = z.object({
   field: z.string().trim().optional().default(''),
   researchTypes: z.array(z.enum(RESEARCH_TYPES)).optional().default(['ung_dung']),
   academicYear: z.string().trim().optional().default('2026-2027'),
+  durationMonths: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 12 : Number(v)),
+    z.number().int().min(3).max(60).optional().default(12)
+  ),
   unitId: z.string().nullable().optional(),
   proposedBudget: z.preprocess(
     (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
     z.number().min(0)
   ),
+  counterpartBudget: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+    z.number().min(0).optional().default(0)
+  ),
+  counterpartSource: z.string().trim().optional().default(''),
+  partnerOrganization: partnerOrgZod.optional(),
+  thesisDetails: thesisDetailsZod.optional(),
+  outputs: z
+    .object({
+      scientific: z.object({ enabled: z.boolean().default(false), description: z.string().default('') }).optional(),
+      training: z.object({ enabled: z.boolean().default(false), description: z.string().default('') }).optional(),
+      application: z.object({ enabled: z.boolean().default(false), description: z.string().default('') }).optional(),
+    })
+    .optional(),
   members: z.array(snapshotMemberSchema).optional().default([]),
   summary: z.string().trim().min(10, 'Vui lòng mô tả tóm tắt mục tiêu & sản phẩm dự kiến của đề xuất'),
   keywords: z.string().trim().optional().default(''),
@@ -714,6 +782,7 @@ const officeApproveBodySchema = z.object({
     z.number().min(0)
   ),
   officialDecisionNo: z.string().trim().optional().default(''),
+  contractNumber: z.string().trim().optional().default(''),
   comment: z.string().trim().optional().default(''),
 });
 
@@ -763,9 +832,16 @@ router.post(
         field: req.body.field,
         researchTypes: req.body.researchTypes,
         academicYear: req.body.academicYear,
+        durationMonths: req.body.durationMonths || 12,
         unitId: targetUnitId,
         members,
+        partnerOrganization: req.body.partnerOrganization || {},
+        thesisDetails: req.body.thesisDetails || {},
+        outputs: req.body.outputs || {},
         budget: 0,
+        schoolBudget: 0,
+        counterpartBudget: Number(req.body.counterpartBudget) || 0,
+        counterpartSource: req.body.counterpartSource || '',
         paymentStatus: 'khong_kinh_phi',
         summary: req.body.summary,
         keywords: req.body.keywords,
@@ -875,9 +951,24 @@ router.patch(
 
     if (isApproved) {
       doc.status = 'dang_thuc_hien';
-      doc.budget = approvedBudget;
-      doc.paymentStatus = approvedBudget > 0 ? 'chua_chi' : 'khong_kinh_phi';
-      if (!doc.startDate) doc.startDate = new Date();
+      doc.schoolBudget = approvedBudget;
+      doc.budget = approvedBudget + (Number(doc.counterpartBudget) || 0);
+      doc.paymentStatus = doc.budget > 0 ? 'chua_chi' : 'khong_kinh_phi';
+      if (req.body.officialDecisionNo) {
+        doc.assignmentDecisionNo = req.body.officialDecisionNo;
+        doc.assignmentDecisionDate = new Date();
+      }
+      if (req.body.contractNumber) {
+        doc.contractNumber = req.body.contractNumber;
+        doc.contractSignedDate = new Date();
+      }
+      if (!doc.startDate) {
+        doc.startDate = new Date();
+        const months = Number(doc.durationMonths) || 12;
+        const end = new Date(doc.startDate);
+        end.setMonth(end.getMonth() + months);
+        doc.endDate = end;
+      }
     } else {
       doc.status = 'de_xuat';
     }
@@ -944,18 +1035,35 @@ router.get(
   })
 );
 
+function normalizeBudgetFields(payload) {
+  const counterpart = Math.max(0, Number(payload.counterpartBudget) || 0);
+  const rawTotal = Math.max(0, Number(payload.budget) || 0);
+  const hasExplicitSchool =
+    payload.schoolBudget !== null && payload.schoolBudget !== undefined;
+  const school = hasExplicitSchool
+    ? Math.max(0, Number(payload.schoolBudget) || 0)
+    : Math.max(0, rawTotal - counterpart);
+  const finalTotal = hasExplicitSchool ? school + counterpart : Math.max(rawTotal, school + counterpart);
+  return {
+    ...payload,
+    schoolBudget: school,
+    counterpartBudget: counterpart,
+    budget: finalTotal,
+  };
+}
+
 router.post(
   '/',
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   validate({ body: projectBodySchema }),
   asyncHandler(async (req, res) => {
-    const payload = {
+    const payload = normalizeBudgetFields({
       ...req.body,
       code: req.body.code.toUpperCase(),
       unitId: req.body.unitId || null,
       councilEvaluation: normalizeCouncilGrade(req.body.councilEvaluation),
-    };
+    });
 
     const conflicts = detectCouncilMemberConflicts(payload.members, payload.councilEvaluation?.members);
     if (!payload.budget || Number(payload.budget) <= 0) {
@@ -990,12 +1098,12 @@ router.patch(
   validate({ body: projectBodySchema }),
   asyncHandler(async (req, res) => {
     const { expectedUpdatedAt, ...rest } = req.body;
-    const payload = {
+    const payload = normalizeBudgetFields({
       ...rest,
       code: rest.code.toUpperCase(),
       unitId: rest.unitId || null,
       councilEvaluation: normalizeCouncilGrade(rest.councilEvaluation),
-    };
+    });
 
     const currentDoc = await projectRepo.findByIdOrFail(req.params.id, { lean: true });
     assertSettlementLockNotViolated(currentDoc, payload, req.user);

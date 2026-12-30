@@ -1306,3 +1306,161 @@ test('[Black-Box 11] Toàn vẹn Liên kết CSDL khi Xóa/Sửa/Khôi phục & 
   });
   assert.equal(blockedDeletePaidProj.status, 409);
 });
+
+test('[Black-Box 12] Nghiệp vụ Chuyên sâu Đề tài NCKH Giảng viên (M04): Đề xuất Trực tuyến 3 cấp, Kinh phí Đối ứng, Hợp đồng KH&CN, Thuyết minh, Đơn vị Đối tác & Gia hạn Tiến độ', async () => {
+  const lecturerMe = await apiCall('/api/auth/me', { role: 'lecturer' });
+  const lecUser = lecturerMe.json.data;
+
+  // 1. Giảng viên gửi đề xuất trực tuyến Đề tài NCKH Giảng viên với kinh phí Trường + Đối ứng, Thuyết minh & Sản phẩm Loại I-II-III
+  const proposeRes = await apiCall('/api/projects/propose', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      recordCategory: 'de_tai',
+      level: 'Hợp tác Doanh nghiệp',
+      durationMonths: 18,
+      titleVi: 'Nghiên cứu nền tảng IoT & AI dự báo vi khí hậu nhà màng nông nghiệp công nghệ cao Hòa Bình',
+      titleEn: 'IoT and AI Microclimate Forecasting for Smart Greenhouses in Hoa Binh',
+      field: 'Khoa học kỹ thuật và công nghệ',
+      researchTypes: ['ung_dung', 'trien_khai'],
+      academicYear: '2026-2027',
+      unitId: String(lecUser.unitId?._id || lecUser.unitId || ''),
+      proposedBudget: 50_000_000,
+      counterpartBudget: 20_000_000,
+      counterpartSource: 'Công ty CP Nông nghiệp Công nghệ cao Tây Bắc tài trợ đối ứng',
+      members: [
+        {
+          personId: lecUser.personId || null,
+          fullName: lecUser.fullName,
+          academicDegree: 'Tiến sĩ',
+          unitName: 'Khoa Công nghệ Thông tin',
+          role: 'chu_nhiem',
+        },
+      ],
+      thesisDetails: {
+        urgencyAndOverview:
+          'Nhu cầu tự động hóa giám sát nhiệt ẩm nhà màng dưa lưới và cam công nghệ cao tại Hòa Bình.',
+        objectives: 'Xây dựng bộ cảm biến biên LoRaWAN kết hợp mô hình dự báo chuỗi thời gian LSTM.',
+        methodology: 'Thực nghiệm đối chứng tại 02 khu nhà màng diện tích 2.000m2 trong 18 tháng.',
+      },
+      summary:
+        'Xây dựng bộ cảm biến biên LoRaWAN kết hợp mô hình dự báo chuỗi thời gian LSTM ứng dụng cho nông nghiệp công nghệ cao Hòa Bình.',
+      outputs: {
+        scientific: { enabled: true, description: '01 bài báo quốc tế Scopus Q3 & 01 bài báo tạp chí HĐGSNN' },
+        training: { enabled: true, description: 'Hướng dẫn 01 nhóm Sinh viên NCKH & 01 đăng ký bản quyền phần mềm' },
+        application: { enabled: true, description: 'Chuyển giao trọn bộ trạm điều khiển IoT cho doanh nghiệp đối tác' },
+      },
+    },
+  });
+  assert.equal(proposeRes.status, 201);
+  const proposedProj = proposeRes.json.data;
+  assert.equal(proposedProj.proposalWorkflow.proposedBudget, 50_000_000);
+  assert.equal(proposedProj.counterpartBudget, 20_000_000);
+  assert.equal(proposedProj.durationMonths, 18);
+  assert.equal(proposedProj.proposalWorkflow.stage, 'faculty_review');
+
+  // 2. Trưởng khoa CNTT sơ duyệt Đồng ý trình Trường
+  const facultyReviewRes = await apiCall(`/api/projects/${proposedProj._id}/faculty-review`, {
+    method: 'PATCH',
+    role: 'faculty_leader',
+    body: {
+      decision: 'approved',
+      comment: 'Đề tài có tính ứng dụng thực tiễn cao và đã có cam kết vốn đối ứng doanh nghiệp.',
+    },
+  });
+  assert.equal(facultyReviewRes.status, 200);
+  assert.equal(facultyReviewRes.json.data.proposalWorkflow.stage, 'office_review');
+
+  // 3. Phòng QLKH&XB phê duyệt chính thức, cấp Số Hợp đồng KH&CN & Số QĐ giao nhiệm vụ
+  const officeApproveRes = await apiCall(`/api/projects/${proposedProj._id}/office-approve`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      decision: 'approved',
+      approvedBudget: 45_000_000,
+      officialDecisionNo: '268/QĐ-VHB',
+      contractNumber: '39/2026/HĐ-KHCN-VHB',
+      comment: 'Phê duyệt kinh phí Trường 45 triệu đồng + Đối ứng 20 triệu đồng, thời hạn 18 tháng.',
+    },
+  });
+  assert.equal(officeApproveRes.status, 200);
+  const approvedProj = officeApproveRes.json.data;
+  assert.equal(approvedProj.status, 'dang_thuc_hien');
+  assert.equal(approvedProj.contractNumber, '39/2026/HĐ-KHCN-VHB');
+  assert.equal(approvedProj.assignmentDecisionNo, '268/QĐ-VHB');
+  assert.equal(approvedProj.schoolBudget, 45_000_000);
+  assert.equal(approvedProj.counterpartBudget, 20_000_000);
+  assert.equal(approvedProj.budget, 65_000_000, 'Sau phê duyệt cấp Trường, tổng kinh phí phải bảo toàn phần vốn đối ứng');
+  assert.ok(approvedProj.startDate && approvedProj.endDate);
+
+  // 4. Cập nhật Đơn vị đối tác thụ hưởng, Báo cáo giữa kỳ & Lịch sử Gia hạn tiến độ lần 1
+  const updateLecturerProj = await apiCall(`/api/projects/${approvedProj._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: approvedProj.code,
+      recordCategory: approvedProj.recordCategory,
+      titleVi: approvedProj.titleVi,
+      titleEn: approvedProj.titleEn,
+      level: approvedProj.level,
+      status: approvedProj.status,
+      field: approvedProj.field,
+      researchTypes: approvedProj.researchTypes,
+      academicYear: approvedProj.academicYear,
+      durationMonths: approvedProj.durationMonths,
+      startDate: approvedProj.startDate,
+      endDate: '2028-09-30',
+      contractNumber: approvedProj.contractNumber,
+      contractSignedDate: approvedProj.contractSignedDate,
+      assignmentDecisionNo: approvedProj.assignmentDecisionNo,
+      assignmentDecisionDate: approvedProj.assignmentDecisionDate,
+      midtermReportStatus: 'dat_yeu_cau',
+      unitId: String(approvedProj.unitId?._id || approvedProj.unitId),
+      schoolBudget: approvedProj.schoolBudget,
+      counterpartBudget: approvedProj.counterpartBudget,
+      counterpartSource: approvedProj.counterpartSource,
+      partnerOrganization: {
+        name: 'Công ty CP Nông nghiệp Công nghệ cao Tây Bắc',
+        organizationType: 'Doanh nghiệp Nông nghiệp Công nghệ cao',
+        contactPerson: 'KS. Trần Quốc Tuấn',
+        phone: '0912888777',
+        address: 'Huyện Cao Phong, Tỉnh Hòa Bình',
+        transferContent: 'Lắp đặt và chuyển giao phần mềm dự báo vi khí hậu nhà màng thông minh.',
+      },
+      thesisDetails: {
+        ...approvedProj.thesisDetails,
+        expectedImpact: 'Tăng 18% năng suất canh tác nhà màng và tiết kiệm 25% lượng nước tưới nhỏ giọt.',
+      },
+      extensions: [
+        {
+          extensionNo: 1,
+          decisionNo: '312/QĐ-GH-QLKH',
+          decisionDate: '2028-05-15',
+          extendedMonths: 3,
+          previousEndDate: approvedProj.endDate,
+          extendedEndDate: '2028-09-30',
+          reason: 'Mở rộng thêm 01 vụ mùa thu hoạch để đối chứng độ chính xác mô hình AI.',
+        },
+      ],
+      outputs: approvedProj.outputs,
+      members: approvedProj.members,
+      expectedUpdatedAt: approvedProj.updatedAt,
+    },
+  });
+  assert.equal(updateLecturerProj.status, 200);
+  assert.equal(updateLecturerProj.json.data.midtermReportStatus, 'dat_yeu_cau');
+  assert.equal(
+    updateLecturerProj.json.data.partnerOrganization.name,
+    'Công ty CP Nông nghiệp Công nghệ cao Tây Bắc'
+  );
+  assert.equal(updateLecturerProj.json.data.extensions.length, 1);
+  assert.equal(updateLecturerProj.json.data.extensions[0].decisionNo, '312/QĐ-GH-QLKH');
+
+  // 5. Tra cứu nhanh đề tài Giảng viên theo Số Hợp đồng KH&CN
+  const searchByContract = await apiCall(
+    `/api/projects?actorGroup=lecturer&keyword=${encodeURIComponent('39/2026/HĐ-KHCN-VHB')}`,
+    { role: 'staff' }
+  );
+  assert.equal(searchByContract.status, 200);
+  assert.ok(searchByContract.json.data.some((p) => p._id === approvedProj._id));
+});

@@ -583,19 +583,19 @@ export default function StudentProjectsPage() {
         code="M05 · F02"
         title={
           isStudent
-            ? 'Đề tài NCKH & Khởi nghiệp của tôi'
+            ? 'Đề tài NCKH & Khởi nghiệp của Sinh viên'
             : isLecturer
-              ? 'Hướng dẫn Nghiên cứu Khoa học Sinh viên'
+              ? `Hướng dẫn Đề tài NCKH Sinh viên – ${user?.unit?.name || 'Khoa'}`
               : isFacultyLeader
                 ? `Đề tài NCKH Sinh viên – ${user?.unit?.name || 'Cấp Khoa'}`
-                : 'Đề tài NCKH Sinh viên'
+                : 'Quản lý Đề tài NCKH & Khởi nghiệp Sinh viên'
         }
         description={
           isStudent
-            ? 'Theo dõi đề tài NCKH & dự án khởi nghiệp của nhóm, tải báo cáo minh chứng và xác nhận nhận kinh phí hỗ trợ 2 phía.'
+            ? 'Không gian dành cho nhóm Sinh viên thực hiện đề tài NCKH & dự án khởi nghiệp (có GVHD đồng hành), nộp báo cáo và xác nhận kinh phí hỗ trợ 2 phía.'
             : isLecturer
-              ? 'Danh sách các đề tài NCKH và dự án khởi nghiệp sinh viên do giảng viên trực tiếp hướng dẫn.'
-              : 'Quản lý đề tài sinh viên, dự án khởi nghiệp, GVHD, giải thưởng các cấp và giải ngân kinh phí hỗ trợ xác nhận 2 phía.'
+              ? 'Theo dõi đề tài NCKH và dự án khởi nghiệp của các nhóm Sinh viên do giảng viên hướng dẫn trong Khoa.'
+              : 'Quản lý chuyên biệt hồ sơ NCKH & khởi nghiệp của Sinh viên (khác với M04 – Đề tài NCKH Giảng viên): nhóm SV thực hiện, GVHD, giải thưởng SV NCKH các cấp và kinh phí hỗ trợ.'
         }
         actions={
           <>
