@@ -10,9 +10,11 @@ node_modules/
 dist/
 build/
 
-# Uploaded evidence files (local dev)
+# Uploaded evidence files & automated database backups
 backend/uploads/*
 !backend/uploads/.gitkeep
+backups/*
+!backups/.gitkeep
 
 # Logs & OS files
 *.log

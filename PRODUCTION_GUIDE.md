@@ -9,9 +9,14 @@ Tài liệu hướng dẫn đóng gói và khởi chạy bản **Production** ho
   - **Khi chạy Backend (`cd backend && npm run dev` hoặc `npm run dev`)**: Tự động khởi chạy đồng thời cả **Backend API (`/api/*`)** lẫn **Frontend Vite HMR** ngay trên cổng **`3005`** (`http://localhost:3005`).
   - **Khi chạy Production (`npm run prod` hoặc `start-production.bat`)**: Giao diện React 19 đã nén tối ưu (`frontend/dist`) được phục vụ trực tiếp qua Express trên cổng **`3005`** kèm nén Gzip, Header bảo mật Helmet CSP và điều hướng SPA.
 - **Tương thích Đa thiết bị & Mạng LAN**: Tự động lắng nghe `0.0.0.0:3005` và hiển thị địa chỉ IP mạng nội bộ (`http://<IP_LAN>:3005`) để **Điện thoại, Máy tính bảng, Laptop và Máy tính để bàn** trong cùng mạng Trường/Phòng truy cập sử dụng ngay.
-- **Lưu trữ & Sao lưu tự động dài hạn**:
+- **Lưu trữ, Sao lưu tự động & Khôi phục thảm họa dài hạn**:
   - Tệp minh chứng vật lý phân vùng theo `backend/uploads/YYYY/MM` kết hợp dẫn link Cloud (`0 KB` DB).
-  - Cronjob chạy tự động lúc **`00:00` hằng đêm** (`Asia/Ho_Chi_Minh`), nén Gzip vào `backups/` và xoay vòng giữ đúng **5 bản gần nhất**.
+  - Cronjob chạy tự động lúc **`00:00` hằng đêm** (`Asia/Ho_Chi_Minh`), nén Gzip vào `backups/` và xoay vòng giữ đúng **5 bản gần nhất**, đồng thời hỗ trợ **Khôi phục 1-chạm (`.json` / `.json.gz`)** ngay trên giao diện `M01 – Hệ thống` mà vẫn bảo toàn mật khẩu tài khoản hiện có.
+- **Vận hành Thực tiễn Cấp Đại học**:
+  - **Cấp phát tài khoản hàng loạt (`Bulk Provisioning`)**: Tự động tạo hàng nghìn tài khoản Giảng viên / Sinh viên từ hồ sơ `M03` theo Mã GV / MSSV kèm gắn sẵn Khoa & liên kết hồ sơ.
+  - **Thu hồi phiên đăng nhập tức thì (`sessionVersion`)**: Khóa tài khoản, đổi quyền hoặc đặt lại mật khẩu có hiệu lực ngay lập tức trên mọi thiết bị.
+  - **Hoàn tác thông minh (`Ctrl + Z`) & Tìm nhanh (`Ctrl + K`)**: Hỗ trợ hoàn tác thao tác Thêm / Sửa / Xóa mềm hoặc quay lại trang trước đó.
+  - **Quy trình đăng ký đề tài 3 cấp, Chấm điểm Hội đồng, Giấy chứng nhận QR ISO/IEC 18004, Tự khóa sau quyết toán & Gửi Email nhắc hạn SMTP**.
 
 ---
 
@@ -42,7 +47,7 @@ docker compose up -d --build
 ---
 
 ## 3. Kiểm tra Chất lượng trước khi Lên Production
-Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **25 kịch bản Kiểm thử Hộp trắng & Hộp đen** trên đủ 5 vai trò + ESLint):
+Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **33 kịch bản Kiểm thử Hộp trắng & Hộp đen** trên đủ 5 vai trò + ESLint + Build Production):
 ```powershell
 npm test
 npm run build
