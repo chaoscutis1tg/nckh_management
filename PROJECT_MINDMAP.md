@@ -41,7 +41,7 @@ flowchart LR
 | Mã | Phân hệ & Biểu mẫu | Route Frontend | Tệp Trang Frontend (`frontend/src/features/...`) | Tệp API Backend (`backend/src/modules/...`) | Model & Collection | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **DASH** | Tổng quan, Đối sánh 5 Năm, Cảnh báo Định mức & Nhắc hạn Email SMTP (UC14) | `/` | `dashboard/pages/DashboardPage.jsx` | `system/system.routes.js`, `system/email.service.js` (`/dashboard/summary`, `/dashboard/analytics`, `/notifications/*`) | Tổng hợp `$facet` đa bảng | Hoàn thành |
-| **M01** | Hệ thống, Auth, Hoàn tác `Ctrl+Z`, Nhật ký, Lưu trữ & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx` | `system/auth.routes.js`, `system/users.routes.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
+| **M01** | Hệ thống, Auth tức thì (`sessionVersion`), Cấp tài khoản hàng loạt, Hoàn tác `Ctrl+Z`, Khôi phục Backup & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx` | `system/auth.routes.js`, `system/users.routes.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
 | **M02** | Đơn vị & Danh mục chuẩn | `/danh-muc` | `catalogs/pages/CatalogsPage.jsx` | `catalogs/catalogs.routes.js` | `unit.model.js` (`units`), `catalog.model.js` (`catalogs`) | Hoàn thành |
 | **M03** | Hồ sơ Nhân sự & Chuyên gia (**F07**) | `/ho-so-nhan-su` | `people/pages/PeoplePage.jsx` | `people/people.routes.js` | `person.model.js` (`people`: `lecturer`, `expert`, `student`) | Hoàn thành |
 | **M04** | Đề tài & Nhiệm vụ KHCN + Duyệt chi 2 phía (**F01**, UC11) | `/de-tai` | `projects/pages/ProjectsPage.jsx`, `projects/components/DisbursementWorkspace.jsx` | `projects/projects.routes.js`, `disbursements/disbursements.routes.js` | `project.model.js` (`projects`), `disbursement.model.js` (`disbursements`) | Hoàn thành |
@@ -62,6 +62,7 @@ flowchart LR
 Luôn import từ barrel `frontend/src/components/index.js`:
 
 - **Bố cục & Dữ liệu chuẩn bắt buộc**:
+  - `ErrorBoundary` (`src/components/shared/ErrorBoundary.jsx`): Bảo vệ chống trắng màn hình mức toàn ứng dụng và hướng dẫn tải lại gói giao diện khi nâng cấp phiên bản Production mới.
   - `DataTable` + `ViewModeToggle` + `useListViewMode` (`src/hooks/useListViewMode.js`): Hỗ trợ **2 chế độ hiển thị danh sách song song (`Dạng Thẻ Card` ↔ `Dạng Bảng Table`)** trên toàn bộ 11 phân hệ — tự động mặc định **`Dạng Thẻ (Card)` trên Điện thoại (`< 768px`)** (không cần cuộn ngang, đọc trọn tiêu đề & nút bấm) và **`Dạng Bảng (Table)` trên Laptop/PC (`>= 768px`)**, đồng thời cho phép người dùng bấm chuyển đổi tức thì và lưu riêng lựa chọn theo loại thiết bị. Mặc định `fillScreen={true}` & `bottomGap={20}` (đáy khung cách đáy màn hình đúng `20px`), luôn gắn `Pagination` ở đáy.
   - `Pagination`: Chọn `10 | 20 | 50 | 100` dòng/trang, nhảy số trang `1 … N`, nút Đầu/Trước/Sau/Cuối, chế độ `compact` cho danh sách con.
   - `SearchFilterBar`: Ô tìm kiếm kèm huy hiệu giữ `500ms` khi đang gõ + nút xóa nhanh + bộ lọc `Select`.

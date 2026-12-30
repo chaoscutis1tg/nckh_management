@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { BACKEND_ROOT_DIR, FRONTEND_DIST_DIR, PROJECT_ROOT_DIR } from '../src/config/env.js';
 import { UPLOAD_ROOT_DIR } from '../src/shared/middlewares/upload.middleware.js';
 import { BACKUP_ROOT_DIR } from '../src/modules/system/backup.cron.js';
+import { parseBackupBuffer } from '../src/modules/system/storage.service.js';
 import { suggestEvaluationGrade } from '../src/shared/utils/grading.js';
 import { normalizeVietnamese } from '../src/shared/utils/vietnamese.js';
 import {
@@ -511,4 +513,24 @@ test('[White-Box 09] Smart Undo Interceptor (Ctrl + Z) – Nhận diện chính 
   });
   assert.equal(deactivateUndo.entityKey, 'person');
   assert.equal(deactivateUndo.operation, 'deactivate');
+});
+
+test('[White-Box 10] Disaster Recovery Parser – Giải mã an toàn cả tệp Backup JSON thuần và Gzip (.json.gz), chặn tệp hỏng', () => {
+  const validPayload = {
+    backupMeta: { system: 'VHB', version: '1.0.0' },
+    collections: { units: [{ _id: '65f000000000000000000010', code: 'CNTT' }] },
+  };
+  const plainBuf = Buffer.from(JSON.stringify(validPayload), 'utf8');
+  const gzBuf = zlib.gzipSync(plainBuf);
+
+  assert.equal(parseBackupBuffer(plainBuf).collections.units[0].code, 'CNTT');
+  assert.equal(parseBackupBuffer(gzBuf).collections.units[0].code, 'CNTT');
+
+  // Chặn tệp rỗng, Gzip hỏng và JSON thiếu cấu trúc collections
+  assert.throws(() => parseBackupBuffer(Buffer.alloc(0)), (e) => e.statusCode === 400);
+  assert.throws(() => parseBackupBuffer(Buffer.from([0x1f, 0x8b, 0x00, 0xff])), (e) => e.statusCode === 400);
+  assert.throws(
+    () => parseBackupBuffer(Buffer.from(JSON.stringify({ hello: 'world' }), 'utf8')),
+    (e) => e.statusCode === 400
+  );
 });

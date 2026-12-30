@@ -2,13 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import multer from 'multer';
 import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
-import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import {
+  invalidateAuthUserCache,
+  requireAuth,
+  requirePermission,
+} from '../../shared/middlewares/auth.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
+import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
+import { Person } from '../people/person.model.js';
 import { User } from './user.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
@@ -22,8 +29,15 @@ import {
   buildFullDatabaseBackupPayload,
   cleanupOrphanUploadFiles,
   getSystemStorageOverview,
+  parseBackupBuffer,
+  restoreDatabaseFromBackupPayload,
   trimOldRoutineAuthLogs,
 } from './storage.service.js';
+
+const uploadBackupMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
 
 const router = Router();
 const userRepo = new BaseRepository(User, {
@@ -139,6 +153,7 @@ router.patch(
     }
 
     const updated = await userRepo.updateById(req.params.id, req.body, { actorId: req.user.sub });
+    invalidateAuthUserCache(updated._id);
 
     await recordAudit(req, {
       action: 'UPDATE',
@@ -168,10 +183,12 @@ router.post(
   asyncHandler(async (req, res) => {
     const user = await userRepo.findByIdOrFail(req.params.id);
     user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    user.sessionVersion = (user.sessionVersion || 1) + 1;
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
     user.updatedBy = req.user.sub;
     await user.save();
+    invalidateAuthUserCache(user._id);
 
     await recordAudit(req, {
       action: 'RESET_PASSWORD',
@@ -195,6 +212,7 @@ router.delete(
     }
 
     const deleted = await userRepo.softDelete(req.params.id, req.user.sub);
+    invalidateAuthUserCache(deleted._id);
 
     await recordAudit(req, {
       action: 'SOFT_DELETE',
@@ -214,6 +232,7 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_RESTORE),
   asyncHandler(async (req, res) => {
     const restored = await userRepo.restore(req.params.id, req.user.sub);
+    invalidateAuthUserCache(restored._id);
 
     await recordAudit(req, {
       action: 'RESTORE',
@@ -224,6 +243,167 @@ router.post(
     });
 
     sendSuccess(res, { message: 'Đã khôi phục tài khoản thành công.', data: restored });
+  })
+);
+
+// ================= CẤP PHÁT TÀI KHOẢN TỰ ĐỘNG HÀNG LOẠT TỪ HỒ SƠ NHÂN SỰ M03 =================
+
+const bulkProvisionSchema = z.object({
+  personType: z.enum(['lecturer', 'student']),
+  unitId: z.string().nullable().optional().default(''),
+  cohort: z.string().trim().optional().default(''),
+  defaultPassword: z.string().min(6, 'Mật khẩu khởi tạo tối thiểu 6 ký tự').max(64).default('Vhb@12345'),
+  dryRun: z.boolean().optional().default(false),
+});
+
+function buildSafeUsernameFromPersonCode(code = '') {
+  return String(code || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '');
+}
+
+router.post(
+  '/users/bulk-provision',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: bulkProvisionSchema }),
+  asyncHandler(async (req, res) => {
+    const { personType, unitId, cohort, defaultPassword, dryRun } = req.body;
+    const targetRole = personType === 'lecturer' ? ROLES.LECTURER : ROLES.STUDENT;
+
+    const personQuery = {
+      deletedAt: null,
+      isActive: { $ne: false },
+      personType,
+    };
+    if (unitId) personQuery.unitId = unitId;
+    if (cohort && personType === 'student') personQuery.cohort = cohort;
+
+    const [eligiblePeople, existingUsers] = await Promise.all([
+      Person.find(personQuery)
+        .select('_id code fullName email phone unitId cohort studentClass academicDegree')
+        .sort({ code: 1 })
+        .lean(),
+      User.find({})
+        .select('_id username personId')
+        .lean(),
+    ]);
+
+    const linkedPersonIds = new Set(
+      existingUsers.map((u) => (u.personId ? String(u.personId) : '')).filter(Boolean)
+    );
+    const takenUsernames = new Set(existingUsers.map((u) => String(u.username || '').toLowerCase()));
+
+    const candidates = [];
+    let alreadyHaveAccountCount = 0;
+
+    for (const p of eligiblePeople) {
+      if (linkedPersonIds.has(String(p._id))) {
+        alreadyHaveAccountCount += 1;
+        continue;
+      }
+      let uname = buildSafeUsernameFromPersonCode(p.code);
+      if (!uname || uname.length < 3) continue;
+      if (takenUsernames.has(uname)) {
+        alreadyHaveAccountCount += 1;
+        continue;
+      }
+      takenUsernames.add(uname);
+      candidates.push({
+        person: p,
+        username: uname,
+      });
+    }
+
+    if (dryRun) {
+      return sendSuccess(res, {
+        message: `Xem trước: Phát hiện ${candidates.length} ${
+          personType === 'lecturer' ? 'Giảng viên' : 'Sinh viên'
+        } chưa có tài khoản đăng nhập (đã bỏ qua ${alreadyHaveAccountCount} hồ sơ đã có tài khoản).`,
+        data: {
+          dryRun: true,
+          personType,
+          targetRole,
+          totalMatchedPeople: eligiblePeople.length,
+          alreadyHaveAccountCount,
+          toCreateCount: candidates.length,
+          sampleUsernames: candidates.slice(0, 12).map((c) => ({
+            username: c.username,
+            fullName: c.person.fullName,
+            code: c.person.code,
+          })),
+        },
+      });
+    }
+
+    if (candidates.length === 0) {
+      return sendSuccess(res, {
+        message: 'Tất cả nhân sự/sinh viên trong phạm vi đã chọn đều đã có tài khoản đăng nhập.',
+        data: {
+          dryRun: false,
+          createdCount: 0,
+          alreadyHaveAccountCount,
+        },
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(defaultPassword, 10);
+    const now = new Date();
+    const docsToInsert = candidates.map(({ person, username }) => ({
+      username,
+      passwordHash,
+      fullName: person.fullName,
+      fullNameNormalized: normalizeVietnamese(person.fullName),
+      role: targetRole,
+      unitId: person.unitId || null,
+      personId: person._id,
+      email: person.email || '',
+      phone: person.phone || '',
+      positionTitle:
+        personType === 'lecturer'
+          ? person.academicDegree || 'Giảng viên'
+          : person.studentClass
+            ? `Sinh viên lớp ${person.studentClass}`
+            : 'Sinh viên',
+      isActive: true,
+      sessionVersion: 1,
+      createdBy: req.user.sub,
+      updatedBy: req.user.sub,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const inserted = await User.insertMany(docsToInsert, { ordered: false });
+
+    await recordAudit(req, {
+      action: 'BULK_PROVISION_USERS',
+      module: 'M01',
+      targetCode: `PROVISION-${personType.toUpperCase()}`,
+      summary: `Cấp phát tự động hàng loạt ${inserted.length} tài khoản ${
+        personType === 'lecturer' ? 'Giảng viên' : 'Sinh viên'
+      } từ hồ sơ M03 (bỏ qua ${alreadyHaveAccountCount} tài khoản đã tồn tại)`,
+      changes: {
+        personType,
+        unitId: unitId || 'ALL',
+        cohort: cohort || 'ALL',
+        createdCount: inserted.length,
+        alreadyHaveAccountCount,
+      },
+    });
+
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: `Đã cấp phát tự động thành công ${inserted.length} tài khoản đăng nhập (${
+        personType === 'lecturer' ? 'Giảng viên' : 'Sinh viên'
+      }) theo Mã nhân sự/MSSV!`,
+      data: {
+        dryRun: false,
+        createdCount: inserted.length,
+        alreadyHaveAccountCount,
+        sampleUsernames: candidates.slice(0, 10).map((c) => c.username),
+      },
+    });
   })
 );
 
@@ -335,6 +515,72 @@ router.get(
     res.setHeader('Content-Type', 'application/gzip');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     return fs.createReadStream(targetPath).pipe(res);
+  })
+);
+
+router.post(
+  '/backup/restore-saved/:fileName',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  asyncHandler(async (req, res) => {
+    const fileName = String(req.params.fileName || '').trim();
+    if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) {
+      throw new ApiError(400, 'Tên tệp sao lưu không hợp lệ.');
+    }
+    const targetPath = path.resolve(BACKUP_ROOT_DIR, fileName);
+    if (!targetPath.startsWith(BACKUP_ROOT_DIR) || !fs.existsSync(targetPath)) {
+      throw new ApiError(404, 'Không tìm thấy tệp sao lưu trên máy chủ.');
+    }
+
+    const rawBuf = fs.readFileSync(targetPath);
+    const parsed = parseBackupBuffer(rawBuf);
+    const summary = await restoreDatabaseFromBackupPayload(parsed, {
+      actorUserId: req.user.sub,
+    });
+    invalidateAuthUserCache();
+
+    await recordAudit(req, {
+      action: 'RESTORE_BACKUP',
+      module: 'M01',
+      targetCode: fileName,
+      summary: `Khôi phục CSDL từ bản sao lưu máy chủ "${fileName}" (${summary.totalRestoredRecords} bản ghi trên ${summary.restoredCollectionsCount} bảng)`,
+      changes: summary,
+    });
+
+    sendSuccess(res, {
+      message: `Đã khôi phục thành công ${summary.totalRestoredRecords} bản ghi trên ${summary.restoredCollectionsCount} bảng dữ liệu từ bản sao lưu "${fileName}".`,
+      data: summary,
+    });
+  })
+);
+
+router.post(
+  '/backup/restore-upload',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  uploadBackupMemory.single('backupFile'),
+  asyncHandler(async (req, res) => {
+    if (!req.file || !req.file.buffer) {
+      throw new ApiError(400, 'Vui lòng chọn tệp sao lưu (.json hoặc .json.gz) để khôi phục.');
+    }
+    const parsed = parseBackupBuffer(req.file.buffer);
+    const summary = await restoreDatabaseFromBackupPayload(parsed, {
+      actorUserId: req.user.sub,
+    });
+    invalidateAuthUserCache();
+
+    await recordAudit(req, {
+      action: 'RESTORE_BACKUP',
+      module: 'M01',
+      targetCode: req.file.originalname,
+      summary: `Khôi phục CSDL từ tệp tải lên "${req.file.originalname}" (${summary.totalRestoredRecords} bản ghi trên ${summary.restoredCollectionsCount} bảng)`,
+      changes: summary,
+    });
+
+    sendSuccess(res, {
+      message: `Đã khôi phục thành công ${summary.totalRestoredRecords} bản ghi từ tệp sao lưu "${req.file.originalname}".`,
+      data: summary,
+    });
   })
 );
 

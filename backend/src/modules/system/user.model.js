@@ -140,6 +140,10 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    sessionVersion: {
+      type: Number,
+      default: 1,
+    },
   },
   {
     timestamps: true,

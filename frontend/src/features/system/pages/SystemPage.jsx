@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -19,6 +19,8 @@ import {
   Play,
   RefreshCw,
   Sparkles,
+  Upload,
+  Users,
 } from 'lucide-react';
 import {
   Badge,
@@ -98,6 +100,18 @@ export default function SystemPage() {
   const [cleaningOrphans, setCleaningOrphans] = useState(false);
   const [trimmingLogs, setTrimmingLogs] = useState(false);
   const [runningBackup, setRunningBackup] = useState(false);
+  const [restoreConfirmFile, setRestoreConfirmFile] = useState('');
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const backupUploadRef = useRef(null);
+
+  // Bulk Provision Accounts modal state
+  const [provisionOpen, setProvisionOpen] = useState(false);
+  const [provPersonType, setProvPersonType] = useState('lecturer');
+  const [provUnitId, setProvUnitId] = useState('');
+  const [provCohort, setProvCohort] = useState('');
+  const [provDefaultPw, setProvDefaultPw] = useState('Vhb@12345');
+  const [provPreview, setProvPreview] = useState(null);
+  const [provisioning, setProvisioning] = useState(false);
 
   const unitsQuery = useQuery({
     queryKey: ['units', 'all'],
@@ -182,6 +196,63 @@ export default function SystemPage() {
       toast.error(err.message);
     } finally {
       setRunningBackup(false);
+    }
+  };
+
+  const handleConfirmRestoreSaved = async () => {
+    if (!restoreConfirmFile) return;
+    setRestoringBackup(true);
+    try {
+      const res = await systemAdminApi.restoreSavedBackup(restoreConfirmFile);
+      toast.success(res.message, 'Khôi phục CSDL thành công');
+      setRestoreConfirmFile('');
+      queryClient.invalidateQueries();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
+  const handleUploadRestoreFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setRestoringBackup(true);
+    try {
+      const res = await systemAdminApi.restoreUploadedBackup(file);
+      toast.success(res.message, 'Khôi phục từ tệp tải lên thành công');
+      queryClient.invalidateQueries();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
+  const handleRunProvision = async (dryRun = true) => {
+    setProvisioning(true);
+    try {
+      const res = await systemAdminApi.bulkProvisionUsers({
+        personType: provPersonType,
+        unitId: provUnitId || '',
+        cohort: provPersonType === 'student' ? provCohort.trim() : '',
+        defaultPassword: provDefaultPw,
+        dryRun,
+      });
+      if (dryRun) {
+        setProvPreview(res.data);
+        toast.info(res.message);
+      } else {
+        toast.success(res.message, 'Cấp phát tài khoản hàng loạt');
+        setProvPreview(null);
+        setProvisionOpen(false);
+        queryClient.invalidateQueries({ queryKey: ['system'] });
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setProvisioning(false);
     }
   };
 
@@ -500,11 +571,30 @@ export default function SystemPage() {
         description="Quản lý phân quyền 5 vai trò (UC02), tra cứu nhật ký hoạt động (UC15), giám sát dung lượng cơ sở dữ liệu / đám mây và sao lưu toàn diện."
         actions={
           activeTab === 'users' ? (
-            <Button leftIcon={Plus} onClick={openCreateUser}>
-              Thêm tài khoản
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                leftIcon={Users}
+                onClick={() => {
+                  setProvPreview(null);
+                  setProvisionOpen(true);
+                }}
+              >
+                Cấp tài khoản hàng loạt (M03)
+              </Button>
+              <Button leftIcon={Plus} onClick={openCreateUser}>
+                Thêm tài khoản
+              </Button>
+            </>
           ) : activeTab === 'storage' ? (
             <>
+              <input
+                ref={backupUploadRef}
+                type="file"
+                accept=".json,.gz,application/json,application/gzip"
+                className="hidden"
+                onChange={handleUploadRestoreFile}
+              />
               <Button
                 variant="outline"
                 leftIcon={RefreshCw}
@@ -512,6 +602,14 @@ export default function SystemPage() {
                 onClick={() => storageQuery.refetch()}
               >
                 Làm mới dung lượng
+              </Button>
+              <Button
+                variant="secondary"
+                leftIcon={Upload}
+                loading={restoringBackup}
+                onClick={() => backupUploadRef.current?.click()}
+              >
+                Khôi phục từ tệp (.json / .gz)
               </Button>
               <Button
                 leftIcon={Download}
@@ -695,6 +793,9 @@ export default function SystemPage() {
                   { value: 'FINALIZE_CONVERSION', label: 'FINALIZE_CONVERSION' },
                   { value: 'AUTO_BACKUP', label: 'AUTO_BACKUP' },
                   { value: 'EXPORT_BACKUP', label: 'EXPORT_BACKUP' },
+                  { value: 'RESTORE_BACKUP', label: 'RESTORE_BACKUP' },
+                  { value: 'BULK_PROVISION_USERS', label: 'BULK_PROVISION_USERS' },
+                  { value: 'UNDO_ACTION', label: 'UNDO_ACTION' },
                   { value: 'STORAGE_MAINTENANCE', label: 'STORAGE_MAINTENANCE' },
                 ],
               },
@@ -768,16 +869,28 @@ export default function SystemPage() {
                   {storageData?.backupCron?.maxFiles ?? 5}):
                 </span>
                 {storageData.backupFiles.slice(0, 5).map((bf) => (
-                  <a
+                  <div
                     key={bf.fileName}
-                    href={systemAdminApi.buildSavedBackupFileUrl(bf.fileName)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card border border-border hover:border-primary text-heading hover:text-primary transition-colors font-mono text-[11px]"
-                    title={`Tạo lúc ${formatDateTimeVN(bf.createdAt)}`}
+                    className="inline-flex items-center rounded-lg bg-card border border-border overflow-hidden text-[11px]"
                   >
-                    <Download className="w-3 h-3 text-primary" />
-                    <span>{bf.fileName}</span>
-                    <span className="text-muted-foreground">({formatFileSize(bf.sizeBytes)})</span>
-                  </a>
+                    <a
+                      href={systemAdminApi.buildSavedBackupFileUrl(bf.fileName)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 hover:bg-accent-soft text-heading hover:text-primary transition-colors font-mono"
+                      title={`Tải về bản sao lưu lúc ${formatDateTimeVN(bf.createdAt)}`}
+                    >
+                      <Download className="w-3 h-3 text-primary" />
+                      <span>{bf.fileName}</span>
+                      <span className="text-muted-foreground">({formatFileSize(bf.sizeBytes)})</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setRestoreConfirmFile(bf.fileName)}
+                      title="Khôi phục CSDL về bản sao lưu này"
+                      className="px-2 py-1 border-l border-border bg-surface-subtle hover:bg-amber-50 dark:hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold transition-colors cursor-pointer"
+                    >
+                      Khôi phục
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -1012,9 +1125,134 @@ export default function SystemPage() {
         onClose={() => setDeletingUser(null)}
         onConfirm={handleDeleteUser}
         title="Xóa mềm tài khoản người dùng"
-        description={`Tài khoản "${deletingUser?.username}" (${deletingUser?.fullName}) sẽ bị thu hồi quyền đăng nhập. Bạn vẫn có thể khôi phục lại khi bật bộ lọc tài khoản đã xóa.`}
+        description={`Tài khoản "${deletingUser?.username}" (${deletingUser?.fullName}) sẽ bị thu hồi quyền đăng nhập tức thì trên mọi thiết bị. Bạn vẫn có thể khôi phục lại khi bật bộ lọc tài khoản đã xóa.`}
         confirmText="Đánh dấu xóa"
       />
+
+      {/* Xác nhận Khôi phục CSDL từ bản sao lưu máy chủ */}
+      <ConfirmDialog
+        open={Boolean(restoreConfirmFile)}
+        onClose={() => setRestoreConfirmFile('')}
+        onConfirm={handleConfirmRestoreSaved}
+        loading={restoringBackup}
+        title="Khôi phục Cơ sở dữ liệu từ Bản sao lưu"
+        description={`Hệ thống sẽ đồng bộ & khôi phục dữ liệu các phân hệ từ bản sao lưu "${restoreConfirmFile}" (vẫn bảo toàn mật khẩu hiện tại của các tài khoản và chuỗi nhật ký kiểm toán). Bạn có chắc chắn muốn thực hiện?`}
+        confirmText="Xác nhận Khôi phục CSDL"
+      />
+
+      {/* Modal Cấp phát tài khoản hàng loạt tự động từ hồ sơ Nhân sự & Sinh viên M03 */}
+      <Modal
+        open={provisionOpen}
+        onClose={() => setProvisionOpen(false)}
+        title="Cấp phát tự động Tài khoản Đăng nhập từ Hồ sơ Nhân sự (M03)"
+        description="Tự động tạo tài khoản theo Mã Giảng viên / Mã số Sinh viên (MSSV) và liên kết sẵn hồ sơ M03 + Khoa quản lý cho những nhân sự chưa có tài khoản."
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setProvisionOpen(false)}>
+              Đóng
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={provisioning}
+              onClick={() => handleRunProvision(true)}
+            >
+              Xem trước số lượng
+            </Button>
+            <Button
+              size="sm"
+              loading={provisioning}
+              onClick={() => handleRunProvision(false)}
+            >
+              Thực hiện Cấp phát ngay
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Select
+              label="Nhóm đối tượng cần cấp tài khoản"
+              value={provPersonType}
+              onChange={(e) => {
+                setProvPersonType(e.target.value);
+                setProvPreview(null);
+              }}
+              options={[
+                { value: 'lecturer', label: 'Giảng viên nội bộ (Vai trò: Giảng viên)' },
+                { value: 'student', label: 'Sinh viên toàn trường (Vai trò: Sinh viên)' },
+              ]}
+            />
+            <Select
+              label="Phạm vi Khoa / Đơn vị"
+              placeholder="Toàn bộ các Khoa / Viện"
+              value={provUnitId}
+              onChange={(e) => {
+                setProvUnitId(e.target.value);
+                setProvPreview(null);
+              }}
+              options={unitOptions}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {provPersonType === 'student' && (
+              <Input
+                label="Lọc riêng theo Khóa / Hệ (Tùy chọn)"
+                placeholder="VD: K523, K524, K725... (Để trống = Tất cả)"
+                value={provCohort}
+                onChange={(e) => {
+                  setProvCohort(e.target.value);
+                  setProvPreview(null);
+                }}
+              />
+            )}
+            <PasswordInput
+              label="Mật khẩu khởi tạo mặc định"
+              required
+              value={provDefaultPw}
+              onChange={(e) => setProvDefaultPw(e.target.value)}
+              placeholder="Tối thiểu 6 ký tự"
+            />
+          </div>
+
+          {provPreview && (
+            <div className="rounded-xl border border-primary/30 bg-accent-soft/60 p-3.5 space-y-2 text-xs">
+              <p className="font-bold text-heading">
+                Kết quả kiểm tra trước khi cấp phát:
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg bg-card p-2.5 border border-border">
+                  <p className="text-muted-foreground text-[11px]">Tổng hồ sơ M03 khớp</p>
+                  <p className="text-base font-extrabold text-heading tabular-nums">
+                    {provPreview.totalMatchedPeople}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-card p-2.5 border border-border">
+                  <p className="text-muted-foreground text-[11px]">Đã có tài khoản</p>
+                  <p className="text-base font-extrabold text-muted-foreground tabular-nums">
+                    {provPreview.alreadyHaveAccountCount}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-card p-2.5 border border-border">
+                  <p className="text-muted-foreground text-[11px]">Sẽ tạo mới</p>
+                  <p className="text-base font-extrabold text-primary tabular-nums">
+                    {provPreview.toCreateCount}
+                  </p>
+                </div>
+              </div>
+              {provPreview.sampleUsernames?.length > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Ví dụ tài khoản sẽ tạo:{' '}
+                  <span className="font-mono text-primary font-semibold">
+                    {provPreview.sampleUsernames.map((s) => s.username).join(', ')}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Drawer xem chi tiết Nhật ký */}
       <Drawer

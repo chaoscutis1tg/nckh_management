@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../lib/queryClient.js';
-import { ToastContainer } from '../components/index.js';
+import { ErrorBoundary, ToastContainer } from '../components/index.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { authApi } from '../features/auth/api/auth.api.js';
 
@@ -32,11 +32,13 @@ function AuthBootstrap({ children }) {
 
 export function AppProviders({ children }) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthBootstrap>
-        {children}
-        <ToastContainer />
-      </AuthBootstrap>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthBootstrap>
+          {children}
+          <ToastContainer />
+        </AuthBootstrap>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

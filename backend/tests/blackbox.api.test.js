@@ -1056,3 +1056,103 @@ test('[Black-Box 09] Chức năng Hoàn tác (Ctrl + Z) – Khôi phục Xóa m�
   assert.equal(undoCreateRes.status, 200);
   assert.ok(undoCreateRes.json.data.deletedAt);
 });
+
+test('[Black-Box 10] Vận hành Thực tiễn Production – Thu hồi phiên JWT tức thì, Cấp phát tài khoản hàng loạt & Khôi phục thảm họa từ Backup', async () => {
+  // 1. Cấp phát tự động tài khoản hàng loạt từ hồ sơ M03 (Dry-run trước -> Cấp phát thật cho Giảng viên chưa có tài khoản)
+  const dryProvision = await apiCall('/api/system/users/bulk-provision', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      personType: 'lecturer',
+      dryRun: true,
+    },
+  });
+  assert.equal(dryProvision.status, 200);
+  assert.ok(dryProvision.json.data.toCreateCount > 0);
+
+  const realProvision = await apiCall('/api/system/users/bulk-provision', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      personType: 'lecturer',
+      defaultPassword: 'Vhb@12345',
+      dryRun: false,
+    },
+  });
+  assert.equal(realProvision.status, 201);
+  assert.equal(realProvision.json.data.createdCount, dryProvision.json.data.toCreateCount);
+  const sampleNewUsername = realProvision.json.data.sampleUsernames[0];
+  assert.ok(sampleNewUsername);
+
+  // 2. Đăng nhập bằng tài khoản Giảng viên vừa cấp phát tự động -> kiểm tra thu hồi phiên JWT tức thì khi Admin khóa hoặc Reset mật khẩu
+  const baseUrl = await apiCall('/api/health').then(() => null);
+  void baseUrl;
+  const usersList = await apiCall(`/api/system/users?keyword=${sampleNewUsername}`, {
+    role: 'admin',
+  });
+  const provisionedUser = usersList.json.data.find((u) => u.username === sampleNewUsername);
+  assert.ok(provisionedUser);
+  assert.ok(provisionedUser.personId, 'Tài khoản cấp phát tự động phải liên kết sẵn hồ sơ Person M03');
+
+  // Đăng nhập trực tiếp lấy cookie phiên của tài khoản mới
+  const loginNewRes = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: sampleNewUsername, password: 'Vhb@12345' },
+  });
+  assert.equal(loginNewRes.status, 200);
+  const newCookie = (loginNewRes.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(newCookie.startsWith('access_token='));
+
+  // Xác nhận cookie đang dùng bình thường
+  const meActive = await apiCall('/api/auth/me', {
+    headers: { Cookie: newCookie },
+  });
+  assert.equal(meActive.status, 200);
+
+  // Admin khóa tài khoản (isActive = false) -> Cookie JWT cũ bị chặn 401 NGAY LẬP TỨC (không chờ hết hạn 8 tiếng!)
+  await apiCall(`/api/system/users/${provisionedUser._id}`, {
+    method: 'PATCH',
+    role: 'admin',
+    body: { isActive: false },
+  });
+  const meAfterDisable = await apiCall('/api/projects?page=1&limit=5', {
+    headers: { Cookie: newCookie },
+  });
+  assert.equal(meAfterDisable.status, 401);
+
+  // Admin mở lại tài khoản nhưng Reset mật khẩu -> sessionVersion tăng lên -> Cookie JWT cũ vẫn bị vô hiệu hóa 401
+  await apiCall(`/api/system/users/${provisionedUser._id}`, {
+    method: 'PATCH',
+    role: 'admin',
+    body: { isActive: true },
+  });
+  await apiCall(`/api/system/users/${provisionedUser._id}/reset-password`, {
+    method: 'POST',
+    role: 'admin',
+    body: { newPassword: 'VhbNew@999' },
+  });
+  const meAfterPwReset = await apiCall('/api/projects?page=1&limit=5', {
+    headers: { Cookie: newCookie },
+  });
+  assert.equal(meAfterPwReset.status, 401);
+
+  // 3. Khôi phục thảm họa (Disaster Recovery): Chạy Sao lưu Gzip -> Sửa/Xóa thử dữ liệu -> Bấm Khôi phục từ bản Backup Gzip
+  const backupRunRes = await apiCall('/api/system/backup/run-now', {
+    method: 'POST',
+    role: 'admin',
+  });
+  assert.equal(backupRunRes.status, 201);
+  const savedFileName = backupRunRes.json.data.fileName;
+  assert.match(savedFileName, /\.json\.gz$/);
+
+  const restoreRes = await apiCall(`/api/system/backup/restore-saved/${encodeURIComponent(savedFileName)}`, {
+    method: 'POST',
+    role: 'admin',
+  });
+  assert.equal(restoreRes.status, 200);
+  assert.ok(restoreRes.json.data.totalRestoredRecords > 1000);
+
+  // Xác nhận sau khi khôi phục CSDL, tài khoản Admin vẫn đăng nhập bình thường (không mất passwordHash)
+  const adminStillWorks = await apiCall('/api/auth/me', { role: 'admin' });
+  assert.equal(adminStillWorks.status, 200);
+});

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import mongoose from 'mongoose';
+import { ApiError } from '../../shared/utils/apiResponse.js';
 import { UPLOAD_ROOT_DIR } from '../../shared/middlewares/upload.middleware.js';
 import { Attachment } from '../attachments/attachment.model.js';
 import { Catalog } from '../catalogs/catalog.model.js';
@@ -259,5 +261,121 @@ export async function buildFullDatabaseBackupPayload() {
       collectionCount: COLLECTION_REGISTRY.length,
     },
     collections: collectionsData,
+  };
+}
+
+/**
+ * Giải mã Buffer tệp sao lưu (.json hoặc .json.gz) và kiểm tra tính hợp lệ của cấu trúc bản sao lưu VHB.
+ */
+export function parseBackupBuffer(rawBuffer) {
+  if (!Buffer.isBuffer(rawBuffer) || rawBuffer.length === 0) {
+    throw new ApiError(400, 'Tệp sao lưu trống hoặc không hợp lệ.');
+  }
+  const isGzip = rawBuffer.length >= 2 && rawBuffer[0] === 0x1f && rawBuffer[1] === 0x8b;
+  let jsonText = '';
+  try {
+    const plainBuf = isGzip ? zlib.gunzipSync(rawBuffer) : rawBuffer;
+    jsonText = plainBuf.toString('utf8');
+  } catch {
+    throw new ApiError(400, 'Không thể giải nén tệp sao lưu Gzip. Tệp có thể bị hỏng.');
+  }
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new ApiError(400, 'Nội dung tệp sao lưu không đúng định dạng JSON hợp lệ.');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !parsed.collections || typeof parsed.collections !== 'object') {
+    throw new ApiError(400, 'Tệp JSON không phải là bản sao lưu chuẩn của Hệ thống NCKH VHB.');
+  }
+  return parsed;
+}
+
+/**
+ * Khôi phục an toàn Cơ sở dữ liệu từ payload bản sao lưu (.json / .json.gz):
+ * - Sử dụng bulkWrite upsert theo _id cho toàn bộ 15+ collections nghiệp vụ.
+ * - Riêng bảng `users`: Bảo toàn 100% `passwordHash` & `sessionVersion` của các tài khoản hiện có (vì bản sao lưu ẩn passwordHash để chống lộ mật khẩu), và không khóa/xóa tài khoản Admin đang thao tác.
+ */
+export async function restoreDatabaseFromBackupPayload(parsedBackup, { actorUserId = null } = {}) {
+  const cols = parsedBackup?.collections || {};
+  const existingUsers = await User.find({}).select('_id username passwordHash sessionVersion').lean();
+  const existingPwById = new Map(existingUsers.map((u) => [String(u._id), u]));
+  const existingPwByUsername = new Map(existingUsers.map((u) => [u.username, u]));
+
+  let totalUpserted = 0;
+  const restoredCollections = [];
+
+  for (const entry of COLLECTION_REGISTRY) {
+    // Bỏ qua ghi đè lịch sử auditlogs để bảo toàn chuỗi nhật ký kiểm toán liên tục
+    if (entry.key === 'auditlogs') continue;
+
+    const docs = cols[entry.key];
+    if (!Array.isArray(docs) || docs.length === 0) continue;
+
+    const ops = [];
+    for (const rawDoc of docs) {
+      if (!rawDoc || !rawDoc._id || !mongoose.Types.ObjectId.isValid(String(rawDoc._id))) continue;
+      const docIdStr = String(rawDoc._id);
+      const docToWrite = {
+        ...rawDoc,
+        _id: new mongoose.Types.ObjectId(docIdStr),
+      };
+
+      // Chuyển đổi các trường ObjectId khóa ngoại phổ biến nếu đang ở dạng chuỗi JSON
+      for (const oidField of ['unitId', 'personId', 'createdBy', 'updatedBy', 'deletedBy', 'projectId', 'ruleId', 'recipientPersonId']) {
+        if (typeof docToWrite[oidField] === 'string' && mongoose.Types.ObjectId.isValid(docToWrite[oidField])) {
+          docToWrite[oidField] = new mongoose.Types.ObjectId(docToWrite[oidField]);
+        }
+      }
+      for (const dateField of ['createdAt', 'updatedAt', 'deletedAt', 'startDate', 'endDate', 'issuedDate', 'effectiveDate', 'expiryDate', 'finalizedAt', 'dateOfBirth']) {
+        if (typeof docToWrite[dateField] === 'string' && docToWrite[dateField]) {
+          const dt = new Date(docToWrite[dateField]);
+          if (!Number.isNaN(dt.getTime())) docToWrite[dateField] = dt;
+        }
+      }
+
+      if (entry.key === 'users') {
+        const matchedExisting =
+          existingPwById.get(docIdStr) || existingPwByUsername.get(docToWrite.username);
+        if (!docToWrite.passwordHash && matchedExisting?.passwordHash) {
+          docToWrite.passwordHash = matchedExisting.passwordHash;
+          docToWrite.sessionVersion = matchedExisting.sessionVersion || 1;
+        }
+        // Không ghi đè tài khoản mới trong bản backup nếu không có passwordHash
+        if (!docToWrite.passwordHash) continue;
+        // Bảo vệ tài khoản Admin đang trực tiếp bấm nút Khôi phục không bị khóa nhầm
+        if (actorUserId && docIdStr === String(actorUserId)) {
+          docToWrite.isActive = true;
+          docToWrite.deletedAt = null;
+        }
+      }
+
+      ops.push({
+        replaceOne: {
+          filter: { _id: docToWrite._id },
+          replacement: docToWrite,
+          upsert: true,
+        },
+      });
+    }
+
+    if (ops.length > 0) {
+      await entry.Model.collection.bulkWrite(ops, { ordered: false });
+      totalUpserted += ops.length;
+      restoredCollections.push({
+        key: entry.key,
+        label: entry.label,
+        restoredCount: ops.length,
+      });
+    }
+  }
+
+  return {
+    backupExportedAt: parsedBackup?.backupMeta?.exportedAt || null,
+    totalRestoredRecords: totalUpserted,
+    restoredCollectionsCount: restoredCollections.length,
+    collections: restoredCollections,
   };
 }

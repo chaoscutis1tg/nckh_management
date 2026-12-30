@@ -33,6 +33,8 @@ export const AUDIT_ACTIONS = [
   'TOGGLE_RECORD_LOCK',
   'SEND_REMINDER_EMAIL',
   'UNDO_ACTION',
+  'RESTORE_BACKUP',
+  'BULK_PROVISION_USERS',
 ];
 
 const auditLogSchema = new mongoose.Schema(

@@ -9,9 +9,20 @@ export const systemAdminApi = {
   resetPassword: (id, payload) => httpClient.post(`/system/users/${id}/reset-password`, payload),
   deleteUser: (id) => httpClient.delete(`/system/users/${id}`),
   restoreUser: (id) => httpClient.post(`/system/users/${id}/restore`),
+  bulkProvisionUsers: (payload) => httpClient.post('/system/users/bulk-provision', payload),
   listAuditLogs: (params) => httpClient.get('/system/audit-logs', { params }),
   getStorageOverview: () => httpClient.get('/system/storage-overview'),
   runServerBackupNow: () => httpClient.post('/system/backup/run-now'),
+  restoreSavedBackup: (fileName) =>
+    httpClient.post(`/system/backup/restore-saved/${encodeURIComponent(fileName)}`),
+  restoreUploadedBackup: (file) => {
+    const fd = new FormData();
+    fd.append('backupFile', file);
+    return httpClient.post('/system/backup/restore-upload', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+  },
   cleanupOrphanFiles: () => httpClient.post('/system/storage/cleanup-orphans'),
   trimRoutineAuthLogs: (retentionDays = 365) =>
     httpClient.post('/system/storage/trim-auth-logs', { retentionDays }),

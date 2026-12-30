@@ -48,3 +48,12 @@ export const env = {
     process.env.SMTP_FROM ||
     '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
 };
+
+if (
+  env.nodeEnv === 'production' &&
+  env.jwtSecret === 'vhb_nckh_dev_secret_change_in_production'
+) {
+  console.warn(
+    '[Security Warning] Hệ thống đang chạy ở chế độ production với JWT_SECRET mặc định. Vui lòng thiết lập biến môi trường JWT_SECRET riêng biệt trong tệp .env!'
+  );
+}

@@ -19,6 +19,7 @@ export { ConfirmDialog } from './shared/ConfirmDialog.jsx';
 export { CouncilEvaluationSection } from './shared/CouncilEvaluationSection.jsx';
 export { DataTable } from './shared/DataTable.jsx';
 export { EmptyState } from './shared/EmptyState.jsx';
+export { ErrorBoundary } from './shared/ErrorBoundary.jsx';
 export { EvidenceManager } from './shared/EvidenceManager.jsx';
 export { ExcelActionBar } from './shared/ExcelActionBar.jsx';
 export { ExcelImportModal } from './shared/ExcelImportModal.jsx';

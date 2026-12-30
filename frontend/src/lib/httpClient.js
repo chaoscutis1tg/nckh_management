@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useAuthStore } from '../stores/auth.store.js';
 import { toast } from '../stores/toast.store.js';
 import { parseMutationForUndo, useUndoStore } from '../stores/undo.store.js';
 
@@ -44,12 +45,27 @@ httpClient.interceptors.response.use(
     return body;
   },
   (error) => {
+    const status = error.response?.status;
+    const reqUrl = String(error.config?.url || '');
     const message =
       error.response?.data?.message ||
       error.message ||
       'Không thể kết nối tới máy chủ. Vui lòng thử lại.';
+
+    // Tự động thu hồi phiên trên giao diện khi JWT hết hạn / tài khoản vừa bị khóa hoặc đổi mật khẩu (tránh kẹt màn hình lỗi 401)
+    if (
+      status === 401 &&
+      !reqUrl.includes('/auth/login') &&
+      !reqUrl.includes('/auth/me')
+    ) {
+      const authState = useAuthStore.getState();
+      if (authState.user) {
+        authState.clearSession(message);
+      }
+    }
+
     return Promise.reject({
-      status: error.response?.status,
+      status,
       message,
       errors: error.response?.data?.errors || null,
     });

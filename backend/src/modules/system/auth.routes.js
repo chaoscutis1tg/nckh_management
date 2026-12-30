@@ -195,6 +195,7 @@ router.post(
       role: user.role,
       unitId: user.unitId ? String(user.unitId) : null,
       personId: user.personId ? String(user.personId) : null,
+      sv: user.sessionVersion || 1,
     };
 
     const token = jwt.sign(tokenPayload, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
@@ -664,8 +665,28 @@ router.patch(
     }
 
     user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    user.sessionVersion = (user.sessionVersion || 1) + 1;
     user.updatedBy = req.user.sub;
     await user.save();
+
+    // Cấp lại ngay cookie phiên mới cho thiết bị hiện tại, đồng thời vô hiệu hóa mọi token cũ trên thiết bị khác
+    const refreshedToken = jwt.sign(
+      {
+        sub: String(user._id),
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        unitId: user.unitId ? String(user.unitId) : null,
+        personId: user.personId ? String(user.personId) : null,
+        sv: user.sessionVersion,
+      },
+      env.jwtSecret,
+      { expiresIn: env.jwtExpiresIn }
+    );
+    res.cookie('access_token', refreshedToken, {
+      ...resolveCookieOptions(req),
+      maxAge: COOKIE_MAX_AGE_MS,
+    });
 
     await recordAudit(req, {
       action: 'CHANGE_PASSWORD',
