@@ -13,6 +13,7 @@ export function FormEvidenceSection({
   pendingFiles = [],
   onPendingFilesChange,
   canEdit = true,
+  defaultEvidenceType = 'quyet_dinh',
   title = 'Tệp minh chứng & Tư liệu đính kèm hồ sơ (UC08)',
 }) {
   return (
@@ -32,7 +33,11 @@ export function FormEvidenceSection({
       {recordId ? (
         <EvidenceManager refModule={refModule} refId={recordId} canEdit={canEdit} />
       ) : (
-        <FileUploadBox files={pendingFiles} onChange={onPendingFilesChange} />
+        <FileUploadBox
+          files={pendingFiles}
+          onChange={onPendingFilesChange}
+          defaultEvidenceType={defaultEvidenceType}
+        />
       )}
     </div>
   );

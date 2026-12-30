@@ -27,6 +27,7 @@ import { suggestEvaluationGrade } from '../../shared/utils/grading.js';
 import { maskListForUser } from '../../shared/utils/scopeFilter.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Unit } from '../catalogs/unit.model.js';
+import { attachMediaSummaryToRecords } from '../attachments/mediaSummary.service.js';
 import { syncProjectDisbursementSummary } from '../disbursements/disbursement.service.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
@@ -592,8 +593,13 @@ router.get(
         viewScope,
       });
 
+      const enrichedStu = await attachMediaSummaryToRecords(
+        stuResult.items.map(mapStudentProjItem),
+        'M05'
+      );
+
       return sendSuccess(res, {
-        data: stuResult.items.map(mapStudentProjItem),
+        data: enrichedStu,
         meta: stuResult.meta,
       });
     }
@@ -672,7 +678,10 @@ router.get(
       });
 
       const total = projTotal + stuTotal;
-      const paged = merged.slice((safePage - 1) * safeLimit, safePage * safeLimit);
+      const paged = await attachMediaSummaryToRecords(
+        merged.slice((safePage - 1) * safeLimit, safePage * safeLimit),
+        'M04'
+      );
 
       return sendSuccess(res, {
         data: paged,
@@ -721,12 +730,17 @@ router.get(
       viewScope,
     });
 
-    return sendSuccess(res, {
-      data: result.items.map((p) => ({
+    const enrichedProj = await attachMediaSummaryToRecords(
+      result.items.map((p) => ({
         ...enrichProjectFlags(p),
         actorGroup: 'lecturer',
         refModule: 'M04',
       })),
+      'M04'
+    );
+
+    return sendSuccess(res, {
+      data: enrichedProj,
       meta: result.meta,
     });
   })
@@ -1031,7 +1045,8 @@ router.get(
       lean: true,
       user: req.user,
     });
-    sendSuccess(res, { data: enrichProjectFlags(doc) });
+    const withMedia = await attachMediaSummaryToRecords(enrichProjectFlags(doc), 'M04');
+    sendSuccess(res, { data: withMedia });
   })
 );
 

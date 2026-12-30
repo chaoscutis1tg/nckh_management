@@ -26,6 +26,7 @@ import { suggestEvaluationGrade } from '../../shared/utils/grading.js';
 import { maskListForUser } from '../../shared/utils/scopeFilter.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Unit } from '../catalogs/unit.model.js';
+import { attachMediaSummaryToRecords } from '../attachments/mediaSummary.service.js';
 import { syncProjectDisbursementSummary } from '../disbursements/disbursement.service.js';
 import { recordAudit } from '../system/auditLog.service.js';
 import {
@@ -451,8 +452,12 @@ router.get(
       user: req.user,
       viewScope: req.query.viewScope,
     });
+    const enrichedItems = await attachMediaSummaryToRecords(
+      result.items.map(enrichStudentProjectFlags),
+      'M05'
+    );
     sendSuccess(res, {
-      data: result.items.map(enrichStudentProjectFlags),
+      data: enrichedItems,
       meta: result.meta,
     });
   })
@@ -729,7 +734,8 @@ router.get(
       lean: true,
       user: req.user,
     });
-    sendSuccess(res, { data: enrichStudentProjectFlags(doc) });
+    const withMedia = await attachMediaSummaryToRecords(enrichStudentProjectFlags(doc), 'M05');
+    sendSuccess(res, { data: withMedia });
   })
 );
 

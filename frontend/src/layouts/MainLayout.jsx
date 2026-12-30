@@ -373,6 +373,7 @@ export default function MainLayout() {
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const labelText = item.displayTitle || item.title;
+                    const forceMatched = Boolean(item.matchPaths?.includes(pathname));
                     return (
                       <li key={item.path}>
                         <NavLink
@@ -382,19 +383,22 @@ export default function MainLayout() {
                           onMouseEnter={(e) => handleNavMouseEnter(e, item)}
                           onMouseLeave={() => setHoveredTooltip(null)}
                           aria-label={`${labelText} (${item.code})`}
-                          className={({ isActive }) =>
-                            `group flex items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white ${
+                          className={({ isActive }) => {
+                            const active = isActive || forceMatched;
+                            return `group flex items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white ${
                               sidebarCollapsed
                                 ? 'justify-between gap-2 px-3 py-2 lg:justify-center lg:px-0 lg:py-2.5'
                                 : 'justify-between gap-2 px-3 py-2'
                             } ${
-                              isActive
+                              active
                                 ? 'bg-white text-[#141B45] font-semibold shadow-[0_4px_14px_rgba(0,0,0,0.16)]'
                                 : 'text-slate-100/90 font-medium hover:bg-white/10 hover:text-white'
-                            }`
-                          }
+                            }`;
+                          }}
                         >
-                          {({ isActive }) => (
+                          {({ isActive }) => {
+                            const active = isActive || forceMatched;
+                            return (
                             <>
                               <span
                                 className={`flex items-center min-w-0 ${
@@ -405,7 +409,7 @@ export default function MainLayout() {
                                   className={`shrink-0 transition-transform duration-150 group-hover:scale-105 ${
                                     sidebarCollapsed ? 'w-4 h-4 lg:w-5 lg:h-5' : 'w-4 h-4'
                                   } ${
-                                    isActive
+                                    active
                                       ? 'text-primary'
                                       : 'text-indigo-200 group-hover:text-white'
                                   }`}
@@ -422,7 +426,7 @@ export default function MainLayout() {
                                 className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono shrink-0 transition-colors ${
                                   sidebarCollapsed ? 'lg:hidden' : ''
                                 } ${
-                                  isActive
+                                  active
                                     ? 'bg-[#EEF1FB] text-primary font-bold'
                                     : 'bg-white/10 text-indigo-100'
                                 }`}
@@ -430,7 +434,8 @@ export default function MainLayout() {
                                 {item.code}
                               </span>
                             </>
-                          )}
+                            );
+                          }}
                         </NavLink>
                       </li>
                     );

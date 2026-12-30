@@ -36,6 +36,8 @@ import {
   PageHeader,
   PersonSnapshotPicker,
   ProposalWorkflowPanel,
+  QuickMediaStrip,
+  ResearchProjectHubBar,
   SearchFilterBar,
   Select,
   StatusBadge,
@@ -412,6 +414,10 @@ export default function StudentProjectsPage() {
               SV Chủ nhiệm: <strong className="text-foreground">{leader?.fullName || '—'}</strong>
               {gvhd ? ` · GVHD: ${gvhd}` : ''}
             </p>
+            <QuickMediaStrip
+              mediaSummary={r.mediaSummary}
+              onOpenAllEvidence={() => openStudentProjectDetail(r, 'evidence')}
+            />
           </div>
         );
       },
@@ -579,6 +585,11 @@ export default function StudentProjectsPage() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <ResearchProjectHubBar
+        activeModule="M05"
+        currentTotal={listQuery.data?.meta?.total ?? null}
+      />
+
       <PageHeader
         code="M05 · F02"
         title={
@@ -1192,7 +1203,9 @@ export default function StudentProjectsPage() {
                 }`}
               >
                 <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="truncate">Minh chứng (UC08)</span>
+                <span className="truncate">
+                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 'UC08'})
+                </span>
               </button>
             </div>
 
@@ -1215,6 +1228,12 @@ export default function StudentProjectsPage() {
               </div>
             ) : (
               <div className="space-y-5">
+                <QuickMediaStrip
+                  variant="showcase"
+                  mediaSummary={detailItem.mediaSummary}
+                  onOpenAllEvidence={() => setDrawerTab('evidence')}
+                />
+
                 <ProposalWorkflowPanel
                   record={detailItem}
                   refModule="M05"

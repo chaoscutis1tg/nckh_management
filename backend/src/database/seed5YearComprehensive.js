@@ -2230,6 +2230,126 @@ export async function ensureComprehensive5YearVhbDataset() {
     );
   }
 
+  // ==================== 13B. TƯ LIỆU ĐA PHƯƠNG TIỆN MẪU 1 CHẠM (VIDEO DEMO, PDF DRIVE, GITHUB) CHO ĐỀ TÀI M04 & M05 ====================
+  const existingMediaRefs = new Set(
+    (
+      await Attachment.find({
+        deletedAt: null,
+        refModule: { $in: ['M04', 'M05'] },
+      })
+        .select('refModule refId')
+        .lean()
+    ).map((a) => `${a.refModule}:${String(a.refId)}`)
+  );
+
+  const topM04ForMedia = await Project.find({ deletedAt: null })
+    .sort({ updatedAt: -1 })
+    .limit(18)
+    .select('_id code titleVi')
+    .lean();
+  const topM05ForMedia = await StudentProject.find({ deletedAt: null })
+    .sort({ updatedAt: -1 })
+    .limit(20)
+    .select('_id code titleVi projectType')
+    .lean();
+
+  const mediaSeedDocs = [];
+
+  for (let i = 0; i < topM04ForMedia.length; i += 1) {
+    const prj = topM04ForMedia[i];
+    const key = `M04:${String(prj._id)}`;
+    if (existingMediaRefs.has(key)) continue;
+    existingMediaRefs.add(key);
+
+    mediaSeedDocs.push({
+      refModule: 'M04',
+      refId: prj._id,
+      storageType: 'link',
+      evidenceType: 'thuyet_minh',
+      originalName: `Thuyet_minh_${prj.code}.pdf`,
+      externalUrl: `https://drive.google.com/file/d/1VHB_M04_${prj.code.replace(/[^A-Z0-9]/gi, '_')}/view`,
+      provider: 'google_drive',
+      mimeType: 'application/pdf',
+      sizeBytes: 0,
+      note: 'Bản thuyết minh đề tài NCKH Giảng viên lưu trữ đám mây (0 KB DB)',
+    });
+
+    if (i % 2 === 0) {
+      mediaSeedDocs.push({
+        refModule: 'M04',
+        refId: prj._id,
+        storageType: 'link',
+        evidenceType: 'khac',
+        originalName: `Video Demo & Báo cáo ${prj.code}`,
+        externalUrl: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+        provider: 'youtube',
+        mimeType: 'text/uri-list',
+        sizeBytes: 0,
+        note: 'Video trình diễn kết quả thực nghiệm & mô hình nghiên cứu 16:9',
+      });
+    }
+
+    if (i % 3 === 0) {
+      mediaSeedDocs.push({
+        refModule: 'M04',
+        refId: prj._id,
+        storageType: 'link',
+        evidenceType: 'bai_bao',
+        originalName: `Bộ dữ liệu & Mã nguồn ${prj.code}`,
+        externalUrl: `https://github.com/vhb-research/${prj.code.toLowerCase()}`,
+        provider: 'git',
+        mimeType: 'text/uri-list',
+        sizeBytes: 0,
+        note: 'Kho mã nguồn và dữ liệu kiểm chứng khoa học mở',
+      });
+    }
+  }
+
+  for (let i = 0; i < topM05ForMedia.length; i += 1) {
+    const sp = topM05ForMedia[i];
+    const key = `M05:${String(sp._id)}`;
+    if (existingMediaRefs.has(key)) continue;
+    existingMediaRefs.add(key);
+
+    mediaSeedDocs.push({
+      refModule: 'M05',
+      refId: sp._id,
+      storageType: 'link',
+      evidenceType: 'de_cuong',
+      originalName: `De_cuong_SV_${sp.code}.pdf`,
+      externalUrl: `https://drive.google.com/file/d/1VHB_M05_${sp.code.replace(/[^A-Z0-9]/gi, '_')}/view`,
+      provider: 'google_drive',
+      mimeType: 'application/pdf',
+      sizeBytes: 0,
+      note: 'Đề cương & báo cáo tổng kết nhóm Sinh viên NCKH',
+    });
+
+    if (sp.projectType === 'khoi_nghiep' || i % 2 === 0) {
+      mediaSeedDocs.push({
+        refModule: 'M05',
+        refId: sp._id,
+        storageType: 'link',
+        evidenceType: 'khac',
+        originalName:
+          sp.projectType === 'khoi_nghiep'
+            ? `Video Pitching Startup ${sp.code}`
+            : `Video Demo Sản phẩm SV ${sp.code}`,
+        externalUrl: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+        provider: 'youtube',
+        mimeType: 'text/uri-list',
+        sizeBytes: 0,
+        note: 'Video demo sản phẩm / thuyết trình khởi nghiệp sinh viên',
+      });
+    }
+  }
+
+  if (mediaSeedDocs.length > 0) {
+    await Attachment.insertMany(mediaSeedDocs, { ordered: false });
+    console.log(
+      `[Seed 5Y] Đã gắn ${mediaSeedDocs.length} tư liệu Đa phương tiện 1 chạm (Video Demo, PDF Drive, GitHub) cho đề tài M04 & M05.`
+    );
+  }
+
   // ==================== 14. NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG ĐA NĂM (UC15 · M01) ====================
   const auditCount = await AuditLog.countDocuments();
   if (auditCount < 10) {

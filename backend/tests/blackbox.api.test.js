@@ -1456,11 +1456,39 @@ test('[Black-Box 12] Nghiệp vụ Chuyên sâu Đề tài NCKH Giảng viên (M
   assert.equal(updateLecturerProj.json.data.extensions.length, 1);
   assert.equal(updateLecturerProj.json.data.extensions[0].decisionNo, '312/QĐ-GH-QLKH');
 
-  // 5. Tra cứu nhanh đề tài Giảng viên theo Số Hợp đồng KH&CN
+  // 5. Đính kèm Đa phương tiện (Video Demo YouTube + Thuyết minh PDF Google Drive) từ vai trò Trưởng khoa & Giảng viên -> Kiểm tra mediaSummary 1 chạm
+  const attachByFacultyLeader = await apiCall('/api/attachments/links', {
+    method: 'POST',
+    role: 'faculty_leader',
+    body: {
+      refModule: 'M04',
+      refId: String(approvedProj._id),
+      links: [
+        {
+          url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+          title: 'Video Demo Hệ thống IoT Nhà màng 16:9',
+          evidenceType: 'khac',
+        },
+        {
+          url: 'https://drive.google.com/file/d/1SmartGreenhouse2026/view',
+          title: 'Thuyet_minh_IoT_NhaMang.pdf',
+          evidenceType: 'thuyet_minh',
+        },
+      ],
+    },
+  });
+  assert.equal(attachByFacultyLeader.status, 201);
+
+  // 6. Tra cứu nhanh đề tài Giảng viên theo Số Hợp đồng KH&CN và xác minh mediaSummary trả về đầy đủ Video & PDF ưu tiên lên đầu
   const searchByContract = await apiCall(
     `/api/projects?actorGroup=lecturer&keyword=${encodeURIComponent('39/2026/HĐ-KHCN-VHB')}`,
     { role: 'staff' }
   );
   assert.equal(searchByContract.status, 200);
-  assert.ok(searchByContract.json.data.some((p) => p._id === approvedProj._id));
+  const foundWithMedia = searchByContract.json.data.find((p) => p._id === approvedProj._id);
+  assert.ok(foundWithMedia);
+  assert.equal(foundWithMedia.mediaSummary.totalCount, 2);
+  assert.equal(foundWithMedia.mediaSummary.videoCount, 1);
+  assert.equal(foundWithMedia.mediaSummary.pdfCount, 1);
+  assert.equal(foundWithMedia.mediaSummary.items[0].mediaKind, 'video');
 });

@@ -61,10 +61,10 @@ function getLocalFileIcon(name = '') {
  * Hộp đính kèm tệp minh chứng vật lý (<= 25 MB, hỗ trợ Kéo & Thả) HOẶC dẫn Link lưu trữ Đám mây (Google Drive, OneDrive, Dropbox...)
  * dùng chung cho toàn bộ biểu mẫu F01–F09 (UC08).
  */
-export function FileUploadBox({ files = [], onChange }) {
+export function FileUploadBox({ files = [], onChange, defaultEvidenceType = 'quyet_dinh' }) {
   const inputRef = useRef(null);
   const [mode, setMode] = useState('file'); // 'file' | 'link'
-  const [evidenceType, setEvidenceType] = useState('quyet_dinh');
+  const [evidenceType, setEvidenceType] = useState(defaultEvidenceType);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkTitle, setLinkTitle] = useState('');
   const [dragging, setDragging] = useState(false);

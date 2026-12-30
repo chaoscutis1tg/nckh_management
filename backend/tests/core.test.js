@@ -462,11 +462,11 @@ test('Ma trận Phân quyền & Thanh điều hướng 5 Vai trò – Tách bi�
   const countItems = (role) =>
     getNavigationGroupsForRole(role).reduce((acc, grp) => acc + grp.items.length, 0);
 
-  // Số lượng mục menu trên Sidebar phân hóa rõ rệt theo đúng nghiệp vụ 5 vai trò
-  assert.equal(countItems(ROLES.ADMIN), 13);
-  assert.equal(countItems(ROLES.STAFF), 11);
-  assert.equal(countItems(ROLES.FACULTY_LEADER), 10);
-  assert.equal(countItems(ROLES.LECTURER), 9);
+  // Số lượng mục menu trên Sidebar phân hóa rõ rệt theo đúng nghiệp vụ 5 vai trò (đã hợp nhất gọn Đề tài NCKH M04·05 thành 1 mục thông minh)
+  assert.equal(countItems(ROLES.ADMIN), 12);
+  assert.equal(countItems(ROLES.STAFF), 10);
+  assert.equal(countItems(ROLES.FACULTY_LEADER), 9);
+  assert.equal(countItems(ROLES.LECTURER), 8);
   assert.equal(countItems(ROLES.STUDENT), 4);
 
   // Sinh viên chỉ được vào 4 trang cốt lõi (Tổng quan, NCKH SV, Công bố, Văn bản), chặn M04/M07/M03/M02/M11/UI-Kit

@@ -43,6 +43,8 @@ import {
   PageHeader,
   PersonSnapshotPicker,
   ProposalWorkflowPanel,
+  QuickMediaStrip,
+  ResearchProjectHubBar,
   SearchFilterBar,
   Select,
   StatusBadge,
@@ -616,6 +618,10 @@ export default function ProjectsPage() {
                 )}
               </div>
             )}
+            <QuickMediaStrip
+              mediaSummary={r.mediaSummary}
+              onOpenAllEvidence={() => openProjectDetail(r, 'evidence')}
+            />
           </div>
         );
       },
@@ -769,6 +775,11 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <ResearchProjectHubBar
+        activeModule="M04"
+        currentTotal={projectsQuery.data?.meta?.total ?? null}
+      />
+
       <PageHeader
         code="M04 · F01"
         title={
@@ -1893,7 +1904,9 @@ export default function ProjectsPage() {
                 }`}
               >
                 <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="truncate">Minh chứng (UC08)</span>
+                <span className="truncate">
+                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 'UC08'})
+                </span>
               </button>
             </div>
 
@@ -1919,6 +1932,12 @@ export default function ProjectsPage() {
             ) : (
               /* TAB 1: HIỂN THỊ ĐẦY ĐỦ 100% TOÀN BỘ THÔNG TIN CỦA ĐỀ TÀI */
               <div className="space-y-5">
+                <QuickMediaStrip
+                  variant="showcase"
+                  mediaSummary={detailItem.mediaSummary}
+                  onOpenAllEvidence={() => setDrawerTab('evidence')}
+                />
+
                 <ProposalWorkflowPanel
                   record={detailItem}
                   refModule={detailItem.refModule || 'M04'}

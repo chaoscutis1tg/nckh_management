@@ -69,30 +69,27 @@ export const NAV_GROUPS = [
     items: [
       {
         path: '/de-tai',
-        title: 'Đề tài NCKH Giảng viên',
+        matchPaths: ['/de-tai', '/nckh-sinh-vien'],
+        title: 'Đề tài Nghiên cứu Khoa học',
         titlesByRole: {
-          [ROLES.ADMIN]: 'Đề tài NCKH Giảng viên',
-          [ROLES.STAFF]: 'Đề tài NCKH Giảng viên',
-          [ROLES.FACULTY_LEADER]: 'Đề tài NCKH Giảng viên',
-          [ROLES.LECTURER]: 'Đề tài NCKH Giảng viên',
+          [ROLES.ADMIN]: 'Đề tài Nghiên cứu Khoa học',
+          [ROLES.STAFF]: 'Đề tài Nghiên cứu Khoa học',
+          [ROLES.FACULTY_LEADER]: 'Đề tài Nghiên cứu Khoa học',
+          [ROLES.LECTURER]: 'Đề tài Nghiên cứu Khoa học',
         },
-        code: 'M04',
+        code: 'M04·05',
         icon: FolderKanban,
-        roles: ROUTE_ALLOWED_ROLES['/de-tai'],
+        roles: [ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER, ROLES.LECTURER],
       },
       {
         path: '/nckh-sinh-vien',
-        title: 'Đề tài NCKH Sinh viên',
+        title: 'Đề tài Nghiên cứu Khoa học',
         titlesByRole: {
-          [ROLES.ADMIN]: 'Đề tài NCKH Sinh viên',
-          [ROLES.STAFF]: 'Đề tài NCKH Sinh viên',
-          [ROLES.FACULTY_LEADER]: 'Đề tài NCKH Sinh viên',
-          [ROLES.LECTURER]: 'Hướng dẫn NCKH Sinh viên',
-          [ROLES.STUDENT]: 'Đề tài NCKH & Khởi nghiệp',
+          [ROLES.STUDENT]: 'Đề tài Nghiên cứu Khoa học',
         },
         code: 'M05',
         icon: GraduationCap,
-        roles: ROUTE_ALLOWED_ROLES['/nckh-sinh-vien'],
+        roles: [ROLES.STUDENT],
       },
       {
         path: '/cong-bo',
@@ -207,7 +204,11 @@ export function getNavigationGroupsForRole(role) {
   if (!role) return [];
   return NAV_GROUPS.map((group) => {
     const visibleItems = group.items
-      .filter((item) => canRoleAccessPath(role, item.path))
+      .filter((item) =>
+        Array.isArray(item.roles)
+          ? item.roles.includes(role) && canRoleAccessPath(role, item.path)
+          : canRoleAccessPath(role, item.path)
+      )
       .map((item) => ({
         ...item,
         displayTitle: item.titlesByRole?.[role] || item.title,
@@ -225,9 +226,25 @@ export function getNavigationGroupsForRole(role) {
  */
 export function resolveNavInfoForRole(pathname, role) {
   const groups = role ? getNavigationGroupsForRole(role) : NAV_GROUPS;
+  if (pathname === '/de-tai' && role && role !== ROLES.STUDENT) {
+    const opsGroup = groups.find((g) => g.id === 'operations');
+    return {
+      title: 'Đề tài Nghiên cứu Khoa học · Giảng viên',
+      code: 'M04',
+      groupLabel: opsGroup?.displayLabel || 'Nghiệp vụ KHCN & Xuất bản',
+    };
+  }
+  if (pathname === '/nckh-sinh-vien' && role && role !== ROLES.STUDENT) {
+    const opsGroup = groups.find((g) => g.id === 'operations');
+    return {
+      title: 'Đề tài Nghiên cứu Khoa học · Sinh viên',
+      code: 'M05',
+      groupLabel: opsGroup?.displayLabel || 'Nghiệp vụ KHCN & Xuất bản',
+    };
+  }
   for (const grp of groups) {
     for (const item of grp.items) {
-      if (item.path === pathname) {
+      if (item.path === pathname || item.matchPaths?.includes(pathname)) {
         return {
           title: item.displayTitle || item.title,
           code: item.code,

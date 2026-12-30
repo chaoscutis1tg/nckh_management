@@ -35,6 +35,8 @@ export {
   OnlineProposalModal,
   ProposalWorkflowPanel,
 } from './shared/ProjectGovernanceModals.jsx';
+export { QuickMediaStrip } from './shared/QuickMediaStrip.jsx';
+export { ResearchProjectHubBar } from './shared/ResearchProjectHubBar.jsx';
 export { SearchFilterBar } from './shared/SearchFilterBar.jsx';
 export { StatusBadge } from './shared/StatusBadge.jsx';
 export { ViewModeToggle } from './shared/ViewModeToggle.jsx';

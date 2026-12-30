@@ -109,8 +109,9 @@ async function assertCanAttachToRecord(user, refModule, refId) {
     return true;
   }
 
-  const mod = String(refModule || '').trim();
+  const mod = String(refModule || '').trim().toUpperCase();
   const allowedSelfModule =
+    (user?.role === ROLES.FACULTY_LEADER && (mod === 'M04' || mod === 'M05')) ||
     (user?.role === ROLES.LECTURER && (mod === 'M04' || mod === 'M05')) ||
     (user?.role === ROLES.STUDENT && mod === 'M05');
 
@@ -120,7 +121,22 @@ async function assertCanAttachToRecord(user, refModule, refId) {
 
   const TargetModel = mod === 'M05' ? StudentProject : Project;
   const record = await TargetModel.findOne({ _id: refId, deletedAt: null }).lean();
-  if (!record || !isUserParticipantOnRecord(record, user)) {
+  if (!record) {
+    throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài cần đính kèm minh chứng.');
+  }
+
+  if (user?.role === ROLES.FACULTY_LEADER) {
+    if (!user.unitId || String(record.unitId || '') !== String(user.unitId)) {
+      throw new ApiError(403, 'Bạn chỉ được phép đính kèm tư liệu cho đề tài thuộc Khoa của mình.');
+    }
+    return true;
+  }
+
+  const isCreatorOrSubmitter =
+    (user?.sub && String(record.createdBy || '') === String(user.sub)) ||
+    (user?.sub && String(record.proposalWorkflow?.submittedBy || '') === String(user.sub));
+
+  if (!isCreatorOrSubmitter && !isUserParticipantOnRecord(record, user)) {
     throw new ApiError(403, 'Chỉ thành viên thực hiện hoặc giảng viên hướng dẫn của đề tài mới được phép tải minh chứng.');
   }
 

@@ -110,6 +110,8 @@ export function EvidenceManager({ refModule, refId, canEdit = true }) {
       toast.success(res.message);
       setPage(1);
       queryClient.invalidateQueries({ queryKey: ['attachments', refModule, refId] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
       queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
     } catch (err) {
       toast.error(err.message);
@@ -150,6 +152,8 @@ export function EvidenceManager({ refModule, refId, canEdit = true }) {
       setLinkTitle('');
       setPage(1);
       queryClient.invalidateQueries({ queryKey: ['attachments', refModule, refId] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
       queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
     } catch (err) {
       toast.error(err.message);
@@ -200,6 +204,8 @@ export function EvidenceManager({ refModule, refId, canEdit = true }) {
       await httpClient.delete(`/attachments/${deletingItem._id}`);
       toast.success('Đã xóa minh chứng đính kèm.');
       queryClient.invalidateQueries({ queryKey: ['attachments', refModule, refId] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
       queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
       setDeletingItem(null);
     } catch (err) {

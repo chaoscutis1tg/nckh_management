@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Award,
   CheckCircle2,
   ClipboardCheck,
   FileDown,
   FileSignature,
+  Film,
+  Layers,
   Lock,
   Printer,
   QrCode,
   Send,
   ShieldCheck,
+  Sparkles,
   Unlock,
+  Users,
   XCircle,
 } from 'lucide-react';
-import { Alert } from '../ui/Alert.jsx';
 import { Badge } from '../ui/Badge.jsx';
 import { Button } from '../ui/Button.jsx';
 import { CurrencyInput } from '../ui/CurrencyInput.jsx';
@@ -364,8 +369,71 @@ export function ProposalWorkflowPanel({
   );
 }
 
+const LECTURER_LEVEL_ADVISOR = {
+  'Cấp Khoa': {
+    durationMonths: '6',
+    defaultBudget: '15000000',
+    budgetPresets: [10_000_000, 15_000_000, 20_000_000],
+    outputHint: '01 bài báo Kỷ yếu/Tạp chí chuyên ngành + Báo cáo tổng kết cấp Khoa',
+    defaultScientific: '01 bài báo đăng Kỷ yếu Hội thảo / Tạp chí khoa học chuyên ngành',
+  },
+  'Cấp Trường': {
+    durationMonths: '12',
+    defaultBudget: '35000000',
+    budgetPresets: [30_000_000, 45_000_000, 60_000_000],
+    outputHint: '01–02 bài báo ISSN tính điểm HĐGSNN + Hướng dẫn 01 nhóm SV NCKH',
+    defaultScientific: '01 bài báo đăng Tạp chí khoa học chuyên ngành có ISSN (tính điểm HĐGSNN)',
+  },
+  'Hợp tác Doanh nghiệp': {
+    durationMonths: '18',
+    defaultBudget: '55000000',
+    budgetPresets: [45_000_000, 65_000_000, 90_000_000],
+    outputHint: 'Khuyến nghị kê khai Vốn đối ứng DN + Biên bản chuyển giao sản phẩm ứng dụng',
+    defaultScientific: '01 bài báo chuyên ngành + 01 Giải pháp hữu ích / Bản quyền phần mềm',
+  },
+  'Cấp Bộ/Tỉnh': {
+    durationMonths: '18',
+    defaultBudget: '120000000',
+    budgetPresets: [100_000_000, 140_000_000, 180_000_000],
+    outputHint: '01 bài báo Scopus/WoS hoặc 02 bài HĐGSNN + Sản phẩm chuyển giao Sở/Ban/Ngành',
+    defaultScientific: '01 bài báo quốc tế Scopus/WoS + 01 bài báo tạp chí chuyên ngành trong nước',
+  },
+  'Cấp Bộ / Tỉnh': {
+    durationMonths: '18',
+    defaultBudget: '120000000',
+    budgetPresets: [100_000_000, 140_000_000, 180_000_000],
+    outputHint: '01 bài báo Scopus/WoS hoặc 02 bài HĐGSNN + Sản phẩm chuyển giao Sở/Ban/Ngành',
+    defaultScientific: '01 bài báo quốc tế Scopus/WoS + 01 bài báo tạp chí chuyên ngành trong nước',
+  },
+  'Cấp Quốc gia': {
+    durationMonths: '24',
+    defaultBudget: '300000000',
+    budgetPresets: [250_000_000, 350_000_000, 500_000_000],
+    outputHint: '02 bài báo quốc tế ISI/Scopus + Hỗ trợ đào tạo Sau đại học & Đăng ký SHTT',
+    defaultScientific: '02 bài báo quốc tế thuộc danh mục Web of Science / Scopus (Q1–Q3)',
+  },
+};
+
+const STUDENT_TYPE_ADVISOR = {
+  de_tai_nckh: {
+    defaultBudget: '10000000',
+    budgetPresets: [6_000_000, 8_000_000, 10_000_000, 12_000_000],
+    outputHint: 'Báo cáo tổng kết NCKH SV + 01 bài Kỷ yếu Hội nghị SV NCKH / Sản phẩm mẫu',
+  },
+  khoi_nghiep: {
+    defaultBudget: '15000000',
+    budgetPresets: [10_000_000, 15_000_000, 20_000_000, 25_000_000],
+    outputHint: 'Sản phẩm MVP / Video Pitching Demo + Hồ sơ dự thi SV-STARTUP / Euréka',
+  },
+  khac: {
+    defaultBudget: '5000000',
+    budgetPresets: [3_000_000, 5_000_000, 8_000_000],
+    outputHint: 'Báo cáo chuyên đề học thuật / Tư liệu truyền thông khoa học sinh viên',
+  },
+};
+
 /**
- * 2. Hộp thoại Gửi Đề xuất Đề tài Trực tuyến (Dành cho Giảng viên tại M04 và Sinh viên / GVHD tại M05).
+ * 2. Hộp thoại Gửi Đề xuất Đề tài Trực tuyến Thông minh & Đa phương tiện (Dành cho Giảng viên tại M04 và Sinh viên / GVHD tại M05).
  */
 export function OnlineProposalModal({
   open,
@@ -378,6 +446,7 @@ export function OnlineProposalModal({
   const user = useAuthStore((s) => s.user);
   const isM05 = refModule === 'M05';
 
+  const [activeStep, setActiveStep] = useState('general'); // 'general' | 'team_content' | 'outputs_media' | 'all'
   const [titleVi, setTitleVi] = useState('');
   const [titleEn, setTitleEn] = useState('');
   const [subType, setSubType] = useState(isM05 ? 'de_tai_nckh' : 'de_tai');
@@ -404,6 +473,7 @@ export function OnlineProposalModal({
 
   useEffect(() => {
     if (!open) return;
+    setActiveStep('general');
     setTitleVi('');
     setTitleEn('');
     setSubType(isM05 ? 'de_tai_nckh' : 'de_tai');
@@ -489,22 +559,100 @@ export function OnlineProposalModal({
     });
   };
 
+  const advisor = isM05
+    ? STUDENT_TYPE_ADVISOR[subType] || STUDENT_TYPE_ADVISOR.de_tai_nckh
+    : LECTURER_LEVEL_ADVISOR[level] || LECTURER_LEVEL_ADVISOR['Cấp Trường'];
+
+  const handleSmartLevelChange = (nextLevel) => {
+    setLevel(nextLevel);
+    const guide = LECTURER_LEVEL_ADVISOR[nextLevel];
+    if (guide) {
+      setDurationMonths(guide.durationMonths);
+      setProposedBudget(guide.defaultBudget);
+    }
+  };
+
+  const handleSmartStudentTypeChange = (nextType) => {
+    setSubType(nextType);
+    const guide = STUDENT_TYPE_ADVISOR[nextType];
+    if (guide) {
+      setProposedBudget(guide.defaultBudget);
+    }
+  };
+
+  // Tính % độ hoàn thiện hồ sơ đề xuất theo thời gian thực để hướng dẫn thông minh
+  const completenessChecks = [
+    {
+      key: 'title',
+      label: 'Tên đề tài',
+      done: titleVi.trim().length >= 5,
+      step: 'general',
+    },
+    {
+      key: 'budget',
+      label: 'Dự toán kinh phí',
+      done: Number(proposedBudget || 0) > 0 || Number(counterpartBudget || 0) > 0,
+      step: 'general',
+    },
+    {
+      key: 'team',
+      label: isM05 ? 'Nhóm SV thực hiện' : 'GV Chủ nhiệm',
+      done: members.length > 0,
+      step: 'team_content',
+    },
+    ...(isM05
+      ? [
+          {
+            key: 'gvhd',
+            label: 'Giảng viên HD',
+            done: supervisors.length > 0,
+            step: 'team_content',
+          },
+        ]
+      : []),
+    {
+      key: 'summary',
+      label: 'Mục tiêu & Thuyết minh',
+      done: summary.trim().length >= 10,
+      step: 'team_content',
+    },
+    {
+      key: 'outputs',
+      label: isM05 ? 'Từ khóa nghiên cứu' : 'Sản phẩm Dạng I–III',
+      done: isM05
+        ? keywords.trim().length >= 3
+        : Boolean(scientificOut.trim() || trainingOut.trim() || applicationOut.trim()),
+      step: 'outputs_media',
+    },
+    {
+      key: 'media',
+      label: 'Đa phương tiện / Tệp đính kèm',
+      done: pendingFiles.length > 0,
+      step: 'outputs_media',
+    },
+  ];
+  const completedCheckCount = completenessChecks.filter((c) => c.done).length;
+  const completenessPct = Math.round((completedCheckCount / completenessChecks.length) * 100);
+
   const handleSend = async (e) => {
     e?.preventDefault();
     if (titleVi.trim().length < 5) {
+      setActiveStep((prev) => (prev === 'all' ? 'all' : 'general'));
       toast.warning('Vui lòng nhập tên đề tài đề xuất (tối thiểu 5 ký tự).');
       return;
     }
-    if (summary.trim().length < 10) {
-      toast.warning('Vui lòng mô tả mục tiêu nghiên cứu và nội dung thực hiện chính của đề tài.');
-      return;
-    }
     if (members.length === 0) {
+      setActiveStep((prev) => (prev === 'all' ? 'all' : 'team_content'));
       toast.warning(
         isM05
           ? 'Vui lòng chọn ít nhất 01 Sinh viên Chủ nhiệm thực hiện đề tài.'
           : 'Vui lòng chọn Giảng viên Chủ nhiệm thực hiện đề tài.'
       );
+      return;
+    }
+    if (summary.trim().length < 10) {
+      setActiveStep((prev) => (prev === 'all' ? 'all' : 'team_content'));
+      toast.warning('Vui lòng mô tả mục tiêu nghiên cứu và nội dung thực hiện chính của đề tài.');
       return;
     }
 
@@ -573,6 +721,12 @@ export function OnlineProposalModal({
     }
   };
 
+  const stepOrder = ['general', 'team_content', 'outputs_media'];
+  const currentStepIdx = stepOrder.indexOf(activeStep);
+  const showGeneral = activeStep === 'all' || activeStep === 'general';
+  const showTeamContent = activeStep === 'all' || activeStep === 'team_content';
+  const showOutputsMedia = activeStep === 'all' || activeStep === 'outputs_media';
+
   return (
     <Modal
       open={open}
@@ -583,314 +737,479 @@ export function OnlineProposalModal({
           ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên (M05)'
           : 'Đăng ký Thuyết minh Đề xuất Đề tài NCKH Giảng viên (M04)'
       }
-      description={`Quy trình 3 cấp: Gửi thuyết minh đề xuất → Hội đồng Khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt Quyết định & ký Hợp đồng NCKH.`}
+      description={`Quy trình 3 cấp: Gửi thuyết minh & đa phương tiện → Hội đồng Khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt Quyết định & Hợp đồng NCKH.`}
       footer={
-        <>
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Hủy
-          </Button>
-          <Button size="sm" leftIcon={Send} loading={submitting} onClick={handleSend}>
-            Gửi Thuyết minh lên Trưởng khoa sơ duyệt
-          </Button>
-        </>
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {activeStep !== 'all' && currentStepIdx > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={ArrowLeft}
+                onClick={() => setActiveStep(stepOrder[currentStepIdx - 1])}
+              >
+                Bước trước
+              </Button>
+            )}
+            {activeStep !== 'all' && currentStepIdx >= 0 && currentStepIdx < stepOrder.length - 1 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                rightIcon={ArrowRight}
+                onClick={() => setActiveStep(stepOrder[currentStepIdx + 1])}
+              >
+                Bước tiếp theo
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto">
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Hủy
+            </Button>
+            <Button size="sm" leftIcon={Send} loading={submitting} onClick={handleSend}>
+              Gửi Thuyết minh lên Trưởng khoa sơ duyệt
+            </Button>
+          </div>
+        </div>
       }
     >
       <form onSubmit={handleSend} className="space-y-4">
-        <Alert variant="info">
-          {isM05 ? (
-            <>
-              <strong>Hồ sơ NCKH Sinh viên (M05):</strong> Dành cho nhóm Sinh viên đăng ký dưới sự
-              bảo trợ chuyên môn của Giảng viên hướng dẫn. Đơn vị sơ duyệt:{' '}
-              <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>.
-            </>
-          ) : (
-            <>
-              <strong>Thuyết minh Đề tài NCKH Giảng viên (M04):</strong> Kê khai theo chuẩn quản lý
-              nhiệm vụ KHCN đại học (cấp quản lý, thời gian thực hiện theo tháng, dự toán ngân sách
-              Trường &amp; đối ứng, sản phẩm cam kết Dạng I – II – III). Đơn vị sơ duyệt:{' '}
-              <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>.
-            </>
-          )}
-        </Alert>
+        {/* THANH ĐỘ HOÀN THIỆN THÔNG MINH & ĐIỀU HƯỚNG 3 BƯỚC + ĐA PHƯƠNG TIỆN */}
+        <div className="p-3 rounded-2xl border border-primary/20 bg-surface-subtle/85 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-primary shrink-0" />
+              <span className="text-xs font-bold text-heading">
+                Độ hoàn thiện hồ sơ đề xuất:{' '}
+                <strong className="text-primary tabular-nums">{completenessPct}%</strong>
+              </span>
+              <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                · Đơn vị sơ duyệt: <strong className="text-foreground">{user?.unit?.name || 'Khoa chuyên môn'}</strong>
+              </span>
+            </div>
 
-        {isM05 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <Select
-              label="Loại hình đề xuất SV"
-              value={subType}
-              onChange={(e) => setSubType(e.target.value)}
-              options={[
-                { value: 'de_tai_nckh', label: 'Đề tài NCKH Sinh viên' },
-                { value: 'khoi_nghiep', label: 'Dự án Khởi nghiệp SV' },
-                { value: 'khac', label: 'Hoạt động NCKH SV khác' },
-              ]}
-            />
-            <Select
-              label="Năm học đăng ký"
-              value={academicYear}
-              onChange={(e) => setAcademicYear(e.target.value)}
-              options={[
-                { value: '2026-2027', label: 'Năm học 2026–2027' },
-                { value: '2027-2028', label: 'Năm học 2027–2028' },
-              ]}
-            />
-            <CurrencyInput
-              label="Kinh phí đề xuất hỗ trợ (VNĐ)"
-              value={proposedBudget}
-              onValueChange={setProposedBudget}
+            <button
+              type="button"
+              onClick={() => setActiveStep((prev) => (prev === 'all' ? 'general' : 'all'))}
+              className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+            >
+              {activeStep === 'all' ? 'Chuyển về chế độ từng bước gọn' : 'Mở toàn bộ trên 1 trang'}
+            </button>
+          </div>
+
+          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#3447A5] to-emerald-500 transition-all duration-300"
+              style={{ width: `${Math.max(8, completenessPct)}%` }}
             />
           </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
-              <Select
-                label="Phân nhóm nhiệm vụ"
-                value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                options={[
-                  { value: 'de_tai', label: 'Đề tài NCKH Giảng viên' },
-                  { value: 'nhiem_vu', label: 'Nhiệm vụ KHCN&ĐMST đặt hàng' },
-                ]}
-              />
-              <Select
-                label="Cấp quản lý đề tài"
-                value={level}
-                onChange={(e) => setLevel(e.target.value)}
-                options={
-                  levelOptions.length > 0
-                    ? levelOptions
-                    : [
-                        { value: 'Cấp Khoa', label: 'Cấp Khoa / Cơ sở' },
-                        { value: 'Cấp Trường', label: 'Cấp Trường' },
-                        { value: 'Cấp Bộ / Tỉnh', label: 'Cấp Bộ / Tỉnh' },
-                        { value: 'Cấp Quốc gia', label: 'Cấp Quốc gia' },
-                      ]
-                }
-              />
-              <Select
-                label="Năm học đăng ký"
-                value={academicYear}
-                onChange={(e) => setAcademicYear(e.target.value)}
-                options={[
-                  { value: '2026-2027', label: 'Năm học 2026–2027' },
-                  { value: '2027-2028', label: 'Năm học 2027–2028' },
-                ]}
-              />
-              <Select
-                label="Thời gian thực hiện"
-                value={durationMonths}
-                onChange={(e) => setDurationMonths(e.target.value)}
-                options={[
-                  { value: '6', label: '06 tháng' },
-                  { value: '12', label: '12 tháng (Chuẩn cấp Trường)' },
-                  { value: '18', label: '18 tháng' },
-                  { value: '24', label: '24 tháng (Đề tài trọng điểm / Cấp Bộ)' },
-                  { value: '36', label: '36 tháng' },
-                ]}
-              />
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <CurrencyInput
-                label="Dự toán Ngân sách Trường cấp"
-                value={proposedBudget}
-                onValueChange={setProposedBudget}
-              />
-              <CurrencyInput
-                label="Kinh phí đối ứng / Tài trợ ngoài"
-                value={counterpartBudget}
-                onValueChange={setCounterpartBudget}
-              />
-              <Input
-                label="Nguồn đối ứng & Đơn vị phối hợp"
-                value={partnerName || counterpartSource}
-                onChange={(e) => {
-                  setPartnerName(e.target.value);
-                  setCounterpartSource(e.target.value);
-                }}
-                placeholder="VD: Bệnh viện ĐK Hòa Bình / DN đối tác..."
-              />
-            </div>
-          </>
-        )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {completenessChecks.map((chk) => (
+              <button
+                key={chk.key}
+                type="button"
+                onClick={() => setActiveStep((prev) => (prev === 'all' ? 'all' : chk.step))}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                  chk.done
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30'
+                    : 'bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-heading'
+                }`}
+              >
+                <CheckCircle2 className={`w-3 h-3 ${chk.done ? 'text-emerald-600 dark:text-emerald-300' : 'opacity-40'}`} />
+                <span>{chk.label}</span>
+              </button>
+            ))}
+          </div>
 
-        <Input
-          label="Tên đề tài nghiên cứu đề xuất (Tiếng Việt)"
-          required
-          value={titleVi}
-          onChange={(e) => setTitleVi(e.target.value)}
-          placeholder="Nhập đầy đủ tên đề tài nghiên cứu theo chuẩn văn phong khoa học..."
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Input
-            label="Tên đề tài Tiếng Anh"
-            value={titleEn}
-            onChange={(e) => setTitleEn(e.target.value)}
-            placeholder="English research project title..."
-          />
-          {fieldOptions.length > 0 ? (
-            <Select
-              label="Lĩnh vực Khoa học & Công nghệ"
-              value={field}
-              onChange={(e) => setField(e.target.value)}
-              options={fieldOptions}
-            />
-          ) : (
-            <Input
-              label="Lĩnh vực Khoa học & Công nghệ"
-              value={field}
-              onChange={(e) => setField(e.target.value)}
-            />
-          )}
-        </div>
-
-        {!isM05 && (
-          <div>
-            <span className="block text-[13px] font-semibold text-heading mb-1.5">
-              Loại hình nghiên cứu KHCN
-            </span>
-            <div className="flex flex-wrap gap-2">
+          {activeStep !== 'all' && (
+            <div role="tablist" className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1">
               {[
-                { value: 'co_ban', label: 'Nghiên cứu cơ bản' },
-                { value: 'ung_dung', label: 'Nghiên cứu ứng dụng' },
-                { value: 'trien_khai', label: 'Triển khai thực nghiệm & Chuyển giao' },
-              ].map((rt) => {
-                const active = researchTypes.includes(rt.value);
+                {
+                  key: 'general',
+                  label: '1. Định danh & Kinh phí',
+                  icon: Layers,
+                },
+                {
+                  key: 'team_content',
+                  label: '2. Nhóm & Thuyết minh',
+                  icon: Users,
+                },
+                {
+                  key: 'outputs_media',
+                  label: `3. Sản phẩm & Đa phương tiện (${pendingFiles.length})`,
+                  icon: Film,
+                },
+              ].map((st) => {
+                const StepIcon = st.icon;
+                const active = activeStep === st.key;
                 return (
                   <button
-                    key={rt.value}
+                    key={st.key}
                     type="button"
-                    onClick={() => toggleProposalResearchType(rt.value)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveStep(st.key)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
                       active
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-card text-muted-foreground border-border hover:text-heading'
+                        ? 'bg-primary text-white border-primary shadow-xs'
+                        : 'bg-card text-muted-foreground border-border hover:text-heading hover:border-primary/35'
                     }`}
                   >
-                    {rt.label}
+                    <StepIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{st.label}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
-        <PersonSnapshotPicker
-          label={
-            isM05
-              ? 'Nhóm Sinh viên đăng ký thực hiện (01 SV Chủ nhiệm)'
-              : 'Nhóm Giảng viên & Nghiên cứu viên thực hiện (01 Chủ nhiệm đề tài)'
-          }
-          items={members}
-          onChange={setMembers}
-          studentMode={isM05}
-          personTypeFilter={isM05 ? 'student' : 'lecturer'}
-          defaultRole="chu_nhiem"
-          roleOptions={
-            isM05
-              ? [
-                  { value: 'chu_nhiem', label: 'SV Chủ nhiệm' },
-                  { value: 'thanh_vien', label: 'SV Thành viên' },
-                ]
-              : [
-                  { value: 'chu_nhiem', label: 'Chủ nhiệm đề tài' },
-                  { value: 'thu_ky', label: 'Thư ký khoa học' },
-                  { value: 'thanh_vien_chinh', label: 'Thành viên chính' },
-                  { value: 'thanh_vien', label: 'Thành viên tham gia' },
-                ]
-          }
-        />
+        {/* ==================== BƯỚC 1: ĐỊNH DANH & KINH PHÍ GỢI Ý THÔNG MINH ==================== */}
+        {showGeneral && (
+          <div className="space-y-3.5">
+            {isM05 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <Select
+                  label="Loại hình đề xuất SV"
+                  value={subType}
+                  onChange={(e) => handleSmartStudentTypeChange(e.target.value)}
+                  options={[
+                    { value: 'de_tai_nckh', label: 'Đề tài NCKH Sinh viên' },
+                    { value: 'khoi_nghiep', label: 'Dự án Khởi nghiệp SV' },
+                    { value: 'khac', label: 'Hoạt động NCKH SV khác' },
+                  ]}
+                />
+                <Select
+                  label="Năm học đăng ký"
+                  value={academicYear}
+                  onChange={(e) => setAcademicYear(e.target.value)}
+                  options={[
+                    { value: '2026-2027', label: 'Năm học 2026–2027' },
+                    { value: '2027-2028', label: 'Năm học 2027–2028' },
+                  ]}
+                />
+                <CurrencyInput
+                  label="Kinh phí đề xuất hỗ trợ (VNĐ)"
+                  value={proposedBudget}
+                  onValueChange={setProposedBudget}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+                  <Select
+                    label="Phân nhóm nhiệm vụ"
+                    value={subType}
+                    onChange={(e) => setSubType(e.target.value)}
+                    options={[
+                      { value: 'de_tai', label: 'Đề tài NCKH Giảng viên' },
+                      { value: 'nhiem_vu', label: 'Nhiệm vụ KHCN&ĐMST đặt hàng' },
+                    ]}
+                  />
+                  <Select
+                    label="Cấp quản lý đề tài"
+                    value={level}
+                    onChange={(e) => handleSmartLevelChange(e.target.value)}
+                    options={
+                      levelOptions.length > 0
+                        ? levelOptions
+                        : [
+                            { value: 'Cấp Khoa', label: 'Cấp Khoa / Cơ sở' },
+                            { value: 'Cấp Trường', label: 'Cấp Trường' },
+                            { value: 'Hợp tác Doanh nghiệp', label: 'Hợp tác Doanh nghiệp' },
+                            { value: 'Cấp Bộ/Tỉnh', label: 'Cấp Bộ / Tỉnh' },
+                            { value: 'Cấp Quốc gia', label: 'Cấp Quốc gia' },
+                          ]
+                    }
+                  />
+                  <Select
+                    label="Năm học đăng ký"
+                    value={academicYear}
+                    onChange={(e) => setAcademicYear(e.target.value)}
+                    options={[
+                      { value: '2026-2027', label: 'Năm học 2026–2027' },
+                      { value: '2027-2028', label: 'Năm học 2027–2028' },
+                    ]}
+                  />
+                  <Select
+                    label="Thời gian thực hiện"
+                    value={durationMonths}
+                    onChange={(e) => setDurationMonths(e.target.value)}
+                    options={[
+                      { value: '6', label: '06 tháng' },
+                      { value: '12', label: '12 tháng (Chuẩn cấp Trường)' },
+                      { value: '18', label: '18 tháng' },
+                      { value: '24', label: '24 tháng (Đề tài trọng điểm / Cấp Bộ)' },
+                      { value: '36', label: '36 tháng' },
+                    ]}
+                  />
+                </div>
 
-        {isM05 && (
-          <PersonSnapshotPicker
-            label="Giảng viên hướng dẫn dự kiến (Tối đa 02 GVHD)"
-            items={supervisors}
-            onChange={(list) => setSupervisors(list.slice(0, 2))}
-            personTypeFilter="lecturer"
-            defaultRole="gvhd_1"
-            roleOptions={[
-              { value: 'gvhd_1', label: 'GVHD chính (1)' },
-              { value: 'gvhd_2', label: 'GVHD 2 (Đồng HD)' },
-            ]}
-          />
-        )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <CurrencyInput
+                    label="Dự toán Ngân sách Trường cấp"
+                    value={proposedBudget}
+                    onValueChange={setProposedBudget}
+                  />
+                  <CurrencyInput
+                    label="Kinh phí đối ứng / Tài trợ ngoài"
+                    value={counterpartBudget}
+                    onValueChange={setCounterpartBudget}
+                  />
+                  <Input
+                    label="Nguồn đối ứng & Đơn vị phối hợp"
+                    value={partnerName || counterpartSource}
+                    onChange={(e) => {
+                      setPartnerName(e.target.value);
+                      setCounterpartSource(e.target.value);
+                    }}
+                    placeholder="VD: Bệnh viện ĐK Hòa Bình / DN đối tác..."
+                  />
+                </div>
+              </>
+            )}
 
-        {!isM05 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Textarea
-              label="Tính cấp thiết & Tổng quan tình hình nghiên cứu"
-              rows={2}
-              value={urgencyAndOverview}
-              onChange={(e) => setUrgencyAndOverview(e.target.value)}
-              placeholder="Nêu khoảng trống nghiên cứu trong/ngoài nước và nhu cầu thực tiễn tại Trường/địa phương..."
-            />
-            <Textarea
-              label="Cách tiếp cận & Phương pháp nghiên cứu"
-              rows={2}
-              value={methodology}
-              onChange={(e) => setMethodology(e.target.value)}
-              placeholder="Phương pháp thu thập dữ liệu, mô hình thực nghiệm, cỡ mẫu khảo sát..."
-            />
-          </div>
-        )}
-
-        <Textarea
-          label={
-            isM05
-              ? 'Tóm tắt tính cấp thiết, mục tiêu nghiên cứu & sản phẩm dự kiến của nhóm SV'
-              : 'Mục tiêu nghiên cứu & Nội dung triển khai chủ yếu'
-          }
-          rows={3}
-          required
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          placeholder="Trình bày mục tiêu tổng quát, mục tiêu cụ thể và các nội dung công việc theo giai đoạn..."
-        />
-
-        {!isM05 && (
-          <div className="p-3.5 rounded-xl border border-border bg-surface-subtle space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-heading">
-              Sản phẩm Khoa học – Đào tạo – Ứng dụng cam kết khi nghiệm thu (Dạng I, II, III)
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input
-                label="Dạng I · Công bố Khoa học"
-                value={scientificOut}
-                onChange={(e) => setScientificOut(e.target.value)}
-                placeholder="VD: 01 bài Scopus/ISSN..."
-              />
-              <Input
-                label="Dạng II · Đào tạo & SHTT"
-                value={trainingOut}
-                onChange={(e) => setTrainingOut(e.target.value)}
-                placeholder="VD: Hướng dẫn 01 nhóm SV / Sách..."
-              />
-              <Input
-                label="Dạng III · Ứng dụng / Chuyển giao"
-                value={applicationOut}
-                onChange={(e) => setApplicationOut(e.target.value)}
-                placeholder="VD: Phần mềm, quy trình, báo cáo..."
-              />
+            {/* Khung Gợi ý Định mức Thông minh theo Cấp đề tài / Loại hình */}
+            <div className="px-3.5 py-2.5 rounded-xl bg-accent-soft/65 border border-primary/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                <span className="text-foreground">
+                  <strong className="text-primary">Gợi ý thông minh:</strong> {advisor.outputHint}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-muted-foreground">Chọn nhanh KP:</span>
+                {advisor.budgetPresets.map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setProposedBudget(String(amt))}
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                      Number(proposedBudget) === amt
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-card text-primary border-primary/25 hover:bg-primary/10'
+                    }`}
+                  >
+                    {(amt / 1_000_000).toLocaleString('vi-VN')} triệu
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <Input
+              label="Tên đề tài nghiên cứu đề xuất (Tiếng Việt)"
+              required
+              value={titleVi}
+              onChange={(e) => setTitleVi(e.target.value)}
+              placeholder="Nhập đầy đủ tên đề tài nghiên cứu theo chuẩn văn phong khoa học..."
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Tên đề tài Tiếng Anh"
+                value={titleEn}
+                onChange={(e) => setTitleEn(e.target.value)}
+                placeholder="English research project title..."
+              />
+              {fieldOptions.length > 0 ? (
+                <Select
+                  label="Lĩnh vực Khoa học & Công nghệ"
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                  options={fieldOptions}
+                />
+              ) : (
+                <Input
+                  label="Lĩnh vực Khoa học & Công nghệ"
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                />
+              )}
+            </div>
+
+            {!isM05 && (
+              <div>
+                <span className="block text-[13px] font-semibold text-heading mb-1.5">
+                  Loại hình nghiên cứu KHCN
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { value: 'co_ban', label: 'Nghiên cứu cơ bản' },
+                    { value: 'ung_dung', label: 'Nghiên cứu ứng dụng' },
+                    { value: 'trien_khai', label: 'Triển khai thực nghiệm & Chuyển giao' },
+                  ].map((rt) => {
+                    const active = researchTypes.includes(rt.value);
+                    return (
+                      <button
+                        key={rt.value}
+                        type="button"
+                        onClick={() => toggleProposalResearchType(rt.value)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-primary text-white border-primary'
+                            : 'bg-card text-muted-foreground border-border hover:text-heading'
+                        }`}
+                      >
+                        {rt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        <Input
-          label="Từ khóa nghiên cứu"
-          value={keywords}
-          onChange={(e) => setKeywords(e.target.value)}
-          placeholder="VD: Trí tuệ nhân tạo, Dược liệu Hòa Bình, Kinh tế số..."
-        />
+        {/* ==================== BƯỚC 2: NHÓM THỰC HIỆN & NỘI DUNG THUYẾT MINH ==================== */}
+        {showTeamContent && (
+          <div className="space-y-3.5">
+            <PersonSnapshotPicker
+              label={
+                isM05
+                  ? 'Nhóm Sinh viên đăng ký thực hiện (01 SV Chủ nhiệm)'
+                  : 'Nhóm Giảng viên & Nghiên cứu viên thực hiện (01 Chủ nhiệm đề tài)'
+              }
+              items={members}
+              onChange={setMembers}
+              studentMode={isM05}
+              personTypeFilter={isM05 ? 'student' : 'lecturer'}
+              defaultRole="chu_nhiem"
+              roleOptions={
+                isM05
+                  ? [
+                      { value: 'chu_nhiem', label: 'SV Chủ nhiệm' },
+                      { value: 'thanh_vien', label: 'SV Thành viên' },
+                    ]
+                  : [
+                      { value: 'chu_nhiem', label: 'Chủ nhiệm đề tài' },
+                      { value: 'thu_ky', label: 'Thư ký khoa học' },
+                      { value: 'thanh_vien_chinh', label: 'Thành viên chính' },
+                      { value: 'thanh_vien', label: 'Thành viên tham gia' },
+                    ]
+              }
+            />
 
-        <FormEvidenceSection
-          refModule={refModule}
-          pendingFiles={pendingFiles}
-          onPendingFilesChange={setPendingFiles}
-          canEdit
-          defaultEvidenceType="thuyet_minh"
-          title="Đính kèm Tệp Thuyết minh / Đề cương sơ bộ hoặc Link Google Drive (UC08)"
-        />
+            {isM05 && (
+              <PersonSnapshotPicker
+                label="Giảng viên hướng dẫn dự kiến (Tối đa 02 GVHD)"
+                items={supervisors}
+                onChange={(list) => setSupervisors(list.slice(0, 2))}
+                personTypeFilter="lecturer"
+                defaultRole="gvhd_1"
+                roleOptions={[
+                  { value: 'gvhd_1', label: 'GVHD chính (1)' },
+                  { value: 'gvhd_2', label: 'GVHD 2 (Đồng HD)' },
+                ]}
+              />
+            )}
+
+            {!isM05 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Textarea
+                  label="Tính cấp thiết & Tổng quan tình hình nghiên cứu"
+                  rows={3}
+                  value={urgencyAndOverview}
+                  onChange={(e) => setUrgencyAndOverview(e.target.value)}
+                  placeholder="Nêu khoảng trống nghiên cứu trong/ngoài nước và nhu cầu thực tiễn tại Trường/địa phương..."
+                />
+                <Textarea
+                  label="Cách tiếp cận & Phương pháp nghiên cứu"
+                  rows={3}
+                  value={methodology}
+                  onChange={(e) => setMethodology(e.target.value)}
+                  placeholder="Phương pháp thu thập dữ liệu, mô hình thực nghiệm, cỡ mẫu khảo sát..."
+                />
+              </div>
+            )}
+
+            <Textarea
+              label={
+                isM05
+                  ? 'Tóm tắt tính cấp thiết, mục tiêu nghiên cứu & sản phẩm dự kiến của nhóm SV'
+                  : 'Mục tiêu nghiên cứu & Nội dung triển khai chủ yếu'
+              }
+              rows={3}
+              required
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              placeholder="Trình bày mục tiêu tổng quát, mục tiêu cụ thể và các nội dung công việc theo giai đoạn..."
+            />
+          </div>
+        )}
+
+        {/* ==================== BƯỚC 3: SẢN PHẨM CAM KẾT & ĐA PHƯƠNG TIỆN ĐÍNH KÈM ==================== */}
+        {showOutputsMedia && (
+          <div className="space-y-3.5">
+            {!isM05 && (
+              <div className="p-3.5 rounded-xl border border-border bg-surface-subtle space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-heading">
+                    Sản phẩm Khoa học – Đào tạo – Ứng dụng cam kết khi nghiệm thu (Dạng I, II, III)
+                  </p>
+                  {!scientificOut && advisor.defaultScientific && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScientificOut(advisor.defaultScientific);
+                        if (!trainingOut) setTrainingOut('Hỗ trợ hướng dẫn 01 nhóm Sinh viên NCKH');
+                        if (!applicationOut)
+                          setApplicationOut(
+                            partnerName
+                              ? `Chuyển giao quy trình/sản phẩm ứng dụng tại ${partnerName}`
+                              : 'Báo cáo tổng kết & mô hình/quy trình ứng dụng thực tế tại Trường'
+                          );
+                      }}
+                      className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Điền nhanh mẫu sản phẩm chuẩn {level}</span>
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Input
+                    label="Dạng I · Công bố Khoa học"
+                    value={scientificOut}
+                    onChange={(e) => setScientificOut(e.target.value)}
+                    placeholder="VD: 01 bài Scopus/ISSN..."
+                  />
+                  <Input
+                    label="Dạng II · Đào tạo & SHTT"
+                    value={trainingOut}
+                    onChange={(e) => setTrainingOut(e.target.value)}
+                    placeholder="VD: Hướng dẫn 01 nhóm SV / Sách..."
+                  />
+                  <Input
+                    label="Dạng III · Ứng dụng / Chuyển giao"
+                    value={applicationOut}
+                    onChange={(e) => setApplicationOut(e.target.value)}
+                    placeholder="VD: Phần mềm, quy trình, báo cáo..."
+                  />
+                </div>
+              </div>
+            )}
+
+            <Input
+              label="Từ khóa nghiên cứu"
+              value={keywords}
+              onChange={(e) => setKeywords(e.target.value)}
+              placeholder="VD: Trí tuệ nhân tạo, Dược liệu Hòa Bình, Kinh tế số..."
+            />
+
+            <FormEvidenceSection
+              refModule={refModule}
+              pendingFiles={pendingFiles}
+              onPendingFilesChange={setPendingFiles}
+              canEdit
+              defaultEvidenceType="thuyet_minh"
+              title="Đính kèm Đa phương tiện & Thuyết minh (PDF, Ảnh, Video Demo MP4, Audio, Google Drive, YouTube, GitHub)"
+            />
+          </div>
+        )}
       </form>
     </Modal>
   );

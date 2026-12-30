@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Command,
+  FolderKanban,
+  GraduationCap,
   KeyRound,
   LayoutGrid,
   Moon,
@@ -64,6 +66,30 @@ export function QuickCommandModal({
     }
 
     const quickActions = [
+      ...(role !== ROLES.STUDENT
+        ? [
+            {
+              id: 'act-m04-lecturer',
+              category: 'Đề tài Nghiên cứu Khoa học',
+              title: 'Mở Đề tài NCKH Giảng viên (M04)',
+              subtitle: 'Hợp đồng KH&CN, thuyết minh 5 mục, vốn đối ứng, gia hạn & nghiệm thu',
+              badge: 'M04',
+              icon: FolderKanban,
+              keywords: 'de tai giang vien hop dong thuyet minh m04 khcn',
+              action: () => onNavigate('/de-tai'),
+            },
+            {
+              id: 'act-m05-student',
+              category: 'Đề tài Nghiên cứu Khoa học',
+              title: 'Mở Đề tài NCKH & Khởi nghiệp Sinh viên (M05)',
+              subtitle: 'Nhóm sinh viên theo Lớp/Ngành, GVHD, giải thưởng Euréka/Bộ/Trường & kinh phí SV',
+              badge: 'M05',
+              icon: GraduationCap,
+              keywords: 'de tai sinh vien nckh sv khoi nghiep gvhd eureka m05',
+              action: () => onNavigate('/nckh-sinh-vien'),
+            },
+          ]
+        : []),
       {
         id: 'act-undo',
         category: 'Thao tác nhanh',
