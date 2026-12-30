@@ -11,6 +11,11 @@ import {
   PROPOSAL_STAGES,
 } from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import {
+  cascadeAfterRecordRestore,
+  cascadeBeforeProjectSoftDelete,
+  syncLinkedDisbursementsAfterProjectUpdate,
+} from '../../shared/services/relationalIntegrity.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -1008,6 +1013,7 @@ router.patch(
       actorId: req.user.sub,
       expectedUpdatedAt,
     });
+    await syncLinkedDisbursementsAfterProjectUpdate('M04', updated);
     await syncProjectDisbursementSummary('M04', updated._id);
     const refreshed = await Project.findById(updated._id).lean();
 
@@ -1036,6 +1042,12 @@ router.delete(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   asyncHandler(async (req, res) => {
+    const existing = await projectRepo.findByIdOrFail(req.params.id);
+    await cascadeBeforeProjectSoftDelete({
+      refModule: 'M04',
+      projectDoc: existing,
+      actorId: req.user.sub,
+    });
     const deleted = await projectRepo.softDelete(req.params.id, req.user.sub);
     await recordAudit(req, {
       action: 'SOFT_DELETE',
@@ -1044,7 +1056,7 @@ router.delete(
       targetCode: deleted.code,
       summary: `Xóa mềm đề tài KHCN "${deleted.titleVi}" (${deleted.code})`,
     });
-    sendSuccess(res, { message: 'Đã đánh dấu xóa đề tài KHCN.' });
+    sendSuccess(res, { message: 'Đã đánh dấu xóa đề tài KHCN và các chứng từ nháp liên quan.' });
   })
 );
 
@@ -1053,7 +1065,17 @@ router.post(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_RESTORE),
   asyncHandler(async (req, res) => {
+    const beforeRestore = await projectRepo.findByIdOrFail(req.params.id, {
+      includeDeleted: true,
+      lean: true,
+    });
     const restored = await projectRepo.restore(req.params.id, req.user.sub);
+    await cascadeAfterRecordRestore({
+      refModule: 'M04',
+      recordId: restored._id,
+      previousDeletedAt: beforeRestore?.deletedAt,
+      actorId: req.user.sub,
+    });
     await recordAudit(req, {
       action: 'RESTORE',
       module: 'M04',

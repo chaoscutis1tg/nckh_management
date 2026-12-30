@@ -154,7 +154,8 @@ export async function syncProjectDisbursementSummary(refModule, projectId) {
   if (!projectDoc) return null;
 
   const summary = computeDisbursementTotals(rows, projectDoc.budget);
-  await TargetModel.updateOne(
+  // Dùng collection.updateOne để cập nhật các trường tổng hợp tài chính dẫn xuất mà KHÔNG làm thay đổi mốc `updatedAt` nghiệp vụ của hồ sơ Đề tài (tránh gây lỗi 409 Conflict giả tạo khi người dùng đang mở song song form chỉnh sửa Đề tài)
+  await TargetModel.collection.updateOne(
     { _id: pid },
     {
       $set: {

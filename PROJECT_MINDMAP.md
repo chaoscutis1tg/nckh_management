@@ -103,9 +103,10 @@ Luôn import từ barrel `frontend/src/components/index.js`:
     - `paginate({ page, limit, keyword, searchFields, filters, sort, select, populate, includeDeleted, user })`: Tự đặt `deletedAt: null` đứng đầu query khớp chỉ mục ESR, chuẩn hóa tìm kiếm không dấu chống ReDoS (`<=120` ký tự), giới hạn `.maxTimeMS(5000)`, trả `.lean()`.
     - `updateById(id, payload, { actorId, expectedUpdatedAt })`: Kiểm tra xung đột sửa đồng thời (UC06 → HTTP `409`).
     - `softDelete(id, actorId)` & `restore(id, actorId)`: Xóa mềm và khôi phục (UC07).
-  - `subSchemas.js`:
+  - `subSchemas.js` & `shared/services/relationalIntegrity.service.js`:
     - `auditAndSoftDeletePlugin`: Gắn `createdBy`, `updatedBy`, `deletedAt`, `deletedBy` và chỉ mục kép mặc định `{ deletedAt: 1, createdAt: -1 }`.
-    - `personSnapshotSchema`, `councilEvaluationSchema`, `detectCouncilMemberConflicts()`.
+    - `personSnapshotSchema`, `councilEvaluationSchema`, `detectCouncilMemberConflicts()`, `isProjectLockedAfterSettlement()`, `assertSettlementLockNotViolated()`.
+    - `relationalIntegrity.service.js`: Bảo vệ toàn vẹn tham chiếu khóa ngoại 15 bảng — chặn xóa đề tài đã phát sinh giải ngân thực tế hoặc đã chốt giờ `M11`; xóa mềm & khôi phục dây chuyền (`cascade soft-delete / restore`) tệp minh chứng & đơn chi phí nháp; đồng bộ tự động Mã/Tên/Chủ nhiệm đề tài sang phiếu Giải ngân, Tên/Mã Đơn vị sang Sổ quy đổi, và khóa/mở đồng bộ Tài khoản `User M01` khi xóa/ngừng sử dụng/khôi phục Hồ sơ `Person M03`.
 - **Tiện ích Dùng chung (`shared/utils/`)**:
   - `vietnamese.js` (`normalizeVietnamese`), `codeGenerator.js` (`suggestNextCodeForModel`), `grading.js` (`suggestEvaluationGrade`), `excel.service.js` (`buildExcelBuffer`, `renderOfficialReportWorksheet` chuẩn Quốc hiệu NĐ 30/2020/NĐ-CP, `parseAndValidateExcelBuffer`), `apiResponse.js` (`sendSuccess`, `ApiError`).
 - **Thông tin Môi trường Phát triển**:

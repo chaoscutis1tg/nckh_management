@@ -23,6 +23,7 @@ import {
   isProjectLockedAfterSettlement,
 } from '../src/shared/base/subSchemas.js';
 import { createRateLimiter } from '../src/shared/middlewares/rateLimit.middleware.js';
+import { errorHandler } from '../src/shared/middlewares/error.middleware.js';
 import { resolveSafeAttachmentPath } from '../src/modules/attachments/attachment.routes.js';
 import {
   assertWithinProjectBudget,
@@ -533,4 +534,56 @@ test('[White-Box 10] Disaster Recovery Parser – Giải mã an toàn cả tệp
     () => parseBackupBuffer(Buffer.from(JSON.stringify({ hello: 'world' }), 'utf8')),
     (e) => e.statusCode === 400
   );
+});
+
+test('[White-Box 11] Global Exception Handler – Phân loại chính xác CastError (400), ValidationError (422), Duplicate Key (409), JSON Syntax (400), Timeout (503) & Multer (400)', () => {
+  const invokeErr = (err) => {
+    let capturedStatus = 200;
+    let capturedBody = null;
+    const mockRes = {
+      status(code) {
+        capturedStatus = code;
+        return this;
+      },
+      json(payload) {
+        capturedBody = payload;
+        return this;
+      },
+    };
+    errorHandler(err, {}, mockRes, () => {});
+    return { status: capturedStatus, body: capturedBody };
+  };
+
+  // 1. CastError -> 400
+  const castRes = invokeErr({ name: 'CastError', path: '_id' });
+  assert.equal(castRes.status, 400);
+  assert.equal(castRes.body.success, false);
+
+  // 2. Mongoose ValidationError -> 422
+  const valRes = invokeErr({
+    name: 'ValidationError',
+    errors: { titleVi: { message: 'Tên đề tài không hợp lệ' } },
+  });
+  assert.equal(valRes.status, 422);
+  assert.equal(valRes.body.errors.titleVi, 'Tên đề tài không hợp lệ');
+
+  // 3. MongoDB Duplicate Key 11000 -> 409 kèm nhãn tiếng Việt rõ nghĩa
+  const dupRes = invokeErr({ code: 11000, keyValue: { code: 'DT-CNTT-2026-001' } });
+  assert.equal(dupRes.status, 409);
+  assert.match(dupRes.body.message, /Mã hồ sơ/);
+
+  // 4. Malformed JSON SyntaxError -> 400
+  const jsonErr = new SyntaxError('Unexpected token');
+  jsonErr.body = '{bad';
+  const jsonRes = invokeErr(jsonErr);
+  assert.equal(jsonRes.status, 400);
+
+  // 5. MongoDB Query Timeout (code 50) -> 503
+  const timeoutRes = invokeErr({ code: 50 });
+  assert.equal(timeoutRes.status, 503);
+
+  // 6. Multer File Size Exceeded -> 400
+  const multerRes = invokeErr({ name: 'MulterError', code: 'LIMIT_FILE_SIZE' });
+  assert.equal(multerRes.status, 400);
+  assert.match(multerRes.body.message, /MB/);
 });

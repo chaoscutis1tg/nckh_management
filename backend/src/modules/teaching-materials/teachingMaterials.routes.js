@@ -7,6 +7,10 @@ import {
   detectCouncilMemberConflicts,
 } from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import {
+  cascadeAfterRecordRestore,
+  cascadeBeforeGenericRecordSoftDelete,
+} from '../../shared/services/relationalIntegrity.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -508,6 +512,13 @@ router.delete(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   asyncHandler(async (req, res) => {
+    const existing = await materialRepo.findByIdOrFail(req.params.id);
+    await cascadeBeforeGenericRecordSoftDelete({
+      refModule: 'M07',
+      recordDoc: existing,
+      actorId: req.user.sub,
+      checkConversionLock: true,
+    });
     const deleted = await materialRepo.softDelete(req.params.id, req.user.sub);
     await recordAudit(req, {
       action: 'SOFT_DELETE',
@@ -525,7 +536,17 @@ router.post(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_RESTORE),
   asyncHandler(async (req, res) => {
+    const beforeRestore = await materialRepo.findByIdOrFail(req.params.id, {
+      includeDeleted: true,
+      lean: true,
+    });
     const restored = await materialRepo.restore(req.params.id, req.user.sub);
+    await cascadeAfterRecordRestore({
+      refModule: 'M07',
+      recordId: restored._id,
+      previousDeletedAt: beforeRestore?.deletedAt,
+      actorId: req.user.sub,
+    });
     await recordAudit(req, {
       action: 'RESTORE',
       module: 'M07',

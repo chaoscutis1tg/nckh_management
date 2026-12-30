@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import {
+  cascadeAfterRecordRestore,
+  cascadeBeforeGenericRecordSoftDelete,
+} from '../../shared/services/relationalIntegrity.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -368,6 +372,13 @@ router.delete(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   asyncHandler(async (req, res) => {
+    const existing = await groupRepo.findByIdOrFail(req.params.id);
+    await cascadeBeforeGenericRecordSoftDelete({
+      refModule: 'M09',
+      recordDoc: existing,
+      actorId: req.user.sub,
+      checkConversionLock: false,
+    });
     const deleted = await groupRepo.softDelete(req.params.id, req.user.sub);
     await recordAudit(req, {
       action: 'SOFT_DELETE',
@@ -385,7 +396,17 @@ router.post(
   requireAuth,
   requirePermission(PERMISSIONS.RECORDS_RESTORE),
   asyncHandler(async (req, res) => {
+    const beforeRestore = await groupRepo.findByIdOrFail(req.params.id, {
+      includeDeleted: true,
+      lean: true,
+    });
     const restored = await groupRepo.restore(req.params.id, req.user.sub);
+    await cascadeAfterRecordRestore({
+      refModule: 'M09',
+      recordId: restored._id,
+      previousDeletedAt: beforeRestore?.deletedAt,
+      actorId: req.user.sub,
+    });
     await recordAudit(req, {
       action: 'RESTORE',
       module: 'M09',

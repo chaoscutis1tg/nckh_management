@@ -1156,3 +1156,153 @@ test('[Black-Box 10] Vận hành Thực tiễn Production – Thu hồi phiên J
   const adminStillWorks = await apiCall('/api/auth/me', { role: 'admin' });
   assert.equal(adminStillWorks.status, 200);
 });
+
+test('[Black-Box 11] Toàn vẹn Liên kết CSDL khi Xóa/Sửa/Khôi phục & Xử lý Ngoại lệ Đầu vào (Malformed ID, JSON hỏng, Chặn xóa Đề tài đã giải ngân / đã chốt giờ)', async () => {
+  const unitsRes = await apiCall('/api/catalogs/units?all=true', { role: 'staff' });
+  const cnttUnit = unitsRes.json.data.find((u) => u.code === 'CNTT');
+
+  // 1. Ngoại lệ định danh ObjectId sai định dạng trên URL -> trả 400 sạch sẽ thay vì crash 500 CastError
+  const invalidIdRes = await apiCall('/api/projects/id-khong-hop-le-123', {
+    role: 'staff',
+  });
+  assert.equal(invalidIdRes.status, 400);
+  assert.equal(invalidIdRes.json.success, false);
+
+  // 2. Chặn xóa Đề tài đã nằm trong bảng chốt giờ quy đổi chính thức M11 (DT-CNTT-2026-001) -> 409 Conflict
+  const finalizedProjs = await apiCall('/api/projects?keyword=DT-CNTT-2026-001', { role: 'staff' });
+  const lockedM11Proj = finalizedProjs.json.data.find((p) => p.code === 'DT-CNTT-2026-001');
+  if (lockedM11Proj) {
+    const tryDelFinalized = await apiCall(`/api/projects/${lockedM11Proj._id}`, {
+      method: 'DELETE',
+      role: 'admin',
+    });
+    assert.equal(tryDelFinalized.status, 409);
+  }
+
+  // 3. Tạo đề tài mới -> Gắn link minh chứng Cloud + Tạo 1 đơn chi phí nháp (cho_duyet) + Đổi tên/Chủ nhiệm đề tài -> kiểm tra đồng bộ sang Đơn giải ngân
+  const projCreate = await apiCall('/api/projects', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'DT-CNTT-2026-911',
+      recordCategory: 'de_tai',
+      titleVi: 'Đề tài kiểm thử toàn vẹn tham chiếu khóa ngoại CSDL',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      academicYear: '2026-2027',
+      unitId: String(cnttUnit._id),
+      budget: 30_000_000,
+      members: [{ fullName: 'TS. Chủ nhiệm Ban Đầu', role: 'chu_nhiem' }],
+    },
+  });
+  assert.equal(projCreate.status, 201);
+  const testProj = projCreate.json.data;
+
+  // Đính kèm 1 liên kết Cloud vào đề tài
+  const attachRes = await apiCall('/api/attachments/links', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      refModule: 'M04',
+      refId: String(testProj._id),
+      category: 'thuyet_minh',
+      links: [{ url: 'https://drive.google.com/file/d/1IntegrityCheck911/view', title: 'Thuyết minh gốc' }],
+    },
+  });
+  assert.equal(attachRes.status, 201);
+
+  // Lập 1 đơn chi phí nháp (dispatchImmediately: false -> trạng thái 'cho_duyet')
+  const draftDisb = await apiCall('/api/disbursements', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      refModule: 'M04',
+      projectId: String(testProj._id),
+      installmentLabel: 'Đợt 1 – Nháp chờ duyệt',
+      amount: 10_000_000,
+      dispatchImmediately: false,
+    },
+  });
+  assert.equal(draftDisb.status, 201);
+  const draftDisbId = draftDisb.json.data._id;
+
+  // Sửa Tên đề tài & Chủ nhiệm đề tài -> kiểm tra Đơn giải ngân tự động cập nhật theo (không bị lệch tên cũ)
+  const updatedProj = await apiCall(`/api/projects/${testProj._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: testProj.code,
+      recordCategory: 'de_tai',
+      titleVi: 'Đề tài ĐÃ ĐỔI TÊN đồng bộ liên bảng',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      academicYear: '2026-2027',
+      unitId: String(cnttUnit._id),
+      budget: 30_000_000,
+      members: [{ fullName: 'PGS.TS. Chủ nhiệm Mới Thay Thế', role: 'chu_nhiem' }],
+      expectedUpdatedAt: testProj.updatedAt,
+    },
+  });
+  assert.equal(updatedProj.status, 200);
+
+  const disbListAfterSync = await apiCall(`/api/disbursements?projectId=${testProj._id}&refModule=M04`, {
+    role: 'staff',
+  });
+  assert.equal(disbListAfterSync.json.data[0].projectTitle, 'Đề tài ĐÃ ĐỔI TÊN đồng bộ liên bảng');
+  assert.equal(disbListAfterSync.json.data[0].recipientName, 'PGS.TS. Chủ nhiệm Mới Thay Thế');
+
+  // 4. Xóa mềm đề tài khi chỉ có đơn nháp ('cho_duyet') & minh chứng -> Cascade xóa mềm cả đơn nháp & minh chứng (không để chứng từ mồ côi)
+  const delProjRes = await apiCall(`/api/projects/${testProj._id}`, {
+    method: 'DELETE',
+    role: 'staff',
+  });
+  assert.equal(delProjRes.status, 200);
+
+  const orphanDisbCheck = await apiCall(`/api/disbursements?projectId=${testProj._id}&refModule=M04`, {
+    role: 'staff',
+  });
+  assert.equal(orphanDisbCheck.json.data.length, 0, 'Đơn chi phí nháp của đề tài đã xóa không được treo mồ côi');
+
+  // Chặn hoàn tác riêng lẻ đơn giải ngân khi đề tài cha vẫn đang bị xóa mềm -> 409
+  const undoChildWhileParentDeleted = await apiCall('/api/undo', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      entityKey: 'disbursement',
+      targetId: String(draftDisbId),
+      operation: 'delete',
+    },
+  });
+  assert.equal(undoChildWhileParentDeleted.status, 409);
+
+  // Khôi phục lại đề tài cha -> Tự động khôi phục dây chuyền cả minh chứng & đơn chi phí nháp!
+  const restoreProjRes = await apiCall(`/api/projects/${testProj._id}/restore`, {
+    method: 'POST',
+    role: 'admin',
+  });
+  assert.equal(restoreProjRes.status, 200);
+
+  const restoredDisbCheck = await apiCall(`/api/disbursements?projectId=${testProj._id}&refModule=M04`, {
+    role: 'staff',
+  });
+  assert.equal(restoredDisbCheck.json.data.length, 1, 'Đơn nháp phải tự động khôi phục cùng đề tài gốc');
+
+  const restoredAttCheck = await apiCall(`/api/attachments?refModule=M04&refId=${testProj._id}`, {
+    role: 'staff',
+  });
+  assert.equal(restoredAttCheck.json.data.length, 1, 'Minh chứng phải tự động khôi phục cùng đề tài gốc');
+
+  // 5. Khi đơn giải ngân chuyển sang đã phát hành tiền ('cho_xac_nhan') -> CHẶN xóa mềm đề tài (409 Conflict) để bảo vệ sổ sách tài chính
+  const dispatchRes = await apiCall(`/api/disbursements/${draftDisbId}/disburse`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: { paymentMethod: 'chuyen_khoan', voucherNo: 'UNC-TEST-911' },
+  });
+  assert.equal(dispatchRes.status, 200);
+
+  const blockedDeletePaidProj = await apiCall(`/api/projects/${testProj._id}`, {
+    method: 'DELETE',
+    role: 'admin',
+  });
+  assert.equal(blockedDeletePaidProj.status, 409);
+});

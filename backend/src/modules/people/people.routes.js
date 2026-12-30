@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import {
+  countAllPersonReferences,
+  syncLinkedUsersWithPersonState,
+} from '../../shared/services/relationalIntegrity.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -710,6 +714,7 @@ router.patch(
       actorId: req.user.sub,
       expectedUpdatedAt,
     });
+    await syncLinkedUsersWithPersonState(updated);
 
     await recordAudit(req, {
       action: 'UPDATE',
@@ -731,36 +736,14 @@ router.delete(
   asyncHandler(async (req, res) => {
     const person = await personRepo.findByIdOrFail(req.params.id);
 
-    // Quy tắc UC07: Không xóa hồ sơ người đang được tham chiếu trong đề tài/công bố/hội đồng -> chuyển sang ngừng sử dụng
-    const refCounts = await Promise.all([
-      Project.countDocuments({
-        deletedAt: null,
-        $or: [{ 'members.personId': person._id }, { 'councilEvaluation.members.personId': person._id }],
-      }),
-      StudentProject.countDocuments({
-        deletedAt: null,
-        $or: [
-          { 'members.personId': person._id },
-          { 'supervisors.personId': person._id },
-          { 'councilEvaluation.members.personId': person._id },
-        ],
-      }),
-      Publication.countDocuments({ deletedAt: null, 'authors.personId': person._id }),
-      TeachingMaterial.countDocuments({
-        deletedAt: null,
-        $or: [{ 'members.personId': person._id }, { 'councilEvaluation.members.personId': person._id }],
-      }),
-      IpAsset.countDocuments({ deletedAt: null, 'authors.personId': person._id }),
-      Event.countDocuments({ deletedAt: null, 'participants.personId': person._id }),
-      ResearchGroup.countDocuments({ deletedAt: null, 'members.personId': person._id }),
-      ConversionResult.countDocuments({ deletedAt: null, personId: person._id }),
-    ]);
-    const totalRefs = refCounts.reduce((a, b) => a + b, 0);
+    // Quy tắc UC07: Không xóa hồ sơ người đang được tham chiếu trong đề tài/công bố/hội đồng/giải ngân -> chuyển sang ngừng sử dụng & khóa User liên kết
+    const totalRefs = await countAllPersonReferences(person._id);
 
     if (totalRefs > 0) {
       person.isActive = false;
       person.updatedBy = req.user.sub;
       await person.save();
+      await syncLinkedUsersWithPersonState(person, { isActiveOverride: false });
 
       await recordAudit(req, {
         action: 'DEACTIVATE_REFERENCED',
@@ -771,12 +754,13 @@ router.delete(
       });
 
       return sendSuccess(res, {
-        message: `Hồ sơ "${person.fullName}" đang được tham chiếu trong ${totalRefs} hồ sơ KHCN nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" (UC07).`,
+        message: `Hồ sơ "${person.fullName}" đang được tham chiếu trong ${totalRefs} hồ sơ KHCN nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" và khóa đăng nhập liên kết (UC07).`,
         data: { deactivatedInstead: true, item: person },
       });
     }
 
     const deleted = await personRepo.softDelete(req.params.id, req.user.sub);
+    await syncLinkedUsersWithPersonState(deleted, { isActiveOverride: false });
 
     await recordAudit(req, {
       action: 'SOFT_DELETE',
@@ -796,6 +780,7 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_RESTORE),
   asyncHandler(async (req, res) => {
     const restored = await personRepo.restore(req.params.id, req.user.sub);
+    await syncLinkedUsersWithPersonState(restored);
 
     await recordAudit(req, {
       action: 'RESTORE',

@@ -2,6 +2,15 @@ import mongoose from 'mongoose';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../../shared/middlewares/auth.middleware.js';
+import {
+  assertParentProjectActive,
+  cascadeAfterRecordRestore,
+  cascadeBeforeGenericRecordSoftDelete,
+  cascadeBeforeProjectSoftDelete,
+  syncLinkedDisbursementsAfterProjectUpdate,
+  syncLinkedUsersWithPersonState,
+  syncUnitDenormalizedFields,
+} from '../../shared/services/relationalIntegrity.service.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
@@ -99,6 +108,11 @@ router.post(
         throw new ApiError(403, 'Bạn chỉ có thể hoàn tác thao tác xóa do chính mình thực hiện.');
       }
 
+      if (entityKey === 'disbursement') {
+        await assertParentProjectActive(doc.refModule, doc.projectId);
+      }
+
+      const prevDeletedAt = doc.deletedAt;
       doc.deletedAt = null;
       doc.deletedBy = null;
       doc.updatedBy = req.user.sub;
@@ -106,6 +120,19 @@ router.post(
 
       if (entityKey === 'disbursement') {
         await syncProjectDisbursementSummary(doc.refModule, doc.projectId);
+      } else if (entityKey === 'person') {
+        await syncLinkedUsersWithPersonState(doc);
+      } else if (
+        ['project', 'studentProject', 'publication', 'teachingMaterial', 'ipAsset', 'event', 'researchGroup', 'document'].includes(
+          entityKey
+        )
+      ) {
+        await cascadeAfterRecordRestore({
+          refModule: defaultModule,
+          recordId: doc._id,
+          previousDeletedAt: prevDeletedAt,
+          actorId: req.user.sub,
+        });
       }
 
       summaryText = `Hoàn tác (Ctrl+Z): Khôi phục ${entityLabel.toLowerCase()} "${label || doc.code || doc.originalName || doc._id}"`;
@@ -116,6 +143,9 @@ router.post(
       doc.isActive = true;
       doc.updatedBy = req.user.sub;
       await doc.save();
+      if (entityKey === 'person') {
+        await syncLinkedUsersWithPersonState(doc, { isActiveOverride: true });
+      }
       summaryText = `Hoàn tác (Ctrl+Z): Kích hoạt lại ${entityLabel.toLowerCase()} "${label || doc.code || doc._id}"`;
     } else if (operation === 'create') {
       if (doc.deletedAt) {
@@ -134,12 +164,33 @@ router.post(
         throw new ApiError(400, 'Chỉ hỗ trợ Ctrl+Z thu hồi hồ sơ mới tạo trong vòng 30 phút gần nhất.');
       }
 
+      if (entityKey === 'project' || entityKey === 'studentProject') {
+        await cascadeBeforeProjectSoftDelete({
+          refModule: defaultModule,
+          projectDoc: doc,
+          actorId: req.user.sub,
+        });
+      } else if (
+        ['publication', 'teachingMaterial', 'ipAsset', 'event', 'researchGroup', 'document'].includes(
+          entityKey
+        )
+      ) {
+        await cascadeBeforeGenericRecordSoftDelete({
+          refModule: defaultModule,
+          recordDoc: doc,
+          actorId: req.user.sub,
+          checkConversionLock: ['publication', 'teachingMaterial', 'ipAsset'].includes(entityKey),
+        });
+      }
+
       doc.deletedAt = new Date();
       doc.deletedBy = req.user.sub;
       await doc.save();
 
       if (entityKey === 'disbursement') {
         await syncProjectDisbursementSummary(doc.refModule, doc.projectId);
+      } else if (entityKey === 'person') {
+        await syncLinkedUsersWithPersonState(doc, { isActiveOverride: false });
       }
 
       summaryText = `Hoàn tác (Ctrl+Z): Thu hồi ${entityLabel.toLowerCase()} vừa tạo "${label || doc.code || doc.originalName || doc._id}"`;
@@ -169,11 +220,17 @@ router.post(
       await doc.save();
 
       if (entityKey === 'project') {
+        await syncLinkedDisbursementsAfterProjectUpdate('M04', doc);
         await syncProjectDisbursementSummary('M04', doc._id);
       } else if (entityKey === 'studentProject') {
+        await syncLinkedDisbursementsAfterProjectUpdate('M05', doc);
         await syncProjectDisbursementSummary('M05', doc._id);
       } else if (entityKey === 'disbursement') {
         await syncProjectDisbursementSummary(doc.refModule, doc.projectId);
+      } else if (entityKey === 'unit') {
+        await syncUnitDenormalizedFields(doc);
+      } else if (entityKey === 'person') {
+        await syncLinkedUsersWithPersonState(doc);
       }
 
       // Gỡ cờ snapshot trên bản ghi log vừa dùng để lần Ctrl+Z kế tiếp lùi về mốc trước đó nữa

@@ -12,6 +12,7 @@ import {
   Wallet,
   Search,
   Undo2,
+  WifiOff,
 } from 'lucide-react';
 import {
   getNavigationGroupsForRole,
@@ -58,7 +59,32 @@ export default function MainLayout() {
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [quickCmdOpen, setQuickCmdOpen] = useState(false);
   const [hoveredTooltip, setHoveredTooltip] = useState(null);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
   const notifRef = useRef(null);
+
+  useEffect(() => {
+    const handleOffline = () => {
+      setIsOffline(true);
+      toast.warning('Thiết bị vừa mất kết nối mạng. Vui lòng kiểm tra Wi-Fi/LAN trước khi lưu hồ sơ.', {
+        title: 'Mất kết nối mạng',
+      });
+    };
+    const handleOnline = () => {
+      setIsOffline(false);
+      queryClient.invalidateQueries();
+      toast.success('Đã kết nối mạng trở lại. Dữ liệu đang được tự động đồng bộ.', {
+        title: 'Trực tuyến trở lại',
+      });
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [queryClient]);
 
   const canUndoData = mutationStack.length > 0;
   const canBackRoute = routeHistory.length >= 2;
@@ -104,8 +130,8 @@ export default function MainLayout() {
   }, [navigate]);
 
   const summaryQuery = useQuery({
-    queryKey: ['system', 'dashboard', user?._id || 'anon'],
-    queryFn: systemOverviewApi.getDashboardSummary,
+    queryKey: ['system', 'dashboard', user?._id || 'anon', 'ALL'],
+    queryFn: () => systemOverviewApi.getDashboardSummary('ALL'),
   });
   const counts = summaryQuery.data?.data?.counts || {};
   const recentLogs = summaryQuery.data?.data?.recentLogs || [];
@@ -727,6 +753,18 @@ export default function MainLayout() {
             />
           </div>
         </header>
+
+        {isOffline && (
+          <div
+            role="status"
+            className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
+          >
+            <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Đang ngoại tuyến (Offline) — Vui lòng kiểm tra kết nối mạng trước khi thực hiện lưu hoặc duyệt hồ sơ.
+            </span>
+          </div>
+        )}
 
         <main className="flex-1 flex flex-col w-full pt-3 px-3 pb-[19px] sm:pt-4 sm:px-5 sm:pb-[19px] lg:pt-4 lg:px-6 lg:pb-[19px]">
           <Suspense

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import { syncUnitDenormalizedFields } from '../../shared/services/relationalIntegrity.service.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
@@ -17,6 +18,7 @@ import { IpAsset } from '../ip-events/ipAsset.model.js';
 import { Event } from '../ip-events/event.model.js';
 import { ResearchGroup } from '../research-groups/researchGroup.model.js';
 import { ConversionResult } from '../conversions/conversionResult.model.js';
+import { Disbursement } from '../disbursements/disbursement.model.js';
 import { Unit, UNIT_TYPES } from './unit.model.js';
 import { Catalog, CATALOG_TYPES } from './catalog.model.js';
 
@@ -101,6 +103,7 @@ router.patch(
     const payload = { ...req.body };
     if (payload.code) payload.code = payload.code.toUpperCase();
     const updated = await unitRepo.updateById(req.params.id, payload, { actorId: req.user.sub });
+    await syncUnitDenormalizedFields(updated);
 
     await recordAudit(req, {
       action: 'UPDATE',
@@ -134,6 +137,7 @@ router.delete(
       Event.countDocuments({ unitId: unit._id, deletedAt: null }),
       ResearchGroup.countDocuments({ unitId: unit._id, deletedAt: null }),
       ConversionResult.countDocuments({ unitId: unit._id, deletedAt: null }),
+      Disbursement.countDocuments({ unitId: unit._id, deletedAt: null }),
     ]);
     const totalRefs = refCounts.reduce((a, b) => a + b, 0);
 

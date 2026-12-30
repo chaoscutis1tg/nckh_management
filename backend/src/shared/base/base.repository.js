@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { PAGINATION } from '../../config/constants.js';
 import { ApiError } from '../utils/apiResponse.js';
 import { buildRoleScopeFilter, maskListForUser, maskRecordForUser } from '../utils/scopeFilter.js';
@@ -180,6 +181,10 @@ export class BaseRepository {
   }
 
   async findByIdOrFail(id, { includeDeleted = false, populate = null, lean = false, user = null } = {}) {
+    if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
+      throw new ApiError(400, 'Mã định danh hồ sơ không đúng định dạng hợp lệ.');
+    }
+
     const filter = this.buildScopedQuery({
       filters: { _id: id },
       includeDeleted,
