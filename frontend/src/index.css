@@ -1,0 +1,426 @@
+@import "tailwindcss";
+
+/* Kích hoạt biến thể dark:* theo class .dark trên thẻ <html> cho Tailwind CSS v4 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design Tokens chuẩn nhận diện Đại học Victoria Hòa Bình (Đồng bộ 2 chế độ Sáng & Tối) */
+@theme {
+  --color-primary: #3447a5;
+  --color-primary-hover: #28388c;
+  --color-primary-active: #1f2d75;
+  --color-on-primary: #ffffff;
+
+  --color-brand-deep: #141b45;
+  --color-brand-mid: #1c2766;
+  --color-brand-indigo: #253280;
+  --color-brand-ring: #2d3775;
+  --color-brand-lavender: #90a2e2;
+
+  --color-background: #f4f6fb;
+  --color-foreground: #0f172a;
+  --color-heading: #141b45;
+
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+
+  --color-surface-subtle: #f6f8fd;
+  --color-accent-soft: #eef1fb;
+  --color-input: #ffffff;
+
+  --color-muted: #eef1f8;
+  --color-muted-foreground: #64748b;
+
+  --color-border: #e2e8f0;
+  --color-input-border: #d8e0ef;
+  --color-ring: #3447a5;
+
+  --color-notice-bg: #fdefec;
+  --color-notice-border: #f7d5ce;
+  --color-notice-foreground: #9f3a28;
+
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-destructive: #dc2626;
+  --color-on-destructive: #ffffff;
+
+  --shadow-vhb-card: 0 20px 50px rgba(20, 27, 69, 0.08);
+  --shadow-vhb-soft: 0 4px 22px rgba(20, 27, 69, 0.045);
+
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Be Vietnam Pro", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light;
+    scrollbar-gutter: stable;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* ==================== BẢNG MÀU CHẾ ĐỘ TỐI (EXECUTIVE MIDNIGHT NAVY) ==================== */
+  html.dark {
+    --color-primary: #6b80f2;
+    --color-primary-hover: #7e91f8;
+    --color-primary-active: #576ce3;
+    --color-on-primary: #ffffff;
+
+    --color-background: #0b1022;
+    --color-foreground: #e5ecff;
+    --color-heading: #f2f5ff;
+
+    --color-card: #121a36;
+    --color-card-foreground: #f2f5ff;
+
+    --color-surface-subtle: #162042;
+    --color-accent-soft: #1e2b5a;
+    --color-input: #0e152e;
+
+    --color-muted: #1a254b;
+    --color-muted-foreground: #96a5c8;
+
+    --color-border: #24325e;
+    --color-input-border: #2e3f75;
+    --color-ring: #6b80f2;
+
+    --color-notice-bg: #291824;
+    --color-notice-border: #59283a;
+    --color-notice-foreground: #fda4af;
+
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-destructive: #f87171;
+
+    --shadow-vhb-card: 0 22px 54px rgba(3, 7, 20, 0.58);
+    --shadow-vhb-soft: 0 6px 24px rgba(3, 7, 20, 0.36);
+
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: -0.005em;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    overflow-x: clip;
+  }
+
+  /* Đồng bộ 100% font chữ cho mọi thẻ nhập liệu, nút bấm, chọn ngày và menu hệ thống */
+  input,
+  button,
+  select,
+  textarea,
+  optgroup {
+    font-family: inherit;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+/* ==================== CUSTOM SCROLLBAR TOÀN HỆ THỐNG ==================== */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track {
+  background: #edf0f7;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #98a7df 0%, #687bc7 100%);
+  border-radius: 9999px;
+  border: 2px solid #edf0f7;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #4b5fc2 0%, #2b3c96 100%);
+  border: 2px solid #edf0f7;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0e152e;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #35478a 0%, #26356b 100%);
+  border: 2px solid #0e152e;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #566cd1 0%, #3d51b5 100%);
+  border: 2px solid #0e152e;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Thanh cuộn mảnh tinh tế riêng cho Sidebar tối màu */
+.vhb-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.vhb-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vhb-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(169, 182, 234, 0.26);
+  border: none;
+  border-radius: 9999px;
+}
+
+.vhb-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(169, 182, 234, 0.52);
+}
+
+/* ==================== GRADIENTS & BUTTON SHEEN ==================== */
+.vhb-brand-gradient {
+  background: linear-gradient(135deg, var(--color-brand-deep) 0%, var(--color-brand-mid) 52%, var(--color-brand-indigo) 100%);
+}
+
+.vhb-btn-primary {
+  background: linear-gradient(180deg, #3d52ba 0%, #2e409c 100%);
+  box-shadow: 0 2px 8px rgba(46, 64, 156, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.vhb-btn-primary:hover {
+  background: linear-gradient(180deg, #3447a8 0%, #243384 100%);
+  box-shadow: 0 8px 20px -4px rgba(46, 64, 156, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+html.dark .vhb-btn-primary {
+  background: linear-gradient(180deg, #5d73eb 0%, #4459cc 100%);
+  box-shadow: 0 4px 14px rgba(59, 82, 214, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html.dark .vhb-btn-primary:hover {
+  background: linear-gradient(180deg, #6d82f5 0%, #5066db 100%);
+  box-shadow: 0 8px 22px -2px rgba(72, 96, 232, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+/* ==================== ANIMATIONS & STAGGERED ELEMENT REVEAL ==================== */
+@keyframes vhbElementReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vhbRowReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vhbBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vhbModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes vhbDrawerIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vhbToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes vhbToastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.vhb-stagger-root,
+.vhb-stagger-root > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.vhb-stagger-root > div > *:not(.vhb-stagger-passthrough) {
+  opacity: 0;
+  animation: vhbElementReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vhb-stagger-root > div > *:nth-child(1):not(.vhb-stagger-passthrough) {
+  animation-delay: 20ms;
+}
+.vhb-stagger-root > div > *:nth-child(2):not(.vhb-stagger-passthrough) {
+  animation-delay: 105ms;
+}
+.vhb-stagger-root > div > *:nth-child(3):not(.vhb-stagger-passthrough) {
+  animation-delay: 190ms;
+}
+.vhb-stagger-root > div > *:nth-child(4):not(.vhb-stagger-passthrough) {
+  animation-delay: 275ms;
+}
+.vhb-stagger-root > div > *:nth-child(5):not(.vhb-stagger-passthrough) {
+  animation-delay: 355ms;
+}
+.vhb-stagger-root > div > *:nth-child(n + 6):not(.vhb-stagger-passthrough) {
+  animation-delay: 425ms;
+}
+
+.vhb-stagger-grid > * {
+  opacity: 0;
+  animation: vhbElementReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vhb-stagger-grid > *:nth-child(1) {
+  animation-delay: var(--stagger-base, 90ms);
+}
+.vhb-stagger-grid > *:nth-child(2) {
+  animation-delay: calc(var(--stagger-base, 90ms) + 70ms);
+}
+.vhb-stagger-grid > *:nth-child(3) {
+  animation-delay: calc(var(--stagger-base, 90ms) + 140ms);
+}
+.vhb-stagger-grid > *:nth-child(4) {
+  animation-delay: calc(var(--stagger-base, 90ms) + 210ms);
+}
+.vhb-stagger-grid > *:nth-child(n + 5) {
+  animation-delay: calc(var(--stagger-base, 90ms) + 275ms);
+}
+
+.vhb-row-reveal {
+  opacity: 0;
+  animation: vhbRowReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vhb-backdrop-enter {
+  animation: vhbBackdropIn 0.18s ease-out both;
+}
+
+.vhb-modal-enter {
+  animation: vhbModalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vhb-drawer-enter {
+  animation: vhbDrawerIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vhb-toast-enter {
+  animation: vhbToastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vhb-toast-bar {
+  transform-origin: left center;
+  animation: vhbToastProgress 3.8s linear forwards;
+}
+
+/* Dải Tab / Bộ lọc nhanh thích ứng đa thiết bị:
+   - Điện thoại (< 640px): Vuốt ngang mượt mà trên 1 dòng duy nhất (tiết kiệm >180px chiều cao màn hình, không dồn thành 3-4 hàng)
+   - Tablet / Laptop / PC (>= 640px): Tự động dàn hàng linh hoạt không thanh cuộn */
+.vhb-chip-scroll {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.vhb-chip-scroll::-webkit-scrollbar {
+  display: none;
+}
+.vhb-chip-scroll > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .vhb-chip-scroll {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+/* Giữ trang giấy xem trước A4 (Báo cáo Hành chính NĐ30 & Lý lịch KH) luôn trắng chuẩn văn bản in & cuộn ngang mượt trên điện thoại */
+.vhb-a4-paper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background-color: #ffffff;
+  color: #0f172a;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

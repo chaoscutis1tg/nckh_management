@@ -1,0 +1,388 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import { BACKEND_ROOT_DIR, FRONTEND_DIST_DIR, PROJECT_ROOT_DIR } from '../src/config/env.js';
+import { UPLOAD_ROOT_DIR } from '../src/shared/middlewares/upload.middleware.js';
+import { BACKUP_ROOT_DIR } from '../src/modules/system/backup.cron.js';
+import { suggestEvaluationGrade } from '../src/shared/utils/grading.js';
+import { normalizeVietnamese } from '../src/shared/utils/vietnamese.js';
+import {
+  buildContributorGroupClause,
+  buildRoleScopeFilter,
+  isUserParticipantOnRecord,
+  maskListForUser,
+  mergeQueryWithScope,
+} from '../src/shared/utils/scopeFilter.js';
+import { BaseRepository, resolveSafeSort } from '../src/shared/base/base.repository.js';
+import { createRateLimiter } from '../src/shared/middlewares/rateLimit.middleware.js';
+import { resolveSafeAttachmentPath } from '../src/modules/attachments/attachment.routes.js';
+import {
+  assertWithinProjectBudget,
+  computeDisbursementTotals,
+} from '../src/modules/disbursements/disbursement.service.js';
+import {
+  distributeProductCredits,
+  executeConversionCalculation,
+  parseStartYearFromAcademicYear,
+} from '../src/modules/conversions/conversion.engine.js';
+import {
+  buildDefaultCloudTitle,
+  isValidHttpUrl,
+  normalizeCloudUrl,
+  parseCloudLinkInfo,
+} from '../../frontend/src/lib/cloudLinks.js';
+import {
+  formatCurrencyVND,
+  formatDateVN,
+  formatFileSize,
+  formatPersonWithDegree,
+} from '../../frontend/src/lib/formatters.js';
+import {
+  getUserInitials,
+  resolveProfileBannerStyle,
+} from '../../frontend/src/layouts/lib/profileBanners.js';
+
+// ==================== KIỂM THỬ HỘP TRẮNG (WHITE-BOX TESTING) ====================
+
+test('[White-Box 01] Branch & Boundary Coverage – Thang điểm Hội đồng M04/M05 vs Giáo trình M07', () => {
+  // Kiểm tra đầy đủ biên dưới, biên trên, điểm thập phân (Math.floor) và giá trị ngoài miền [0, 100] trả về null an toàn
+  assert.equal(suggestEvaluationGrade(-0.1, 'project'), null);
+  assert.equal(suggestEvaluationGrade(100.1, 'project'), null);
+  assert.equal(suggestEvaluationGrade(Number.NaN, 'project'), null);
+
+  // Miền Đề tài (M04/M05)
+  assert.equal(suggestEvaluationGrade(0, 'project').code, 'khong_dat');
+  assert.equal(suggestEvaluationGrade(49.99, 'project').code, 'khong_dat');
+  assert.equal(suggestEvaluationGrade(50, 'project').code, 'trung_binh');
+  assert.equal(suggestEvaluationGrade(69.9, 'project').code, 'trung_binh');
+  assert.equal(suggestEvaluationGrade(70, 'project').code, 'kha');
+  assert.equal(suggestEvaluationGrade(79.95, 'project').code, 'kha');
+  assert.equal(suggestEvaluationGrade(80, 'project').code, 'gioi');
+  assert.equal(suggestEvaluationGrade(89.99, 'project').code, 'gioi');
+  assert.equal(suggestEvaluationGrade(90, 'project').code, 'xuat_sac');
+  assert.equal(suggestEvaluationGrade(100, 'project').code, 'xuat_sac');
+
+  // Miền Giáo trình (M07)
+  assert.equal(suggestEvaluationGrade(69.99, 'teaching_material').code, 'khong_nghiem_thu');
+  assert.equal(suggestEvaluationGrade(70, 'teaching_material').code, 'hop_lai');
+  assert.equal(suggestEvaluationGrade(79.9, 'teaching_material').code, 'hop_lai');
+  assert.equal(suggestEvaluationGrade(80, 'teaching_material').code, 'dat_chinh_sua');
+  assert.equal(suggestEvaluationGrade(89.9, 'teaching_material').code, 'dat_chinh_sua');
+  assert.equal(suggestEvaluationGrade(90, 'teaching_material').code, 'dat_cao');
+});
+
+test('[White-Box 02] Condition & Security Coverage – Chống ReDoS, Escape Regex & Sort Whitelist trong BaseRepository', () => {
+  const repo = new BaseRepository(null, {
+    defaultSearchFields: ['titleNormalized', 'code'],
+    scopeConfig: {
+      unitField: 'unitId',
+      personIdFields: ['members.personId'],
+      normalizedNameFields: ['leaderNameNormalized'],
+    },
+  });
+
+  // Từ khóa chứa ký tự đặc biệt Regex và dài quá 120 ký tự -> phải được cắt <= 120 và escape an toàn
+  const hostileKeyword = `[a+]+(b)*?$^|\\${'x'.repeat(200)}`;
+  const q = repo.buildScopedQuery({
+    keyword: hostileKeyword,
+    user: { role: 'admin' },
+  });
+  assert.equal(q.deletedAt, null);
+  assert.ok(Array.isArray(q.$or));
+  const rawPattern = q.$or[0].titleNormalized.$regex;
+  assert.ok(rawPattern.length <= 140);
+  assert.doesNotThrow(() => new RegExp(rawPattern, 'i'));
+
+  // Kiểm tra đầy đủ các khóa sắp xếp hợp lệ (kèm tie-breaker createdAt: -1 ổn định phân trang) & từ chối khóa lạ
+  assert.deepEqual(resolveSafeSort('newest'), { createdAt: -1 });
+  assert.deepEqual(resolveSafeSort('oldest'), { createdAt: 1 });
+  assert.deepEqual(resolveSafeSort('budget_asc'), { budget: 1, updatedAt: -1 });
+  assert.deepEqual(resolveSafeSort('code_desc'), { code: -1, createdAt: -1 });
+  assert.deepEqual(resolveSafeSort('$where:malicious', { updatedAt: -1 }), { updatedAt: -1 });
+});
+
+test('[White-Box 03] Multi-Condition Coverage – buildRoleScopeFilter, mergeQueryWithScope & maskListForUser', () => {
+  const validUnitId = '65f000000000000000000010';
+  const validPersonId = '65f000000000000000000020';
+
+  // 1. Admin & Staff -> rỗng {} (toàn trường)
+  assert.deepEqual(buildRoleScopeFilter({ role: 'admin' }), {});
+  assert.deepEqual(buildRoleScopeFilter({ role: 'staff' }), {});
+
+  // 2. Faculty Leader thiếu unitId -> khóa cứng _id: null để không khớp nhầm bản ghi unitId: null
+  assert.deepEqual(buildRoleScopeFilter({ role: 'faculty_leader', unitId: '' }), { _id: null });
+  const deanFilter = buildRoleScopeFilter({ role: 'faculty_leader', unitId: validUnitId });
+  assert.equal(String(deanFilter.unitId), validUnitId);
+
+  // 2b. Giảng viên / Sinh viên trên phân hệ Khoa (allowUnitBrowse: true): khóa cứng theo Khoa + hỗ trợ viewScope='mine'
+  const lecFacultyBrowse = buildRoleScopeFilter(
+    { role: 'lecturer', unitId: validUnitId, personId: validPersonId, fullName: 'TS. Nguyễn Văn An' },
+    { allowUnitBrowse: true, viewScope: 'faculty' }
+  );
+  assert.equal(String(lecFacultyBrowse.unitId), validUnitId);
+  assert.equal(lecFacultyBrowse.$or, undefined);
+
+  const lecMineBrowse = buildRoleScopeFilter(
+    { role: 'lecturer', unitId: validUnitId, personId: validPersonId, fullName: 'TS. Nguyễn Văn An' },
+    { allowUnitBrowse: true, viewScope: 'mine' }
+  );
+  assert.equal(String(lecMineBrowse.unitId), validUnitId);
+  assert.ok(Array.isArray(lecMineBrowse.$or));
+
+  // 2c. Bộ lọc Đối tượng thực hiện (Giảng viên vs Sinh viên) cho Trưởng khoa
+  const stuClause = buildContributorGroupClause('student', {
+    studentIds: [validPersonId],
+    studentNames: ['Đỗ Văn Khoa'],
+    arrayPaths: ['authors'],
+  });
+  assert.ok(Array.isArray(stuClause.$or));
+
+  const lecClause = buildContributorGroupClause('lecturer', {
+    lecturerIds: [validPersonId],
+    studentIds: ['65f000000000000000000099'],
+    arrayPaths: ['authors'],
+  });
+  assert.ok(Array.isArray(lecClause.$and));
+
+  // 3. Lecturer trên bảng Person (selfPersonCollection: true) có personId và không có personId
+  const selfWithId = buildRoleScopeFilter(
+    { role: 'lecturer', personId: validPersonId, fullName: 'Đỗ Văn Khoa' },
+    { selfPersonCollection: true }
+  );
+  assert.equal(String(selfWithId._id), validPersonId);
+
+  const selfByName = buildRoleScopeFilter(
+    { role: 'student', personId: null, fullName: 'Đỗ Văn Khoa' },
+    { selfPersonCollection: true }
+  );
+  assert.equal(selfByName.fullNameNormalized, 'do van khoa');
+
+  // 4. Gộp 2 mệnh đề $or đồng thời không làm ghi đè nhau
+  const merged = mergeQueryWithScope(
+    { deletedAt: null, $or: [{ code: 'DT-01' }] },
+    { $or: [{ 'members.personId': validPersonId }] }
+  );
+  assert.equal(merged.$or, undefined);
+  assert.equal(merged.$and.length, 2);
+
+  // 5. Che dấu kinh phí trên danh sách hỗn hợp (1 đề tài mình tham gia + 1 đề tài người khác)
+  const records = [
+    {
+      code: 'DT-OWN',
+      budget: 50_000_000,
+      disbursedAmount: 10_000_000,
+      confirmedDisbursedAmount: 10_000_000,
+      pendingDisbursementAmount: 0,
+      conflictOfInterestNote: 'Mật',
+      members: [{ personId: validPersonId, fullName: 'TS. Nguyễn Văn An' }],
+    },
+    {
+      code: 'DT-OTHER',
+      budget: 80_000_000,
+      disbursedAmount: 20_000_000,
+      confirmedDisbursedAmount: 20_000_000,
+      pendingDisbursementAmount: 5_000_000,
+      conflictOfInterestNote: 'Mật',
+      members: [{ personId: '65f000000000000000000099', fullName: 'Người khác' }],
+    },
+  ];
+
+  const maskedForLecturer = maskListForUser(records, {
+    role: 'lecturer',
+    personId: validPersonId,
+    fullName: 'TS. Nguyễn Văn An',
+  });
+  assert.equal(maskedForLecturer[0].budget, 50_000_000);
+  assert.equal(maskedForLecturer[0].disbursedAmount, 10_000_000);
+  assert.equal(maskedForLecturer[0].conflictOfInterestNote, '');
+  assert.equal(maskedForLecturer[1].budget, null);
+  assert.equal(maskedForLecturer[1].disbursedAmount, null);
+  assert.equal(maskedForLecturer[1].confirmedDisbursedAmount, null);
+  assert.equal(maskedForLecturer[1].pendingDisbursementAmount, null);
+
+  // Sinh viên khớp qua GVHD / tên chuẩn hóa
+  assert.equal(
+    isUserParticipantOnRecord(
+      { supervisors: [{ fullName: 'TS. Nguyễn Văn An' }] },
+      { role: 'lecturer', fullName: 'TS. Nguyen Van An' }
+    ),
+    true
+  );
+});
+
+test('[White-Box 04] Path & Loop Coverage – Động cơ Quy đổi Giờ NCKH (UC12–UC13)', () => {
+  assert.equal(parseStartYearFromAcademicYear('2026-2027'), 2026);
+  assert.equal(normalizeVietnamese('Nghiên cứu Đổi mới Sáng tạo'), 'nghien cuu doi moi sang tao');
+
+  // Kiểm tra 7 đồng tác giả chia lẻ 1/7 không bao giờ vượt trần nhờ bù sai số làm tròn ở phần tử cuối
+  const sevenAuthors = Array.from({ length: 7 }, (_, idx) => ({
+    fullName: `Tác giả ${idx + 1}`,
+    roles: [idx === 0 ? 'tac_gia_chinh' : 'dong_tac_gia'],
+  }));
+  const credits = distributeProductCredits(sevenAuthors, {
+    standardPoints: 2.5,
+    standardHours: 500,
+    distributionMode: 'lead_bonus',
+    leadBonusPercent: 30,
+  });
+  const totalHours = Math.round(credits.reduce((s, c) => s + c.convertedHours, 0) * 100) / 100;
+  const totalPoints = Math.round(credits.reduce((s, c) => s + c.convertedPoints, 0) * 100) / 100;
+  assert.equal(totalHours, 500);
+  assert.equal(totalPoints, 2.5);
+
+  // Ưu tiên quy tắc năm học cụ thể hoặc mức giờ cao nhất khi cùng khớp
+  const calc = executeConversionCalculation({
+    academicYear: '2026-2027',
+    rules: [
+      {
+        _id: 'r_all',
+        ruleGroupCode: 'R-ALL',
+        version: 1,
+        name: 'Quy tắc chung',
+        academicYear: 'ALL',
+        productCategory: 'ip_asset',
+        subTypeMatch: 'ALL',
+        standardPoints: 1.5,
+        standardHours: 300,
+        distributionMode: 'equal_split',
+        isActive: true,
+      },
+      {
+        _id: 'r_patent',
+        ruleGroupCode: 'R-PATENT',
+        version: 2,
+        name: 'Bằng độc quyền sáng chế',
+        academicYear: '2026-2027',
+        productCategory: 'ip_asset',
+        subTypeMatch: 'sang_che',
+        standardPoints: 4.0,
+        standardHours: 800,
+        distributionMode: 'equal_split',
+        isActive: true,
+      },
+    ],
+    products: [
+      {
+        productCategory: 'ip_asset',
+        sourceId: 'ip1',
+        sourceCode: 'SHTT-001',
+        sourceTitle: 'Sáng chế AI',
+        sourceSubType: 'sang_che',
+        matchTokens: ['sang_che'],
+        contributors: [
+          { personId: 'p1', personName: 'TS. An', roles: ['tac_gia_chinh'], isInternalVhb: true },
+          { personId: 'p2', personName: 'TS. Bình', roles: ['dong_tac_gia'], isInternalVhb: true },
+        ],
+      },
+    ],
+  });
+  assert.equal(calc.allocations.length, 2);
+  assert.equal(calc.allocations[0].convertedHours, 400);
+  assert.equal(calc.summary.totalHours, 800);
+});
+
+test('[White-Box 05] State & Boundary Coverage – Giải ngân 2 phía, Chống Path Traversal & Rate Limiter', () => {
+  // 1. Đề tài giải ngân đủ 100% và đã xác nhận hết -> trạng thái 'da_chi_du'
+  const fullPaid = computeDisbursementTotals(
+    [
+      { amount: 10_000_000, status: 'da_chi_tra' },
+      { amount: 15_000_000, status: 'da_chi_tra' },
+    ],
+    25_000_000
+  );
+  assert.equal(fullPaid.paymentStatus, 'da_chi_du');
+  assert.equal(fullPaid.disbursedPercent, 100);
+  assert.equal(fullPaid.remainingUnpaid, 0);
+  assert.equal(fullPaid.remainingToCommit, 0);
+
+  // Biên chính xác bằng hạn mức còn lại -> hợp lệ; vượt 1 đồng -> báo lỗi 400
+  const validBudgetCheck = assertWithinProjectBudget({
+    projectBudget: 25_000_000,
+    committedAmount: 20_000_000,
+    requestedAmount: 5_000_000,
+  });
+  assert.equal(validBudgetCheck.availableAfter, 0);
+  assert.equal(validBudgetCheck.percentOfBudget, 20);
+  assert.throws(
+    () =>
+      assertWithinProjectBudget({
+        projectBudget: 25_000_000,
+        committedAmount: 20_000_000,
+        requestedAmount: 5_000_001,
+      }),
+    /vượt quá hạn mức/
+  );
+
+  // 2. Kiểm tra bảo mật đường dẫn tệp đính kèm (Path Traversal & Sibling Directory Prefix)
+  const fakeRoot = path.join(os.tmpdir(), 'vhb_uploads_root');
+  assert.equal(resolveSafeAttachmentPath('', fakeRoot), null);
+  assert.equal(resolveSafeAttachmentPath('   ', fakeRoot), null);
+  assert.equal(resolveSafeAttachmentPath('../../etc/passwd', fakeRoot), null);
+  assert.equal(resolveSafeAttachmentPath('..\\vhb_uploads_root_secret\\leak.pdf', fakeRoot), null);
+  const validResolved = resolveSafeAttachmentPath('2026/12/report.pdf', fakeRoot);
+  assert.equal(validResolved, path.resolve(fakeRoot, '2026/12/report.pdf'));
+
+  // 3. Kiểm tra Sliding-Window Rate Limiter chặn đúng ở ngưỡng N+1
+  const limiter = createRateLimiter({ windowMs: 60_000, maxRequests: 2 });
+  const headers = {};
+  const mockRes = { setHeader: (k, v) => { headers[k] = v; } };
+  const mockReq = { ip: '10.0.0.99', headers: {} };
+
+  let capturedErr = null;
+  limiter(mockReq, mockRes, (err) => { capturedErr = err || null; });
+  assert.equal(capturedErr, null);
+  assert.equal(headers['X-RateLimit-Remaining'], '1');
+
+  limiter(mockReq, mockRes, (err) => { capturedErr = err || null; });
+  assert.equal(capturedErr, null);
+  assert.equal(headers['X-RateLimit-Remaining'], '0');
+
+  limiter(mockReq, mockRes, (err) => { capturedErr = err || null; });
+  assert.ok(capturedErr);
+  assert.equal(capturedErr.statusCode, 429);
+});
+
+test('[White-Box 06] Frontend Shared Libraries – Chống XSS URL, Nhận diện Cloud Embed, Tiền tệ VNĐ & Banner Profile', () => {
+  // 1. Chặn hoàn toàn giao thức javascript: / data: chống XSS trong trình nhúng minh chứng
+  assert.equal(isValidHttpUrl('javascript:alert(1)'), false);
+  assert.equal(isValidHttpUrl('data:text/html,<script>alert(1)</script>'), false);
+  assert.equal(normalizeCloudUrl('drive.google.com/file/d/1AbC/view'), 'https://drive.google.com/file/d/1AbC/view');
+  assert.equal(isValidHttpUrl('drive.google.com/file/d/1AbC/view'), true);
+
+  // 2. Tự động sinh link Preview nhúng trực tiếp cho Google Drive & YouTube
+  const driveInfo = parseCloudLinkInfo('https://drive.google.com/file/d/1VhbDoc999/view?usp=sharing');
+  assert.equal(driveInfo.providerCode, 'google_drive');
+  assert.equal(driveInfo.embedKind, 'iframe');
+  assert.equal(driveInfo.embedUrl, 'https://drive.google.com/file/d/1VhbDoc999/preview');
+
+  const ytInfo = parseCloudLinkInfo('https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(ytInfo.providerCode, 'youtube');
+  assert.equal(ytInfo.embedUrl, 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+
+  assert.equal(
+    buildDefaultCloudTitle('https://cdn.vhb.edu.vn/docs/Bao_Cao_Tong_Ket.pdf', 'Báo cáo'),
+    'Bao_Cao_Tong_Ket.pdf'
+  );
+
+  // 3. Định dạng tiền tệ VNĐ, dung lượng tệp & ghép học vị không lặp tiền tố
+  assert.match(formatCurrencyVND(35_000_000), /35\.000\.000 VNĐ/);
+  assert.equal(formatCurrencyVND(null), '—');
+  assert.equal(formatDateVN('invalid-date'), '—');
+  assert.equal(formatFileSize(0), '0 B');
+  assert.equal(formatFileSize(1024 * 1024), '1.0 MB');
+  assert.equal(formatPersonWithDegree('Tiến sĩ', 'TS. Nguyễn Văn An'), 'TS. Nguyễn Văn An');
+  assert.equal(formatPersonWithDegree('Thạc sĩ', 'Lê Minh Hoàng'), 'Thạc sĩ Lê Minh Hoàng');
+
+  // 4. Khởi tạo chữ tắt Avatar & màu Banner tùy chọn an toàn
+  assert.equal(getUserInitials('Nguyễn Văn An'), 'NA');
+  const customBanner = resolveProfileBannerStyle('custom', '#1E3A8A');
+  assert.ok(customBanner.background.includes('#1E3A8A'));
+});
+
+test('[White-Box 07] Production Packaging Paths – Định vị bất biến thư mục Dist, Uploads & Backups từ mọi thư mục làm việc', () => {
+  assert.equal(path.basename(BACKEND_ROOT_DIR), 'backend');
+  assert.equal(FRONTEND_DIST_DIR, path.resolve(PROJECT_ROOT_DIR, 'frontend', 'dist'));
+  assert.equal(UPLOAD_ROOT_DIR, path.resolve(BACKEND_ROOT_DIR, 'uploads'));
+  assert.equal(BACKUP_ROOT_DIR, path.resolve(PROJECT_ROOT_DIR, 'backups'));
+});

@@ -1,0 +1,799 @@
+process.env.NODE_ENV = 'test';
+
+import http from 'node:http';
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import app from '../src/app.js';
+import { ensureInitialSeedData } from '../src/database/seed.js';
+
+const TEST_MONGO_URI = 'mongodb://127.0.0.1:27017/nckh_vhb_blackbox_test';
+
+let server;
+let baseUrl = '';
+const cookiesByRole = {};
+
+async function apiCall(
+  apiPath,
+  { method = 'GET', role = null, body = undefined, headers = {}, expectBinary = false } = {}
+) {
+  const reqHeaders = { ...headers };
+  if (role && cookiesByRole[role]) {
+    reqHeaders.Cookie = cookiesByRole[role];
+  }
+  if (body !== undefined) {
+    reqHeaders['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(`${baseUrl}${apiPath}`, {
+    method,
+    headers: reqHeaders,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+  });
+
+  const setCookie = res.headers.getSetCookie?.() || [];
+  if (expectBinary) {
+    const arrayBuffer = await res.arrayBuffer();
+    return { status: res.status, headers: res.headers, buffer: Buffer.from(arrayBuffer), setCookie };
+  }
+
+  const json = await res.json().catch(() => null);
+  return { status: res.status, headers: res.headers, json, setCookie };
+}
+
+before(async () => {
+  await mongoose.connect(TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+  await mongoose.connection.db.dropDatabase();
+  await ensureInitialSeedData();
+
+  server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  baseUrl = `http://127.0.0.1:${addr.port}`;
+});
+
+after(async () => {
+  if (server) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (mongoose.connection.readyState === 1) {
+    await mongoose.connection.db.dropDatabase();
+    await mongoose.disconnect();
+  }
+});
+
+// ==================== KIỂM THỬ HỘP ĐEN (BLACK-BOX API & USE CASE TESTING) ====================
+
+test('[Black-Box 01] UC01–UC03: Xác thực 5 Vai trò, Chặn sai mật khẩu & Hồ sơ Discord Profile', async () => {
+  // 1. Truy cập chưa đăng nhập -> 401 & Kiểm chứng Header tương thích HTTP IP mạng LAN (không ép HTTPS gây ERR_SSL_PROTOCOL_ERROR)
+  const unauth = await apiCall('/api/auth/me');
+  assert.equal(unauth.status, 401);
+  const cspHeader = unauth.headers.get('content-security-policy') || '';
+  assert.equal(
+    cspHeader.includes('upgrade-insecure-requests'),
+    false,
+    'CSP không được gắn upgrade-insecure-requests khi chạy HTTP LAN'
+  );
+  assert.equal(unauth.headers.get('cross-origin-opener-policy'), null);
+  assert.equal(unauth.headers.get('origin-agent-cluster'), null);
+  assert.equal(unauth.headers.get('strict-transport-security'), null);
+
+  // 2. Đăng nhập sai mật khẩu -> 401
+  const badLogin = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'admin', password: 'WrongPassword@999' },
+  });
+  assert.equal(badLogin.status, 401);
+
+  // 3. Đăng nhập thành công đủ 5 tài khoản mẫu & lưu HttpOnly Cookie
+  const accounts = [
+    ['admin', 'admin', 'Admin@123'],
+    ['staff', 'chuyenvien', 'Vhb@12345'],
+    ['faculty_leader', 'truongkhoa', 'Vhb@12345'],
+    ['lecturer', 'giangvien', 'Vhb@12345'],
+    ['student', 'sinhvien', 'Vhb@12345'],
+  ];
+
+  for (const [roleKey, username, password] of accounts) {
+    const res = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username, password },
+    });
+    assert.equal(res.status, 200, `Đăng nhập thất bại cho ${username}`);
+    assert.equal(res.json?.data?.role, roleKey);
+    const rawCookie = (res.setCookie || [])[0] || '';
+    assert.match(rawCookie, /access_token=/);
+    assert.match(rawCookie, /HttpOnly/i);
+    cookiesByRole[roleKey] = rawCookie.split(';')[0];
+  }
+
+  // 4. Cập nhật Profile cá nhân (Discord Banner, Bio, Tài khoản nhận giải ngân) & đọc My-Workspace
+  const patchProf = await apiCall('/api/auth/profile', {
+    method: 'PATCH',
+    role: 'lecturer',
+    body: {
+      positionTitle: 'Giảng viên chính Bộ môn KHMT',
+      bio: 'Nghiên cứu Học máy và Xử lý ngôn ngữ tự nhiên.',
+      bannerPreset: 'emerald_aurora',
+      bankInfo: {
+        bankName: 'Vietcombank',
+        accountNumber: '0911000888999',
+        accountHolder: 'NGUYEN VAN AN',
+        branch: 'CN Hòa Bình',
+      },
+    },
+  });
+  assert.equal(patchProf.status, 200);
+  assert.equal(patchProf.json?.data?.bannerPreset, 'emerald_aurora');
+  assert.equal(patchProf.json?.data?.bankInfo?.bankName, 'Vietcombank');
+
+  const wsRes = await apiCall('/api/auth/my-workspace', { role: 'lecturer' });
+  assert.equal(wsRes.status, 200);
+  assert.ok(wsRes.json?.data?.research);
+  assert.ok(wsRes.json?.data?.finance);
+});
+
+test('[Black-Box 02] Ma trận Phân quyền RBAC 5 Vai trò – Chống leo thang đặc quyền dọc & ngang', async () => {
+  // 1. Sinh viên bị chặn 403 hoàn toàn ở M01, M02 (bảng quản trị), M03 (danh sách), M04, M07, M08, M09, M11
+  const forbiddenForStudent = [
+    '/api/system/users',
+    '/api/catalogs/units?page=1&limit=10',
+    '/api/people?page=1&limit=10',
+    '/api/projects?page=1&limit=10',
+    '/api/teaching-materials?page=1&limit=10',
+    '/api/ip-events/assets?page=1&limit=10',
+    '/api/research-groups?page=1&limit=10',
+    '/api/conversions/results?page=1&limit=10',
+  ];
+  for (const endpoint of forbiddenForStudent) {
+    const res = await apiCall(endpoint, { role: 'student' });
+    assert.equal(res.status, 403, `Sinh viên đáng lẽ phải bị chặn 403 tại ${endpoint}`);
+  }
+
+  // Sinh viên vào được đúng M05, M06, M10 và chỉ thấy đề tài của nhóm mình
+  const stuProjRes = await apiCall('/api/student-projects?page=1&limit=20', { role: 'student' });
+  assert.equal(stuProjRes.status, 200);
+  assert.ok(stuProjRes.json.data.length >= 1);
+
+  // 2. Giảng viên không được xem danh sách M03 toàn trường, không được chạy Dry-run M11, không được Thêm mới M04
+  assert.equal((await apiCall('/api/people?page=1&limit=10', { role: 'lecturer' })).status, 403);
+  assert.equal(
+    (
+      await apiCall('/api/conversions/dry-run', {
+        method: 'POST',
+        role: 'lecturer',
+        body: { academicYear: '2026-2027' },
+      })
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await apiCall('/api/projects', {
+        method: 'POST',
+        role: 'lecturer',
+        body: { code: 'DT-HACK-01', titleVi: 'Thử ghi trái phép' },
+      })
+    ).status,
+    403
+  );
+
+  // 3. Lãnh đạo Khoa: Bị chặn bảng cấu hình M02, nhưng xem được danh sách M03/M04 khóa chặt trong Khoa CNTT của mình
+  assert.equal(
+    (await apiCall('/api/catalogs/items?page=1&limit=10', { role: 'faculty_leader' })).status,
+    403
+  );
+  assert.equal(
+    (await apiCall('/api/catalogs/units?all=true', { role: 'faculty_leader' })).status,
+    200
+  );
+
+  const deanMe = await apiCall('/api/auth/me', { role: 'faculty_leader' });
+  const deanUnitId = String(deanMe.json.data.unitId);
+  const deanProjects = await apiCall('/api/projects?page=1&limit=50', { role: 'faculty_leader' });
+  assert.equal(deanProjects.status, 200);
+  for (const proj of deanProjects.json.data) {
+    assert.equal(String(proj.unitId?._id || proj.unitId), deanUnitId);
+  }
+
+  // 4. Chuyên viên chạy được Dry-run M11 (200) nhưng không được Chốt khóa bảng giờ Finalize (403 - chỉ Admin)
+  const staffDryRun = await apiCall('/api/conversions/dry-run', {
+    method: 'POST',
+    role: 'staff',
+    body: { academicYear: '2026-2027' },
+  });
+  assert.equal(staffDryRun.status, 200);
+
+  const staffFinalize = await apiCall('/api/conversions/finalize', {
+    method: 'POST',
+    role: 'staff',
+    body: { academicYear: '2026-2027' },
+  });
+  assert.equal(staffFinalize.status, 403);
+});
+
+test('[Black-Box 03] UC04–UC07: Tạo mới, Trùng mã 409, Chống ghi đè đồng thời 409, Xóa mềm & Khôi phục', async () => {
+  const lecturerMe = await apiCall('/api/auth/me', { role: 'lecturer' });
+  const lecturerUser = lecturerMe.json.data;
+
+  // 1. Chuyên viên tạo mới Đề tài M04 gắn Giảng viên làm Chủ nhiệm
+  const createRes = await apiCall('/api/projects', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'DT-CNTT-2026-999',
+      recordCategory: 'de_tai',
+      titleVi: 'Nghiên cứu kiểm thử tự động hệ thống quản lý KHCN thông minh',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      field: 'Công nghệ thông tin & Trí tuệ nhân tạo',
+      researchTypes: ['ung_dung'],
+      academicYear: '2026-2027',
+      unitId: lecturerUser.unitId,
+      budget: 20_000_000,
+      members: [
+        {
+          personId: lecturerUser.personId,
+          fullName: lecturerUser.fullName,
+          role: 'chu_nhiem',
+        },
+      ],
+    },
+  });
+  assert.equal(createRes.status, 201);
+  const createdProject = createRes.json.data;
+
+  // 2. Tạo trùng mã đề tài -> 409 Conflict
+  const dupRes = await apiCall('/api/projects', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'DT-CNTT-2026-999',
+      recordCategory: 'de_tai',
+      titleVi: 'Đề tài trùng mã',
+      level: 'Cấp Trường',
+      status: 'de_xuat',
+      members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_nhiem' }],
+    },
+  });
+  assert.equal(dupRes.status, 409);
+
+  // 3. Cập nhật hợp lệ lần 1 -> 200
+  const fullUpdatePayload = {
+    code: createdProject.code,
+    recordCategory: createdProject.recordCategory,
+    titleVi: 'Nghiên cứu kiểm thử hộp đen & hộp trắng hệ thống KHCN VHB (Bản cập nhật)',
+    level: createdProject.level,
+    status: createdProject.status,
+    field: createdProject.field,
+    researchTypes: createdProject.researchTypes,
+    academicYear: createdProject.academicYear,
+    unitId: String(createdProject.unitId?._id || createdProject.unitId || ''),
+    budget: createdProject.budget,
+    members: createdProject.members,
+    expectedUpdatedAt: createdProject.updatedAt,
+  };
+  const firstUpdate = await apiCall(`/api/projects/${createdProject._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: fullUpdatePayload,
+  });
+  assert.equal(firstUpdate.status, 200);
+
+  // 4. Dùng lại expectedUpdatedAt cũ -> bắt buộc bị chặn 409 Conflict (UC06 Chống ghi đè đồng thời)
+  const staleUpdate = await apiCall(`/api/projects/${createdProject._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      ...fullUpdatePayload,
+      titleVi: 'Ghi đè bằng dữ liệu cũ',
+      expectedUpdatedAt: createdProject.updatedAt,
+    },
+  });
+  assert.equal(staleUpdate.status, 409);
+
+  // 5. Xóa mềm (UC07) -> Chuyên viên không khôi phục được (403) -> Admin khôi phục thành công (200)
+  const delRes = await apiCall(`/api/projects/${createdProject._id}`, {
+    method: 'DELETE',
+    role: 'staff',
+  });
+  assert.equal(delRes.status, 200);
+
+  const staffRestore = await apiCall(`/api/projects/${createdProject._id}/restore`, {
+    method: 'POST',
+    role: 'staff',
+  });
+  assert.equal(staffRestore.status, 403);
+
+  const adminRestore = await apiCall(`/api/projects/${createdProject._id}/restore`, {
+    method: 'POST',
+    role: 'admin',
+  });
+  assert.equal(adminRestore.status, 200);
+});
+
+test('[Black-Box 04] Quy trình Duyệt chi phí & Giải ngân Xác nhận 2 Phía + Đính kèm Cloud Minh chứng UC08', async () => {
+  // Lấy đề tài vừa khôi phục DT-CNTT-2026-999 (Kinh phí 20.000.000 VNĐ)
+  const listRes = await apiCall('/api/projects?keyword=DT-CNTT-2026-999', { role: 'lecturer' });
+  assert.equal(listRes.status, 200);
+  assert.equal(listRes.json.data.length, 1);
+  const project = listRes.json.data[0];
+  assert.equal(project.budget, 20_000_000); // Chủ nhiệm xem được đúng kinh phí đề tài mình
+
+  // 1. Giảng viên Chủ nhiệm đề xuất vượt trần 25.000.000 > 20.000.000 -> bị chặn 400
+  const overBudget = await apiCall('/api/disbursements', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      refModule: 'M04',
+      projectId: project._id,
+      installmentLabel: 'Đợt vượt trần',
+      amount: 25_000_000,
+    },
+  });
+  assert.equal(overBudget.status, 400);
+
+  // 2. Giảng viên gửi đơn đề nghị Đợt 1 (25% = 5.000.000 VNĐ) -> 201 ('cho_duyet')
+  const proposeRes = await apiCall('/api/disbursements', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      refModule: 'M04',
+      projectId: project._id,
+      installmentLabel: 'Đợt 1 – Tạm ứng mở đề tài (25%)',
+      amount: 5_000_000,
+      proposalNote: 'Đề nghị tạm ứng kinh phí triển khai khảo sát.',
+    },
+  });
+  assert.equal(proposeRes.status, 201);
+  const disbId = proposeRes.json.data._id;
+  assert.equal(proposeRes.json.data.status, 'cho_duyet');
+
+  // 3. Chuyên viên Duyệt đơn ('da_duyet') -> Giải ngân chuyển khoản ('cho_xac_nhan')
+  const approveRes = await apiCall(`/api/disbursements/${disbId}/approve`, {
+    method: 'PATCH',
+    role: 'staff',
+  });
+  assert.equal(approveRes.status, 200);
+  assert.equal(approveRes.json.data.status, 'da_duyet');
+
+  const payRes = await apiCall(`/api/disbursements/${disbId}/disburse`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      paymentMethod: 'chuyen_khoan',
+      voucherNo: 'UNC-VHB-2026-888',
+    },
+  });
+  assert.equal(payRes.status, 200);
+  assert.equal(payRes.json.data.status, 'cho_xac_nhan');
+
+  // 4. Giảng viên xác nhận sai số tiền (4.000.000 != 5.000.000) -> bị chặn 400/422; xác nhận đúng 5.000.000 -> hoàn tất 2 phía ('da_chi_tra')
+  const wrongConfirm = await apiCall(`/api/disbursements/${disbId}/confirm-receipt`, {
+    method: 'PATCH',
+    role: 'lecturer',
+    body: { confirmedAmount: 4_000_000 },
+  });
+  assert.ok([400, 422].includes(wrongConfirm.status));
+
+  const okConfirm = await apiCall(`/api/disbursements/${disbId}/confirm-receipt`, {
+    method: 'PATCH',
+    role: 'lecturer',
+    body: {
+      confirmedAmount: 5_000_000,
+      recipientNote: 'Đã nhận đủ 5.000.000 VNĐ qua Vietcombank.',
+    },
+  });
+  assert.equal(okConfirm.status, 200);
+  assert.equal(okConfirm.json.data.status, 'da_chi_tra');
+
+  // Kiểm tra đồng bộ ngược lên hồ sơ Đề tài M04
+  const syncedProj = await apiCall(`/api/projects/${project._id}`, { role: 'lecturer' });
+  assert.equal(syncedProj.json.data.disbursedAmount, 5_000_000);
+  assert.equal(syncedProj.json.data.confirmedDisbursedAmount, 5_000_000);
+  assert.equal(syncedProj.json.data.paymentStatus, 'dang_giai_ngan');
+
+  // 5. Giảng viên Chủ nhiệm gắn liên kết Google Drive báo cáo tiến độ (UC08) trực tiếp lên đề tài của mình -> 201
+  const badCloudLink = await apiCall('/api/attachments/links', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      refModule: 'M04',
+      refId: project._id,
+      links: [{ url: 'ftp://invalid-protocol.local/file.pdf', evidenceType: 'thuyet_minh' }],
+    },
+  });
+  assert.equal(badCloudLink.status, 422);
+
+  const goodCloudLink = await apiCall('/api/attachments/links', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      refModule: 'M04',
+      refId: project._id,
+      links: [
+        {
+          url: 'https://drive.google.com/file/d/1VhbProgressReport2026/view?usp=sharing',
+          title: 'Báo cáo tiến độ giữa kỳ (Google Drive)',
+          evidenceType: 'thuyet_minh',
+        },
+      ],
+    },
+  });
+  assert.equal(goodCloudLink.status, 201);
+});
+
+test('[Black-Box 05] UC10, UC14 & Dashboard Scoped Cache: Xuất Excel, Báo cáo NĐ 30/2020 & Tách biệt số liệu 5 Vai trò', async () => {
+  // 1. Dashboard Summary & Analytics tách biệt hoàn toàn giữa Admin (toàn trường) và Sinh viên (chỉ hồ sơ SV)
+  const adminDash = await apiCall('/api/dashboard/summary', { role: 'admin' });
+  const studentDash = await apiCall('/api/dashboard/summary', { role: 'student' });
+  assert.equal(adminDash.status, 200);
+  assert.equal(studentDash.status, 200);
+  assert.ok(adminDash.json.data.counts.projects > 0);
+  assert.equal(studentDash.json.data.counts.projects, 0);
+  assert.equal(studentDash.json.data.counts.teachingMaterials, 0);
+
+  const adminAnalytics = await apiCall('/api/dashboard/analytics', { role: 'admin' });
+  const studentAnalytics = await apiCall('/api/dashboard/analytics', { role: 'student' });
+  assert.equal(adminAnalytics.status, 200);
+  assert.equal(studentAnalytics.status, 200);
+  const adminProjComp = adminAnalytics.json.data.portfolioComposition.find((x) => x.key === 'projects')?.value || 0;
+  const stuProjComp = studentAnalytics.json.data.portfolioComposition.find((x) => x.key === 'projects')?.value || 0;
+  assert.ok(adminProjComp > 0);
+  assert.equal(stuProjComp, 0);
+
+  // 2. Xuất Excel Đề tài (M04) & Sổ Giải ngân trả về đúng định dạng nhị phân .xlsx
+  const excelProj = await apiCall('/api/projects/excel/export', {
+    role: 'staff',
+    expectBinary: true,
+  });
+  assert.equal(excelProj.status, 200);
+  assert.match(excelProj.headers.get('content-type') || '', /spreadsheetml/);
+  assert.ok(excelProj.buffer.length > 2000);
+
+  const excelDisb = await apiCall('/api/disbursements/excel/export?refModule=M04', {
+    role: 'staff',
+    expectBinary: true,
+  });
+  assert.equal(excelDisb.status, 200);
+  assert.match(excelDisb.headers.get('content-type') || '', /spreadsheetml/);
+  assert.ok(excelDisb.buffer.length > 2000);
+
+  // 3. Báo cáo Hành chính NĐ 30/2020: Trưởng khoa xuất được đúng phạm vi Khoa, Giảng viên bị chặn 403
+  const deanReport = await apiCall('/api/official-report?scope=executive&academicYear=2026-2027', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanReport.status, 200);
+  assert.ok(deanReport.json.data.meta.unit?.code);
+
+  const lecturerReport = await apiCall('/api/official-report?scope=executive', {
+    role: 'lecturer',
+  });
+  assert.equal(lecturerReport.status, 403);
+});
+
+test('[Black-Box 06] Bao phủ toàn diện 11 Phân hệ (M01, M02, M03, M05, M06, M07, M08, M09, M10, M11)', async () => {
+  // 1. M01: Chặn Admin tự khóa hoặc tự xóa tài khoản đang đăng nhập của chính mình; kiểm tra Audit Logs & Storage Overview
+  const adminMe = await apiCall('/api/auth/me', { role: 'admin' });
+  const adminId = adminMe.json.data._id;
+
+  const selfLock = await apiCall(`/api/system/users/${adminId}`, {
+    method: 'PATCH',
+    role: 'admin',
+    body: { isActive: false },
+  });
+  assert.equal(selfLock.status, 400);
+
+  const selfDel = await apiCall(`/api/system/users/${adminId}`, {
+    method: 'DELETE',
+    role: 'admin',
+  });
+  assert.equal(selfDel.status, 400);
+
+  assert.equal((await apiCall('/api/system/audit-logs?page=1&limit=10', { role: 'admin' })).status, 200);
+  assert.equal((await apiCall('/api/system/storage-overview', { role: 'admin' })).status, 200);
+
+  // 2. M02: Toàn vẹn tham chiếu (UC07) – Xóa Đơn vị đang được đề tài/nhân sự tham chiếu -> tự chuyển sang Ngừng sử dụng (deactivatedInstead) thay vì xóa mất liên kết
+  const unitsList = await apiCall('/api/catalogs/units?all=true', { role: 'admin' });
+  const cnttUnit = unitsList.json.data.find((u) => u.code === 'CNTT');
+  assert.ok(cnttUnit);
+
+  const safeDelUnit = await apiCall(`/api/catalogs/units/${cnttUnit._id}`, {
+    method: 'DELETE',
+    role: 'admin',
+  });
+  assert.equal(safeDelUnit.status, 200);
+  assert.equal(safeDelUnit.json.data.deactivatedInstead, true);
+
+  // Bật hoạt động trở lại cho đơn vị CNTT
+  await apiCall(`/api/catalogs/units/${cnttUnit._id}`, {
+    method: 'PATCH',
+    role: 'admin',
+    body: { isActive: true },
+  });
+
+  // 3. M03: Giảng viên xem được Hồ sơ Lý lịch Khoa học (Dossier) của chính mình để in PDF/Word
+  const lecturerMe = await apiCall('/api/auth/me', { role: 'lecturer' });
+  if (lecturerMe.json.data.personId) {
+    const dossierRes = await apiCall(`/api/people/${lecturerMe.json.data.personId}/dossier`, {
+      role: 'lecturer',
+    });
+    assert.equal(dossierRes.status, 200);
+    assert.ok(dossierRes.json.data.person);
+  }
+
+  // 4. M05: Sinh viên đính kèm được link Cloud báo cáo lên đề tài NCKH Sinh viên của nhóm mình (201)
+  const stuProjects = await apiCall('/api/student-projects?page=1&limit=10', { role: 'student' });
+  const ownStuProject = stuProjects.json.data[0];
+  assert.ok(ownStuProject);
+
+  const stuAttachOk = await apiCall('/api/attachments/links', {
+    method: 'POST',
+    role: 'student',
+    body: {
+      refModule: 'M05',
+      refId: ownStuProject._id,
+      links: [
+        {
+          url: 'https://drive.google.com/file/d/1StudentReportVHB/view?usp=sharing',
+          title: 'Báo cáo tổng kết NCKH Sinh viên',
+          evidenceType: 'bai_bao',
+        },
+      ],
+    },
+  });
+  assert.equal(stuAttachOk.status, 201);
+
+  // 5. M06: Công bố khoa học – Chặn trùng mã DOI (409 Conflict)
+  const pub1 = await apiCall('/api/publications', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      publicationType: 'journal',
+      code: 'TC-CNTT-2026-801',
+      title: 'Deep Learning for Smart University Governance',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      doi: '10.1016/j.vhb.2026.801',
+      journalName: 'Journal of Smart Education',
+      issn: '1234-5678',
+      journalClassifications: ['scopus_q1'],
+      authors: [{ fullName: 'TS. Nguyễn Văn An', roles: ['tac_gia_chinh'] }],
+    },
+  });
+  assert.equal(pub1.status, 201);
+
+  const pubDupDoi = await apiCall('/api/publications', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      publicationType: 'journal',
+      code: 'TC-CNTT-2026-802',
+      title: 'Another Paper With Duplicate DOI',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      doi: '10.1016/j.vhb.2026.801',
+      journalName: 'Journal of Smart Education',
+      authors: [{ fullName: 'TS. Nguyễn Văn An', roles: ['tac_gia_chinh'] }],
+    },
+  });
+  assert.equal(pubDupDoi.status, 409);
+
+  // 6. M07: Tài liệu giảng dạy – Tự động chuẩn hóa xếp loại Hội đồng theo thang riêng Giáo trình (86 điểm -> 'dat_chinh_sua')
+  const matRes = await apiCall('/api/teaching-materials', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      materialType: 'giao_trinh',
+      code: 'GT-CNTT-2026-801',
+      title: 'Giáo trình Kiểm thử Phần mềm Hiện đại',
+      unitId: cnttUnit._id,
+      publishYear: 2026,
+      status: 'da_nghiem_thu',
+      members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_bien' }],
+      councilEvaluation: {
+        decisionNumber: '199/QĐ-VHB',
+        averageScore: 86,
+      },
+    },
+  });
+  assert.equal(matRes.status, 201);
+  assert.equal(matRes.json.data.councilEvaluation.gradeCode, 'dat_chinh_sua');
+
+  // 7. M08, M09, M10: Gợi ý mã tự động & Truy vấn danh sách phân trang
+  assert.equal((await apiCall('/api/ip-events/assets/suggest-code?unitCode=CNTT', { role: 'staff' })).status, 200);
+  assert.equal((await apiCall('/api/research-groups/suggest-code?unitCode=CNTT', { role: 'staff' })).status, 200);
+  assert.equal((await apiCall('/api/documents/suggest-code?issuingLevel=truong', { role: 'staff' })).status, 200);
+  assert.equal((await apiCall('/api/documents?page=1&limit=10', { role: 'student' })).status, 200);
+
+  // 8. M11: Sửa quy tắc quy đổi đã khóa lịch sử (isLockedBySnapshot: true) -> Tự động sinh phiên bản mới v+1 (UC12) & Xuất sổ Excel 3 Sheet
+  const rulesRes = await apiCall('/api/conversions/rules?page=1&limit=50', { role: 'admin' });
+  assert.equal(rulesRes.status, 200);
+  const lockedRule = rulesRes.json.data.find((r) => r.isLockedBySnapshot);
+  assert.ok(lockedRule, 'Phải có quy tắc đã khóa bởi bảng chốt mẫu');
+
+  const upgradeRes = await apiCall(`/api/conversions/rules/${lockedRule._id}`, {
+    method: 'PATCH',
+    role: 'admin',
+    body: {
+      ruleGroupCode: lockedRule.ruleGroupCode,
+      name: `${lockedRule.name} (Điều chỉnh định mức)`,
+      academicYear: lockedRule.academicYear,
+      productCategory: lockedRule.productCategory,
+      subTypeMatch: lockedRule.subTypeMatch,
+      standardPoints: lockedRule.standardPoints,
+      standardHours: lockedRule.standardHours + 20,
+      distributionMode: lockedRule.distributionMode,
+      leadBonusPercent: lockedRule.leadBonusPercent,
+      isActive: true,
+      expectedUpdatedAt: lockedRule.updatedAt,
+    },
+  });
+  assert.equal(upgradeRes.status, 200);
+  assert.equal(upgradeRes.json.data.version, lockedRule.version + 1);
+  assert.equal(upgradeRes.json.data.isLatest, true);
+
+  const convExcel = await apiCall('/api/conversions/excel/export?academicYear=2026-2027', {
+    role: 'faculty_leader',
+    expectBinary: true,
+  });
+  assert.equal(convExcel.status, 200);
+  assert.match(convExcel.headers.get('content-type') || '', /spreadsheetml/);
+  assert.ok(convExcel.buffer.length > 3000);
+});
+
+test('[Black-Box 07] Cô lập tuyệt đối theo Khoa & Bộ lọc Giảng viên / Sinh viên thực tế cho Trưởng khoa, Giảng viên, Sinh viên', async () => {
+  const deanMe = await apiCall('/api/auth/me', { role: 'faculty_leader' });
+  const deanUnitId = String(deanMe.json.data.unitId);
+
+  // 1. Trưởng khoa CNTT xem Đề tài (M04):
+  // - actorGroup=all: Gộp cả Đề tài Giảng viên (M04) và Đề tài Sinh viên (M05) thuộc đúng Khoa CNTT, tuyệt đối không lọt đề tài Khoa KTQT
+  const deanAllProjects = await apiCall('/api/projects?actorGroup=all&page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanAllProjects.status, 200);
+  assert.ok(deanAllProjects.json.data.some((p) => p.actorGroup === 'lecturer'));
+  assert.ok(deanAllProjects.json.data.some((p) => p.actorGroup === 'student'));
+  for (const p of deanAllProjects.json.data) {
+    assert.equal(String(p.unitId?._id || p.unitId), deanUnitId, `Lọt đề tài khác Khoa: ${p.code}`);
+    assert.equal(p.code.includes('KTQT'), false);
+  }
+
+  // - actorGroup=lecturer vs actorGroup=student tách bạch 100%
+  const deanLecOnly = await apiCall('/api/projects?actorGroup=lecturer&page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanLecOnly.status, 200);
+  assert.ok(deanLecOnly.json.data.length > 0);
+  assert.ok(deanLecOnly.json.data.every((p) => p.actorGroup === 'lecturer'));
+
+  const deanStuOnly = await apiCall('/api/projects?actorGroup=student&page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanStuOnly.status, 200);
+  assert.ok(deanStuOnly.json.data.length > 0);
+  assert.ok(deanStuOnly.json.data.every((p) => p.actorGroup === 'student'));
+
+  // 2. Trưởng khoa CNTT lọc Bài báo / Công bố NCKH (M06) theo Giảng viên vs Sinh viên trong Khoa
+  const deanPubsAll = await apiCall('/api/publications?page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanPubsAll.status, 200);
+  assert.ok(
+    deanPubsAll.json.data.every((pub) => String(pub.unitId?._id || pub.unitId) === deanUnitId),
+    'Trưởng khoa không được thấy bài công bố của Khoa khác'
+  );
+
+  const deanPubsLec = await apiCall('/api/publications?contributorGroup=lecturer&page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  const deanPubsStu = await apiCall('/api/publications?contributorGroup=student&page=1&limit=50', {
+    role: 'faculty_leader',
+  });
+  assert.equal(deanPubsLec.status, 200);
+  assert.equal(deanPubsStu.status, 200);
+  assert.ok(deanPubsLec.json.data.some((p) => p.code === 'TC-CNTT-2026-001'));
+  assert.equal(
+    deanPubsLec.json.data.some((p) => p.code === 'KY-CNTT-2026-002'),
+    false,
+    'Bộ lọc Bài NCKH Giảng viên không được lẫn bài do Sinh viên chủ trì'
+  );
+  assert.ok(deanPubsStu.json.data.some((p) => p.code === 'KY-CNTT-2026-002'));
+
+  // 3. Trưởng khoa xem Nhân sự Khoa (M03): Chỉ thấy Giảng viên & Sinh viên của Khoa CNTT, tuyệt đối không thấy Chuyên gia ngoài hoặc Khoa KTQT
+  const deanPeople = await apiCall('/api/people?page=1&limit=50', { role: 'faculty_leader' });
+  assert.equal(deanPeople.status, 200);
+  assert.ok(deanPeople.json.data.length >= 2);
+  for (const person of deanPeople.json.data) {
+    assert.equal(String(person.unitId?._id || person.unitId), deanUnitId);
+    assert.ok(['lecturer', 'student'].includes(person.personType));
+  }
+
+  // 4. Quy đổi Điểm/Giờ NCKH (M11): Tách lọc personGroup=lecturer vs student, Sinh viên miễn áp định mức GV ('student_exempt') và không lẫn Chuyên gia ngoài trường
+  const convSummaryAll = await apiCall(
+    '/api/conversions/lecturer-summary?academicYear=2026-2027&page=1&limit=50',
+    { role: 'admin' }
+  );
+  assert.equal(convSummaryAll.status, 200);
+  assert.equal(
+    convSummaryAll.json.data.some((row) => row.personCode === 'CG-2026-001'),
+    false,
+    'Bảng quy đổi giờ nội bộ không được chứa Chuyên gia ngoài trường'
+  );
+  const stuConvRow = convSummaryAll.json.data.find((row) => row.personType === 'student');
+  assert.ok(stuConvRow, 'Phải ghi nhận giờ/điểm tham gia NCKH của Sinh viên');
+  assert.equal(stuConvRow.quotaStatus, 'student_exempt');
+  assert.equal(stuConvRow.quotaHours, 0);
+
+  const deanConvLec = await apiCall(
+    '/api/conversions/lecturer-summary?academicYear=2026-2027&personGroup=lecturer',
+    { role: 'faculty_leader' }
+  );
+  assert.equal(deanConvLec.status, 200);
+  assert.ok(deanConvLec.json.data.every((r) => r.personType === 'lecturer'));
+
+  // 5. Giảng viên & Sinh viên: Chỉ thấy đề tài thuộc Khoa CNTT của mình (tuyệt đối không thấy Khoa KTQT), ẩn kinh phí đề tài người khác cùng Khoa
+  const staffProjects = await apiCall('/api/projects?page=1&limit=50', { role: 'staff' });
+  const ktqtProject = staffProjects.json.data.find((p) => p.code.includes('KTQT'));
+  assert.ok(ktqtProject, 'Dữ liệu mẫu phải có đề tài Khoa KTQT để kiểm chứng cô lập Khoa');
+
+  // Chuyên viên tạo 1 đề tài đồng nghiệp khác cùng Khoa CNTT để kiểm tra Giảng viên xem được nhưng bị ẩn Kinh phí
+  const colleagueProjRes = await apiCall('/api/projects', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'DT-CNTT-2026-888',
+      recordCategory: 'de_tai',
+      titleVi: 'Nghiên cứu mạng cảm biến IoT thông minh của đồng nghiệp cùng Khoa CNTT',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      academicYear: '2026-2027',
+      unitId: deanUnitId,
+      budget: 42_000_000,
+      members: [{ fullName: 'ThS. Phạm Quốc Bảo', role: 'chu_nhiem' }],
+    },
+  });
+  assert.equal(colleagueProjRes.status, 201);
+
+  const lecFacultyProjects = await apiCall('/api/projects?page=1&limit=50', { role: 'lecturer' });
+  assert.equal(lecFacultyProjects.status, 200);
+  assert.ok(
+    lecFacultyProjects.json.data.every((p) => String(p.unitId?._id || p.unitId) === deanUnitId),
+    'Giảng viên CNTT tuyệt đối không được thấy đề tài của Khoa KTQT'
+  );
+  const seenColleague = lecFacultyProjects.json.data.find((p) => p.code === 'DT-CNTT-2026-888');
+  assert.ok(seenColleague, 'Giảng viên phải thấy đề tài học thuật của đồng nghiệp cùng Khoa');
+  assert.equal(seenColleague.budget, null, 'Phải ẩn kinh phí của đề tài đồng nghiệp không tham gia');
+
+  const lecMineProjects = await apiCall('/api/projects?viewScope=mine&page=1&limit=50', {
+    role: 'lecturer',
+  });
+  assert.equal(lecMineProjects.status, 200);
+  assert.equal(
+    lecMineProjects.json.data.some((p) => p.code === 'DT-CNTT-2026-888'),
+    false,
+    'Bộ lọc viewScope=mine chỉ trả về đề tài chính Giảng viên tham gia'
+  );
+
+  const stuFacultyProjects = await apiCall('/api/student-projects?page=1&limit=50', {
+    role: 'student',
+  });
+  assert.equal(stuFacultyProjects.status, 200);
+  assert.ok(
+    stuFacultyProjects.json.data.every((sp) => String(sp.unitId?._id || sp.unitId) === deanUnitId),
+    'Sinh viên CNTT tuyệt đối không được thấy đề tài SV của Khoa KTQT'
+  );
+
+  // Chặn truy cập trực tiếp chi tiết & tệp minh chứng của đề tài Khoa KTQT từ tài khoản Trưởng khoa / Giảng viên CNTT
+  const crossFacultyDetail = await apiCall(`/api/projects/${ktqtProject._id}`, {
+    role: 'faculty_leader',
+  });
+  assert.equal(crossFacultyDetail.status, 404);
+
+  const crossFacultyAttachments = await apiCall(
+    `/api/attachments?refModule=M04&refId=${ktqtProject._id}`,
+    { role: 'faculty_leader' }
+  );
+  assert.equal(crossFacultyAttachments.status, 403);
+});
