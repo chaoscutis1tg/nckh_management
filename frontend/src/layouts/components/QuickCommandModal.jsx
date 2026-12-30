@@ -10,6 +10,7 @@ import {
   Sparkles,
   Sun,
   Table2,
+  Undo2,
   User,
   Wallet,
   X,
@@ -17,8 +18,10 @@ import {
 import { getNavigationGroupsForRole } from '../../config/navigation.js';
 import { ROLES } from '../../config/permissions.js';
 import { useListViewMode } from '../../hooks/useListViewMode.js';
+import { executeUndoApi } from '../../lib/httpClient.js';
 import { normalizeVietnamese } from '../../lib/vietnamese.js';
 import { useUiStore } from '../../stores/ui.store.js';
+import { useUndoStore } from '../../stores/undo.store.js';
 
 /**
  * Hộp thoại Tìm nhanh Phân hệ & Thao tác (Ctrl + K / Cmd + K) — Lọc nghiêm ngặt theo quyền của vai trò đang đăng nhập.
@@ -36,6 +39,8 @@ export function QuickCommandModal({
   const [activeIndex, setActiveIndex] = useState(0);
   const { themeMode, toggleThemeMode } = useUiStore();
   const { viewMode, setViewMode } = useListViewMode();
+  const mutationStack = useUndoStore((s) => s.mutationStack);
+  const undoLast = useUndoStore((s) => s.undoLast);
 
   const allEntries = useMemo(() => {
     const role = user?.role;
@@ -59,6 +64,26 @@ export function QuickCommandModal({
     }
 
     const quickActions = [
+      {
+        id: 'act-undo',
+        category: 'Thao tác nhanh',
+        title:
+          mutationStack.length > 0
+            ? `Hoàn tác: ${mutationStack[0].description}`
+            : 'Hoàn tác / Quay lại màn hình trước (Ctrl + Z)',
+        subtitle:
+          mutationStack.length > 0
+            ? `Đang có ${mutationStack.length} mốc thao tác dữ liệu có thể hoàn tác ngay`
+            : 'Quay lại trang làm việc trước đó hoặc khôi phục thao tác vừa thực hiện',
+        badge: 'CTRL Z',
+        icon: Undo2,
+        keywords: 'hoan tac quay lai back undo ctrl z khoi phuc',
+        action: () =>
+          undoLast({
+            executeUndoRequest: executeUndoApi,
+            navigate: onNavigate,
+          }),
+      },
       {
         id: 'act-disbursement',
         category: 'Thao tác nhanh',
@@ -129,7 +154,7 @@ export function QuickCommandModal({
     ];
 
     return [...navItems, ...quickActions];
-  }, [user?.role, themeMode, viewMode, onNavigate, onOpenProfile, onOpenChangePassword, toggleThemeMode, setViewMode]);
+  }, [user?.role, themeMode, viewMode, mutationStack, undoLast, onNavigate, onOpenProfile, onOpenChangePassword, toggleThemeMode, setViewMode]);
 
   const filteredEntries = useMemo(() => {
     const normQ = normalizeVietnamese(query);

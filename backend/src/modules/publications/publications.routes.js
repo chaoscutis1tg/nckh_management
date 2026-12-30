@@ -619,6 +619,7 @@ router.patch(
       updatedBy: req.user.sub,
     };
 
+    const beforeSnap = existing.toObject ? existing.toObject() : { ...existing };
     await Publication.collection.updateOne(
       { _id: existing._id },
       { $set: { ...payload, updatedAt: new Date() } }
@@ -631,6 +632,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật công bố khoa học "${updated.title}" (${updated.code})`,
+      changes: { before: beforeSnap },
     });
 
     sendSuccess(res, { message: 'Cập nhật công bố khoa học thành công.', data: updated });

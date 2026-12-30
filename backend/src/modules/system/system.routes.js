@@ -2,15 +2,23 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getDbStatus } from '../../config/db.js';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
-import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { formatSuggestedCode } from '../../shared/utils/codeGenerator.js';
 import { suggestEvaluationGrade } from '../../shared/utils/grading.js';
 import { buildRoleScopeFilter, maskListForUser, mergeQueryWithScope } from '../../shared/utils/scopeFilter.js';
+import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { User } from './user.model.js';
 import { AuditLog } from './auditLog.model.js';
+import { recordAudit } from './auditLog.service.js';
+import {
+  buildDeadlineReminderTemplate,
+  buildDisbursementReminderTemplate,
+  getEmailServiceStatus,
+  sendSystemEmail,
+} from './email.service.js';
 import { Unit } from '../catalogs/unit.model.js';
 import { Catalog } from '../catalogs/catalog.model.js';
 import { Person } from '../people/person.model.js';
@@ -57,7 +65,28 @@ function resolveAnalyticsScopeKey(user) {
   return `self:${user.role}:${user.personId || user.sub || 'anon'}`;
 }
 
-function buildModuleScopedMatches(user) {
+function parseAcademicYearFilter(rawYear = '') {
+  const trimmed = String(rawYear || '').trim();
+  if (!trimmed || trimmed === 'ALL') {
+    return {
+      academicYear: 'ALL',
+      academicYearMatch: {},
+      publishYearMatch: {},
+      eventYearMatch: {},
+    };
+  }
+  const m = trimmed.match(/^(\d{4})/);
+  const startYear = m ? Number(m[1]) : null;
+  const years = Number.isInteger(startYear) ? [startYear, startYear + 1] : [];
+  return {
+    academicYear: trimmed,
+    academicYearMatch: { academicYear: trimmed },
+    publishYearMatch: years.length ? { publishYear: { $in: years } } : {},
+    eventYearMatch: years.length ? { eventYear: { $in: years } } : {},
+  };
+}
+
+function buildModuleScopedMatches(user, yearOption = parseAcademicYearFilter('ALL')) {
   const isStudent = user?.role === ROLES.STUDENT;
   const isDean = user?.role === ROLES.FACULTY_LEADER;
   return {
@@ -71,7 +100,7 @@ function buildModuleScopedMatches(user) {
     projectMatch: isStudent
       ? { _id: null }
       : mergeQueryWithScope(
-          { deletedAt: null },
+          { deletedAt: null, ...yearOption.academicYearMatch },
           buildRoleScopeFilter(user, {
             personIdFields: ['members.personId', 'councilEvaluation.members.personId'],
             normalizedNameFields: ['leaderNameNormalized'],
@@ -79,7 +108,7 @@ function buildModuleScopedMatches(user) {
           })
         ),
     studentProjectMatch: mergeQueryWithScope(
-      { deletedAt: null },
+      { deletedAt: null, ...yearOption.academicYearMatch },
       buildRoleScopeFilter(user, {
         personIdFields: ['members.personId', 'supervisors.personId'],
         normalizedNameFields: ['leaderNameNormalized'],
@@ -87,7 +116,7 @@ function buildModuleScopedMatches(user) {
       })
     ),
     publicationMatch: mergeQueryWithScope(
-      { deletedAt: null },
+      { deletedAt: null, ...yearOption.publishYearMatch },
       buildRoleScopeFilter(user, {
         personIdFields: ['authors.personId'],
         normalizedNameFields: ['authorsNormalized'],
@@ -97,7 +126,7 @@ function buildModuleScopedMatches(user) {
     materialMatch: isStudent
       ? { _id: null }
       : mergeQueryWithScope(
-          { deletedAt: null },
+          { deletedAt: null, ...yearOption.publishYearMatch },
           buildRoleScopeFilter(user, {
             personIdFields: ['members.personId', 'councilEvaluation.members.personId'],
             normalizedNameFields: ['editorNameNormalized'],
@@ -107,7 +136,7 @@ function buildModuleScopedMatches(user) {
     ipAssetMatch: isStudent
       ? { _id: null }
       : mergeQueryWithScope(
-          { deletedAt: null },
+          { deletedAt: null, ...yearOption.publishYearMatch },
           buildRoleScopeFilter(user, {
             personIdFields: ['authors.personId'],
             normalizedNameFields: ['authorsNormalized'],
@@ -117,7 +146,7 @@ function buildModuleScopedMatches(user) {
     eventMatch: isStudent
       ? { _id: null }
       : mergeQueryWithScope(
-          { deletedAt: null },
+          { deletedAt: null, ...yearOption.eventYearMatch },
           buildRoleScopeFilter(user, {
             personIdFields: ['participants.personId'],
             rawNameFields: ['participants.fullName'],
@@ -136,7 +165,7 @@ function buildModuleScopedMatches(user) {
     conversionMatch: isStudent
       ? { _id: null }
       : mergeQueryWithScope(
-          { deletedAt: null, isLatestBatch: true },
+          { deletedAt: null, isLatestBatch: true, ...yearOption.academicYearMatch },
           buildRoleScopeFilter(user, {
             personIdFields: ['personId'],
             normalizedNameFields: ['personNameNormalized'],
@@ -239,7 +268,8 @@ router.get(
       })
     );
 
-    const scoped = buildModuleScopedMatches(req.user);
+    const yearOption = parseAcademicYearFilter(req.query.academicYear);
+    const scoped = buildModuleScopedMatches(req.user, yearOption);
     const attachmentFilter =
       role === ROLES.ADMIN || role === ROLES.STAFF
         ? { deletedAt: null }
@@ -379,6 +409,7 @@ router.get(
 
     sendSuccess(res, {
       data: {
+        academicYear: yearOption.academicYear,
         counts: {
           users: usersCount,
           units: unitsCount,
@@ -443,6 +474,17 @@ const buildAcademicYearFacet = (matchFilter = { deletedAt: null }) => [
           },
         },
       ],
+      byYearAndUnit: [
+        {
+          $group: {
+            _id: {
+              year: { $substrBytes: [{ $ifNull: ['$academicYear', ''] }, 0, 4] },
+              unitId: '$unitId',
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ],
     },
   },
 ];
@@ -454,26 +496,68 @@ const buildPublishYearFacet = (extraGroupField = 'status', matchFilter = { delet
       byUnit: [{ $group: { _id: '$unitId', count: { $sum: 1 } } }],
       byGroup: [{ $group: { _id: `$${extraGroupField}`, count: { $sum: 1 } } }],
       byYear: [{ $group: { _id: '$publishYear', count: { $sum: 1 } } }],
+      byYearAndUnit: [
+        {
+          $group: {
+            _id: {
+              year: { $toString: { $ifNull: ['$publishYear', 0] } },
+              unitId: '$unitId',
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ],
     },
   },
 ];
+
+function resolveQuotaFromCatalogs(degreeStr = '', quotaMap = new Map()) {
+  const norm = normalizeVietnamese(degreeStr);
+  if (norm && quotaMap.has(norm)) return quotaMap.get(norm);
+  for (const [k, val] of quotaMap.entries()) {
+    if (k && norm.includes(k)) return val;
+  }
+  if (norm.includes('giao su')) return 240;
+  if (norm.includes('tien si')) return 180;
+  if (norm.includes('thac si')) return 120;
+  if (norm.includes('cu nhan') || norm.includes('ky su')) return 60;
+  return 120;
+}
 
 router.get(
   '/dashboard/analytics',
   requireAuth,
   asyncHandler(async (req, res) => {
     const now = Date.now();
-    const scopeKey = resolveAnalyticsScopeKey(req.user);
+    const yearOption = parseAcademicYearFilter(req.query.academicYear);
+    const scopeKey = `${resolveAnalyticsScopeKey(req.user)}:${yearOption.academicYear}`;
     const cachedEntry = analyticsCacheByScope.get(scopeKey);
     if (req.query.refresh !== '1' && cachedEntry && cachedEntry.expiresAt > now) {
       return sendSuccess(res, { data: cachedEntry.payload });
     }
 
-    const scoped = buildModuleScopedMatches(req.user);
+    const scoped = buildModuleScopedMatches(req.user, yearOption);
+    // Riêng biểu đồ xu hướng 5 năm & đối sánh 5 Khoa luôn lấy toàn bộ 5 năm trong phạm vi quyền
+    const allYearsScoped = buildModuleScopedMatches(req.user, parseAcademicYearFilter('ALL'));
     const unitQuery =
       req.user?.role === ROLES.FACULTY_LEADER && req.user?.unitId
         ? { _id: req.user.unitId, deletedAt: null }
         : { deletedAt: null, isActive: true };
+
+    const isManagerScope = [ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER].includes(req.user?.role);
+    const quotaTargetYear =
+      yearOption.academicYear !== 'ALL' ? yearOption.academicYear : '2026-2027';
+
+    const lecturerMatchForQuota = isManagerScope
+      ? {
+          deletedAt: null,
+          personType: 'lecturer',
+          isInternal: { $ne: false },
+          ...(req.user?.role === ROLES.FACULTY_LEADER && req.user?.unitId
+            ? { unitId: req.user.unitId }
+            : {}),
+        }
+      : { _id: null };
 
     const [
       units,
@@ -482,9 +566,18 @@ router.get(
       [pubFacet],
       [tmFacet],
       [ipFacet],
+      [allProjFacet],
+      [allStuProjFacet],
+      [allPubFacet],
+      [allTmFacet],
+      [allIpFacet],
       eventsCount,
       researchGroupsCount,
       peopleByType,
+      studentMajorRows,
+      quotaCatalogs,
+      activeLecturers,
+      lecturerConversionAgg,
     ] = await Promise.all([
       Unit.find(unitQuery).sort({ code: 1 }).select('_id code name').lean(),
       Project.aggregate(buildAcademicYearFacet(scoped.projectMatch)),
@@ -492,12 +585,69 @@ router.get(
       Publication.aggregate(buildPublishYearFacet('publicationType', scoped.publicationMatch)),
       TeachingMaterial.aggregate(buildPublishYearFacet('status', scoped.materialMatch)),
       IpAsset.aggregate(buildPublishYearFacet('status', scoped.ipAssetMatch)),
+      Project.aggregate(buildAcademicYearFacet(allYearsScoped.projectMatch)),
+      StudentProject.aggregate(buildAcademicYearFacet(allYearsScoped.studentProjectMatch)),
+      Publication.aggregate(buildPublishYearFacet('publicationType', allYearsScoped.publicationMatch)),
+      TeachingMaterial.aggregate(buildPublishYearFacet('status', allYearsScoped.materialMatch)),
+      IpAsset.aggregate(buildPublishYearFacet('status', allYearsScoped.ipAssetMatch)),
       Event.countDocuments(scoped.eventMatch),
       ResearchGroup.countDocuments(scoped.researchGroupMatch),
       Person.aggregate([
         { $match: scoped.personMatch },
         { $group: { _id: '$personType', count: { $sum: 1 } } },
       ]),
+      Person.aggregate([
+        {
+          $match: {
+            ...scoped.personMatch,
+            personType: 'student',
+            major: { $nin: [null, ''] },
+          },
+        },
+        {
+          $group: {
+            _id: { major: '$major', unitId: '$unitId' },
+            studentCount: { $sum: 1 },
+          },
+        },
+        { $sort: { studentCount: -1 } },
+        { $limit: 22 },
+      ]),
+      isManagerScope
+        ? Catalog.find({ type: 'dinh_muc_gio', deletedAt: null, isActive: true })
+            .select('name nameNormalized numericValue')
+            .lean()
+        : Promise.resolve([]),
+      isManagerScope
+        ? Person.find(lecturerMatchForQuota)
+            .select('_id code fullName fullNameNormalized academicDegree email unitId')
+            .lean()
+        : Promise.resolve([]),
+      isManagerScope
+        ? ConversionResult.aggregate([
+            {
+              $match: {
+                deletedAt: null,
+                isLatestBatch: true,
+                academicYear: quotaTargetYear,
+                ...(req.user?.role === ROLES.FACULTY_LEADER && req.user?.unitId
+                  ? { unitId: req.user.unitId }
+                  : {}),
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  personId: '$personId',
+                  personNameNormalized: '$personNameNormalized',
+                },
+                totalHours: { $sum: '$convertedHours' },
+                totalPoints: { $sum: '$convertedPoints' },
+                productCount: { $sum: 1 },
+              },
+            },
+          ])
+        : Promise.resolve([]),
     ]);
 
     const projUnitMap = toMap(projFacet?.byUnit);
@@ -628,13 +778,13 @@ router.get(
     ];
 
     const currentYear = new Date().getFullYear();
-    const projYearMap = toMap(projFacet?.byYear);
-    const stuYearMap = toMap(stuProjFacet?.byYear);
-    const pubYearMap = toMap(pubFacet?.byYear);
-    const tmYearMap = toMap(tmFacet?.byYear);
-    const ipYearMap = toMap(ipFacet?.byYear);
+    const projYearMap = toMap(allProjFacet?.byYear);
+    const stuYearMap = toMap(allStuProjFacet?.byYear);
+    const pubYearMap = toMap(allPubFacet?.byYear);
+    const tmYearMap = toMap(allTmFacet?.byYear);
+    const ipYearMap = toMap(allIpFacet?.byYear);
 
-    const yearSet = new Set([currentYear - 2, currentYear - 1, currentYear]);
+    const yearSet = new Set([currentYear - 4, currentYear - 3, currentYear - 2, currentYear - 1, currentYear]);
     for (const m of [projYearMap, stuYearMap, pubYearMap, tmYearMap, ipYearMap]) {
       for (const k of m.keys()) {
         const y = Number(k);
@@ -653,12 +803,120 @@ router.get(
       const tmCount = (tmYearMap.get(key) || 0) + (ipYearMap.get(key) || 0);
       return {
         year: key,
+        academicYearLabel: `${yr}-${yr + 1}`,
         projects: pCount,
         publications: pubCount,
         materialsAndIp: tmCount,
         total: pCount + pubCount + tmCount,
       };
     });
+
+    // Đối sánh tăng trưởng 5 năm giữa các Khoa / Đơn vị trực tiếp từ kết quả $facet byYearAndUnit
+    const unitByIdMap = new Map(units.map((u) => [String(u._id), u]));
+    const yearUnitTotals = new Map();
+    const accumulateYearUnit = (rows = []) => {
+      for (const r of rows) {
+        const yr = String(r?._id?.year || '');
+        const uDoc = r?._id?.unitId ? unitByIdMap.get(String(r._id.unitId)) : null;
+        if (!yr || !uDoc) continue;
+        const cellKey = `${yr}:${uDoc.code}`;
+        yearUnitTotals.set(cellKey, (yearUnitTotals.get(cellKey) || 0) + (r.count || 0));
+      }
+    };
+    accumulateYearUnit(allProjFacet?.byYearAndUnit);
+    accumulateYearUnit(allStuProjFacet?.byYearAndUnit);
+    accumulateYearUnit(allPubFacet?.byYearAndUnit);
+    accumulateYearUnit(allTmFacet?.byYearAndUnit);
+    accumulateYearUnit(allIpFacet?.byYearAndUnit);
+
+    const facultyUnits = units.filter((u) => u.code !== 'QLKH' && u.code !== 'BGH');
+    const comparisonUnits = (facultyUnits.length > 0 ? facultyUnits : units).map((u) => ({
+      code: u.code,
+      name: u.name,
+    }));
+
+    const facultyFiveYearGrowth = sortedYears.map((yr) => {
+      const key = String(yr);
+      const row = {
+        year: key,
+        academicYear: `${yr}-${yr + 1}`,
+        total: 0,
+      };
+      for (const fu of comparisonUnits) {
+        const val = yearUnitTotals.get(`${key}:${fu.code}`) || 0;
+        row[fu.code] = val;
+        row.total += val;
+      }
+      return row;
+    });
+
+    // Thống kê phân bổ 22 Ngành đào tạo từ 1.364 sinh viên (MongoDB $group)
+    const majorDistribution = (studentMajorRows || []).map((r) => {
+      const uDoc = r?._id?.unitId ? unitByIdMap.get(String(r._id.unitId)) : null;
+      return {
+        major: r._id.major,
+        unitCode: uDoc?.code || 'VHB',
+        unitName: uDoc?.name || 'ĐH Victoria Hòa Bình',
+        studentCount: r.studentCount || 0,
+      };
+    });
+
+    // Cảnh báo sớm danh sách Giảng viên chưa đủ định mức giờ NCKH năm học
+    const quotaMap = new Map();
+    for (const q of quotaCatalogs || []) {
+      if (typeof q.numericValue === 'number' && q.numericValue >= 0) {
+        quotaMap.set(q.nameNormalized || normalizeVietnamese(q.name), q.numericValue);
+      }
+    }
+    const hoursByPersonId = new Map();
+    const hoursByPersonName = new Map();
+    for (const c of lecturerConversionAgg || []) {
+      const pid = c?._id?.personId ? String(c._id.personId) : '';
+      const pname = c?._id?.personNameNormalized || '';
+      const summaryEntry = {
+        totalHours: Math.round((c.totalHours || 0) * 100) / 100,
+        totalPoints: Math.round((c.totalPoints || 0) * 100) / 100,
+        productCount: c.productCount || 0,
+      };
+      if (pid) hoursByPersonId.set(pid, summaryEntry);
+      if (pname) hoursByPersonName.set(pname, summaryEntry);
+    }
+
+    const lecturerQuotaWarnings = [];
+    for (const lec of activeLecturers || []) {
+      const quotaHours = resolveQuotaFromCatalogs(lec.academicDegree || '', quotaMap);
+      const achieved =
+        hoursByPersonId.get(String(lec._id)) ||
+        hoursByPersonName.get(lec.fullNameNormalized || normalizeVietnamese(lec.fullName)) || {
+          totalHours: 0,
+          totalPoints: 0,
+          productCount: 0,
+        };
+      if (achieved.totalHours < quotaHours) {
+        const uDoc = lec.unitId ? unitByIdMap.get(String(lec.unitId)) : null;
+        const deficitHours = Math.round((quotaHours - achieved.totalHours) * 100) / 100;
+        const completionPct =
+          quotaHours > 0 ? Math.min(99, Math.round((achieved.totalHours / quotaHours) * 100)) : 0;
+        lecturerQuotaWarnings.push({
+          personId: lec._id,
+          code: lec.code,
+          fullName: lec.fullName,
+          academicDegree: lec.academicDegree || 'Giảng viên',
+          email: lec.email || '',
+          unitCode: uDoc?.code || 'VHB',
+          unitName: uDoc?.name || 'Chưa gắn đơn vị',
+          achievedHours: achieved.totalHours,
+          quotaHours,
+          deficitHours,
+          completionPct,
+          productCount: achieved.productCount,
+          academicYear: quotaTargetYear,
+        });
+      }
+    }
+    lecturerQuotaWarnings.sort(
+      (a, b) => b.deficitHours - a.deficitHours || a.completionPct - b.completionPct
+    );
 
     const personMap = toMap(peopleByType);
     const peopleDistribution = [
@@ -668,7 +926,13 @@ router.get(
     ];
 
     const payload = {
+      academicYear: yearOption.academicYear,
+      quotaTargetYear,
       byUnit,
+      comparisonUnits,
+      facultyFiveYearGrowth,
+      majorDistribution,
+      lecturerQuotaWarnings,
       portfolioComposition,
       statusBreakdown,
       statusTotalTrackable,
@@ -885,6 +1149,301 @@ router.get(
           people: maskListForUser(people, req.user),
           lecturerConversions,
         },
+      },
+    });
+  })
+);
+
+function formatDateForEmail(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return '—';
+  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}/${dt.getFullYear()}`;
+}
+
+/**
+ * Trạng thái dịch vụ gửi Email SMTP & hộp thư Outbox gần nhất (dành cho Quản lý).
+ */
+router.get(
+  '/notifications/email-status',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER),
+  (_req, res) => {
+    sendSuccess(res, { data: getEmailServiceStatus() });
+  }
+);
+
+/**
+ * Gửi Email nhắc hạn nghiệm thu (SMTP / Simulated Outbox) tới Chủ nhiệm / Chủ biên các đề tài, giáo trình sắp hoặc quá hạn (<= 30 ngày).
+ */
+router.post(
+  '/notifications/send-deadline-reminders',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER),
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const in30Days = new Date(startOfToday.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const unitScope =
+      req.user?.role === ROLES.FACULTY_LEADER && req.user?.unitId
+        ? { unitId: req.user.unitId }
+        : {};
+
+    const [dueProjects, dueStudentProjects, dueMaterials] = await Promise.all([
+      Project.find({
+        deletedAt: null,
+        status: 'dang_thuc_hien',
+        endDate: { $ne: null, $lte: in30Days },
+        ...unitScope,
+      })
+        .select('code titleVi endDate members')
+        .lean(),
+      StudentProject.find({
+        deletedAt: null,
+        status: 'dang_thuc_hien',
+        endDate: { $ne: null, $lte: in30Days },
+        ...unitScope,
+      })
+        .select('code titleVi endDate members supervisors')
+        .lean(),
+      TeachingMaterial.find({
+        deletedAt: null,
+        status: { $in: ['dang_bien_soan', 'cho_nghiem_thu'] },
+        endDate: { $ne: null, $lte: in30Days },
+        ...unitScope,
+      })
+        .select('code title endDate members')
+        .lean(),
+    ]);
+
+    const personIdsToLookup = new Set();
+    const collectLeader = (members = [], leadRoles = ['chu_nhiem', 'truong_nhom', 'chu_bien']) => {
+      const lead = members.find((m) => leadRoles.includes(m.role)) || members[0];
+      if (lead?.personId) personIdsToLookup.add(String(lead.personId));
+      return lead || null;
+    };
+
+    const rawTasks = [];
+    for (const p of dueProjects) {
+      rawTasks.push({
+        code: p.code,
+        title: p.titleVi,
+        endDate: p.endDate,
+        lead: collectLeader(p.members, ['chu_nhiem']),
+      });
+    }
+    for (const sp of dueStudentProjects) {
+      const lead =
+        collectLeader(sp.members, ['truong_nhom', 'chu_nhiem']) ||
+        collectLeader(sp.supervisors, ['gvhd_chinh', 'gvhd']);
+      rawTasks.push({
+        code: sp.code,
+        title: sp.titleVi,
+        endDate: sp.endDate,
+        lead,
+      });
+    }
+    for (const tm of dueMaterials) {
+      rawTasks.push({
+        code: tm.code,
+        title: tm.title,
+        endDate: tm.endDate,
+        lead: collectLeader(tm.members, ['chu_bien']),
+      });
+    }
+
+    const peopleDocs = personIdsToLookup.size
+      ? await Person.find({
+          _id: { $in: Array.from(personIdsToLookup) },
+          deletedAt: null,
+        })
+          .select('_id fullName email code')
+          .lean()
+      : [];
+    const personMap = new Map(peopleDocs.map((p) => [String(p._id), p]));
+
+    const groupedByRecipient = new Map();
+    for (const task of rawTasks) {
+      const pDoc = task.lead?.personId ? personMap.get(String(task.lead.personId)) : null;
+      const recipientName = pDoc?.fullName || task.lead?.fullName || 'Chủ nhiệm đề tài';
+      const fallbackSlug = normalizeVietnamese(recipientName).replace(/[^a-z0-9]+/g, '.') || 'chunhiem';
+      const email =
+        pDoc?.email ||
+        task.lead?.email ||
+        `${fallbackSlug}@vhb.edu.vn`;
+      const diffDays = Math.ceil(
+        (new Date(task.endDate).getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000)
+      );
+      const group = groupedByRecipient.get(email) || {
+        email,
+        recipientName,
+        items: [],
+      };
+      group.items.push({
+        code: task.code,
+        title: task.title,
+        endDateFormatted: formatDateForEmail(task.endDate),
+        daysRemaining: diffDays,
+      });
+      groupedByRecipient.set(email, group);
+    }
+
+    const deliveries = [];
+    for (const group of groupedByRecipient.values()) {
+      const tpl = buildDeadlineReminderTemplate({
+        recipientName: group.recipientName,
+        items: group.items,
+      });
+      const result = await sendSystemEmail({
+        to: group.email,
+        recipientName: group.recipientName,
+        subject: tpl.subject,
+        text: tpl.text,
+        html: tpl.html,
+        category: 'deadline_reminder',
+      });
+      deliveries.push({
+        ...result,
+        itemCount: group.items.length,
+      });
+    }
+
+    const emailStatus = getEmailServiceStatus();
+    await recordAudit(req, {
+      action: 'SEND_REMINDER_EMAIL',
+      module: 'M01',
+      targetCode: 'EMAIL-DEADLINE-REMINDER',
+      summary: `Gửi ${deliveries.length} email nhắc hạn nghiệm thu (${rawTasks.length} hồ sơ sắp/quá hạn – chế độ ${emailStatus.mode})`,
+      changes: {
+        mode: emailStatus.mode,
+        sentCount: deliveries.length,
+        recordCount: rawTasks.length,
+      },
+    });
+
+    sendSuccess(res, {
+      message:
+        deliveries.length === 0
+          ? 'Hiện không có hồ sơ nào sắp hoặc quá hạn nghiệm thu cần nhắc.'
+          : emailStatus.mode === 'smtp'
+            ? `Đã gửi thành công ${deliveries.length} email nhắc hạn qua máy chủ SMTP (${rawTasks.length} hồ sơ).`
+            : `Đã phát hành ${deliveries.length} email nhắc hạn cho ${rawTasks.length} hồ sơ (Chế độ Hộp thư Outbox nội bộ – cấu hình SMTP_HOST trong .env để gửi SMTP thực).`,
+      data: {
+        mode: emailStatus.mode,
+        sentCount: deliveries.length,
+        recordCount: rawTasks.length,
+        deliveries,
+      },
+    });
+  })
+);
+
+/**
+ * Gửi Email nhắc xác nhận giải ngân Phía 2 cho các phiếu chi ở trạng thái 'cho_xac_nhan'.
+ */
+router.post(
+  '/notifications/send-disbursement-reminders',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER),
+  asyncHandler(async (req, res) => {
+    const unitScope =
+      req.user?.role === ROLES.FACULTY_LEADER && req.user?.unitId
+        ? { unitId: req.user.unitId }
+        : {};
+
+    const waitingItems = await Disbursement.find({
+      deletedAt: null,
+      status: 'cho_xac_nhan',
+      ...unitScope,
+    })
+      .select(
+        'requestCode projectCode projectTitle installmentLabel amount recipientPersonId recipientName'
+      )
+      .lean();
+
+    const personIds = Array.from(
+      new Set(
+        waitingItems
+          .map((d) => (d.recipientPersonId ? String(d.recipientPersonId) : ''))
+          .filter(Boolean)
+      )
+    );
+    const peopleDocs = personIds.length
+      ? await Person.find({ _id: { $in: personIds }, deletedAt: null })
+          .select('_id fullName email')
+          .lean()
+      : [];
+    const personMap = new Map(peopleDocs.map((p) => [String(p._id), p]));
+
+    const groupedByRecipient = new Map();
+    for (const d of waitingItems) {
+      const pDoc = d.recipientPersonId ? personMap.get(String(d.recipientPersonId)) : null;
+      const recipientName = pDoc?.fullName || d.recipientName || 'Chủ nhiệm thụ hưởng';
+      const fallbackSlug =
+        normalizeVietnamese(recipientName).replace(/[^a-z0-9]+/g, '.') || 'thuhuong';
+      const email = pDoc?.email || `${fallbackSlug}@vhb.edu.vn`;
+      const group = groupedByRecipient.get(email) || {
+        email,
+        recipientName,
+        items: [],
+      };
+      group.items.push({
+        requestCode: d.requestCode,
+        projectCode: d.projectCode,
+        installmentLabel: d.installmentLabel,
+        amount: d.amount,
+      });
+      groupedByRecipient.set(email, group);
+    }
+
+    const deliveries = [];
+    for (const group of groupedByRecipient.values()) {
+      const tpl = buildDisbursementReminderTemplate({
+        recipientName: group.recipientName,
+        items: group.items,
+      });
+      const result = await sendSystemEmail({
+        to: group.email,
+        recipientName: group.recipientName,
+        subject: tpl.subject,
+        text: tpl.text,
+        html: tpl.html,
+        category: 'disbursement_reminder',
+      });
+      deliveries.push({
+        ...result,
+        itemCount: group.items.length,
+      });
+    }
+
+    const emailStatus = getEmailServiceStatus();
+    await recordAudit(req, {
+      action: 'SEND_REMINDER_EMAIL',
+      module: 'M04',
+      targetCode: 'EMAIL-DISBURSEMENT-REMINDER',
+      summary: `Gửi ${deliveries.length} email nhắc xác nhận giải ngân 2 phía (${waitingItems.length} đợt chi chờ xác nhận – chế độ ${emailStatus.mode})`,
+      changes: {
+        mode: emailStatus.mode,
+        sentCount: deliveries.length,
+        disbursementCount: waitingItems.length,
+      },
+    });
+
+    sendSuccess(res, {
+      message:
+        deliveries.length === 0
+          ? 'Hiện không có đợt giải ngân nào đang chờ GV/SV xác nhận.'
+          : emailStatus.mode === 'smtp'
+            ? `Đã gửi thành công ${deliveries.length} email nhắc xác nhận kinh phí qua SMTP (${waitingItems.length} đợt chi).`
+            : `Đã phát hành ${deliveries.length} email nhắc xác nhận cho ${waitingItems.length} đợt chi (Chế độ Hộp thư Outbox nội bộ).`,
+      data: {
+        mode: emailStatus.mode,
+        sentCount: deliveries.length,
+        disbursementCount: waitingItems.length,
+        deliveries,
       },
     });
   })

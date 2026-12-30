@@ -4,6 +4,7 @@ import {
   auditAndSoftDeletePlugin,
   councilEvaluationSchema,
   personSnapshotSchema,
+  proposalWorkflowSchema,
 } from '../../shared/base/subSchemas.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 
@@ -77,6 +78,14 @@ const studentProjectSchema = new mongoose.Schema(
       trim: true,
       default: '2026-2027',
       index: true,
+    },
+    startDate: {
+      type: Date,
+      default: null,
+    },
+    endDate: {
+      type: Date,
+      default: null,
     },
     unitId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -157,6 +166,14 @@ const studentProjectSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    proposalWorkflow: {
+      type: proposalWorkflowSchema,
+      default: () => ({ stage: 'none' }),
+    },
+    isUnlockedByAdmin: {
+      type: Boolean,
+      default: false,
     },
   },
   {

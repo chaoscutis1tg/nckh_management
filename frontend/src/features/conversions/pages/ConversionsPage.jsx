@@ -45,6 +45,8 @@ const ACADEMIC_YEAR_OPTIONS = [
   { value: '2026-2027', label: 'Năm học 2026–2027' },
   { value: '2025-2026', label: 'Năm học 2025–2026' },
   { value: '2024-2025', label: 'Năm học 2024–2025' },
+  { value: '2023-2024', label: 'Năm học 2023–2024' },
+  { value: '2022-2023', label: 'Năm học 2022–2023' },
 ];
 
 const RULE_YEAR_OPTIONS = [

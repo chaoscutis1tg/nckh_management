@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Award,
   FileText,
   GraduationCap,
+  Lock,
   Paperclip,
   Pencil,
   Plus,
+  QrCode,
   RotateCcw,
+  Send,
   Sparkles,
   Trash2,
   Trophy,
@@ -16,6 +20,7 @@ import {
 import {
   Badge,
   Button,
+  CertificateAndDecisionModal,
   ConfirmDialog,
   CouncilEvaluationSection,
   CurrencyInput,
@@ -27,8 +32,10 @@ import {
   FormEvidenceSection,
   Input,
   Modal,
+  OnlineProposalModal,
   PageHeader,
   PersonSnapshotPicker,
+  ProposalWorkflowPanel,
   SearchFilterBar,
   Select,
   StatusBadge,
@@ -155,6 +162,7 @@ export default function StudentProjectsPage() {
   const debouncedKw = useDebounce(keyword, 500);
   const [unitFilter, setUnitFilter] = useUrlState('unit', '');
   const [statusFilter, setStatusFilter] = useUrlState('status', '');
+  const [proposalStageFilter, setProposalStageFilter] = useUrlState('pstage', '');
   const [paymentStatusFilter, setPaymentStatusFilter] = useUrlState('pay', '');
   const [viewScope, setViewScope] = useUrlState('scope', 'faculty');
   const [sortBy, setSortBy] = useUrlState('sort', 'updated_desc');
@@ -163,6 +171,9 @@ export default function StudentProjectsPage() {
   const [limit, setLimit] = useUrlState('limit', 20);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [proposalModalOpen, setProposalModalOpen] = useState(false);
+  const [certRecord, setCertRecord] = useState(null);
+  const [certInitialType, setCertInitialType] = useState('certificate');
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -194,6 +205,7 @@ export default function StudentProjectsPage() {
         projectType: isDisbursementTab ? '' : typeTab,
         unitId: unitFilter,
         status: statusFilter,
+        proposalStage: proposalStageFilter,
         paymentStatus: paymentStatusFilter,
         viewScope: isStudent || isLecturer ? viewScope : '',
         sortBy,
@@ -209,6 +221,7 @@ export default function StudentProjectsPage() {
         projectType: !isDisbursementTab && typeTab ? typeTab : undefined,
         unitId: unitFilter || undefined,
         status: statusFilter || undefined,
+        proposalStage: proposalStageFilter || undefined,
         paymentStatus: paymentStatusFilter || undefined,
         viewScope: (isStudent || isLecturer) && viewScope === 'mine' ? 'mine' : undefined,
         sortBy: sortBy || undefined,
@@ -604,6 +617,11 @@ export default function StudentProjectsPage() {
                   : undefined
               }
             />
+            {(isStudent || isLecturer || isFacultyLeader) && (
+              <Button leftIcon={Send} onClick={() => setProposalModalOpen(true)}>
+                Đăng ký đề xuất NCKH SV
+              </Button>
+            )}
             {canWrite && (
               <Button leftIcon={Plus} onClick={openCreate}>
                 Thêm đề tài SV
@@ -679,7 +697,11 @@ export default function StudentProjectsPage() {
             }}
             searchPlaceholder="Tìm theo mã, tên đề tài hoặc tên sinh viên chủ nhiệm (hỗ trợ gõ không dấu)..."
             hasActiveFilters={Boolean(
-              unitFilter || statusFilter || paymentStatusFilter || viewScope === 'mine'
+              unitFilter ||
+                statusFilter ||
+                proposalStageFilter ||
+                paymentStatusFilter ||
+                viewScope === 'mine'
             )}
             sortValue={sortBy}
             onSortChange={(v) => {
@@ -691,6 +713,7 @@ export default function StudentProjectsPage() {
               setKeyword('');
               setUnitFilter('');
               setStatusFilter('');
+              setProposalStageFilter('');
               setPaymentStatusFilter('');
               setViewScope('faculty');
               setSortBy('updated_desc');
@@ -727,6 +750,22 @@ export default function StudentProjectsPage() {
                   setPage(1);
                 },
                 options: STATUS_OPTIONS,
+              },
+              {
+                key: 'proposalStage',
+                label: 'Luồng duyệt 3 cấp',
+                placeholder: 'Tất cả bước xét duyệt',
+                value: proposalStageFilter,
+                onChange: (v) => {
+                  setProposalStageFilter(v);
+                  setPage(1);
+                },
+                options: [
+                  { value: 'faculty_review', label: 'Chờ Trưởng khoa sơ duyệt' },
+                  { value: 'office_review', label: 'Đã qua Khoa – Chờ QLKH&XB duyệt' },
+                  { value: 'revision_requested', label: 'Yêu cầu chỉnh sửa thuyết minh' },
+                  { value: 'approved', label: 'Đã phê duyệt trực tuyến' },
+                ],
               },
               ...(canWrite || isFacultyLeader || viewScope === 'mine'
                 ? [
@@ -1046,7 +1085,20 @@ export default function StudentProjectsPage() {
               <span />
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {detailItem && !detailItem.deletedAt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={Award}
+                  onClick={() => {
+                    setCertInitialType('certificate');
+                    setCertRecord(detailItem);
+                  }}
+                >
+                  Giấy chứng nhận (QR)
+                </Button>
+              )}
               {canWrite && detailItem && !detailItem.deletedAt && (
                 <Button
                   variant="secondary"
@@ -1078,6 +1130,12 @@ export default function StudentProjectsPage() {
                 </Badge>
                 {detailItem.budget !== null && (
                   <Badge variant={detailPayMeta.variant}>{detailPayMeta.label}</Badge>
+                )}
+                {detailItem.isSettlementLocked && (
+                  <Badge variant="success">
+                    <Lock className="w-3 h-3 mr-1 inline" />
+                    Đã khóa quyết toán
+                  </Badge>
                 )}
               </div>
               <h3 className="text-base font-bold text-heading leading-snug">
@@ -1157,6 +1215,44 @@ export default function StudentProjectsPage() {
               </div>
             ) : (
               <div className="space-y-5">
+                <ProposalWorkflowPanel
+                  record={detailItem}
+                  refModule="M05"
+                  onFacultyReview={async (id, payload) => {
+                    try {
+                      const res = await studentProjectsApi.facultyReview(id, payload);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      await refreshDetailItem(id);
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                  onOfficeApprove={async (id, payload) => {
+                    try {
+                      const res = await studentProjectsApi.officeApprove(id, payload);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      await refreshDetailItem(id);
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                  onToggleLock={async (id) => {
+                    try {
+                      const res = await studentProjectsApi.toggleLock(id);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      await refreshDetailItem(id);
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                />
+
                 {detailItem.budget !== null && (
                   <div className="p-3.5 rounded-2xl border border-border bg-surface-subtle space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1389,17 +1485,58 @@ export default function StudentProjectsPage() {
                       {detailItem.councilEvaluation.members.map((cm, idx) => (
                         <li
                           key={idx}
-                          className="px-3 py-2 flex items-center justify-between gap-2 bg-surface-subtle/50"
+                          className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-surface-subtle/50"
                         >
-                          <span className="font-semibold text-heading">
-                            {formatPersonWithDegree(cm.academicDegree, cm.fullName)}
-                          </span>
-                          <Badge variant="indigo">
-                            {COUNCIL_ROLE_LABELS[cm.role] || cm.role}
-                          </Badge>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-heading">
+                              {formatPersonWithDegree(cm.academicDegree, cm.fullName)}
+                            </p>
+                            {cm.comment && (
+                              <p className="text-[11px] text-muted-foreground italic mt-0.5">
+                                “{cm.comment}”
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {cm.score !== null && cm.score !== undefined && (
+                              <Badge variant="success" className="tabular-nums">
+                                {cm.score} đ
+                              </Badge>
+                            )}
+                            <Badge variant="indigo">
+                              {COUNCIL_ROLE_LABELS[cm.role] || cm.role}
+                            </Badge>
+                          </div>
                         </li>
                       ))}
                     </ul>
+                  )}
+
+                  {detailItem.status === 'da_nghiem_thu' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        leftIcon={Award}
+                        onClick={() => {
+                          setCertInitialType('certificate');
+                          setCertRecord(detailItem);
+                        }}
+                      >
+                        Xuất Giấy chứng nhận NCKH SV (PDF / QR)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        leftIcon={QrCode}
+                        onClick={() => {
+                          setCertInitialType('minutes');
+                          setCertRecord(detailItem);
+                        }}
+                      >
+                        Xuất Biên bản &amp; Bảng điểm HĐ
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -1419,6 +1556,28 @@ export default function StudentProjectsPage() {
           </div>
         )}
       </Drawer>
+
+      <OnlineProposalModal
+        open={proposalModalOpen}
+        onClose={() => setProposalModalOpen(false)}
+        refModule="M05"
+        fieldOptions={fieldOptions}
+        onSubmitProposal={async (payload) => {
+          const res = await studentProjectsApi.propose(payload);
+          queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+          queryClient.invalidateQueries({ queryKey: ['projects'] });
+          queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
+          return res;
+        }}
+      />
+
+      <CertificateAndDecisionModal
+        open={Boolean(certRecord)}
+        onClose={() => setCertRecord(null)}
+        record={certRecord}
+        refModule="M05"
+        initialDocType={certInitialType}
+      />
 
       <ExcelImportModal
         open={importOpen}

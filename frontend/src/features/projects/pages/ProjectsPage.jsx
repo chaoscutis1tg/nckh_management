@@ -1,23 +1,29 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Award,
   Building2,
   Calendar,
   CheckCircle2,
   FileText,
   FolderKanban,
+  Lock,
   Paperclip,
   Pencil,
   Plus,
+  QrCode,
   RotateCcw,
+  Send,
   Sparkles,
   Trash2,
   Users,
   Wallet,
 } from 'lucide-react';
 import {
+  Alert,
   Badge,
   Button,
+  CertificateAndDecisionModal,
   ConfirmDialog,
   CouncilEvaluationSection,
   CurrencyInput,
@@ -29,8 +35,10 @@ import {
   FormEvidenceSection,
   Input,
   Modal,
+  OnlineProposalModal,
   PageHeader,
   PersonSnapshotPicker,
+  ProposalWorkflowPanel,
   SearchFilterBar,
   Select,
   StatusBadge,
@@ -159,6 +167,7 @@ export default function ProjectsPage() {
   );
   const [viewScope, setViewScope] = useUrlState('scope', 'faculty');
   const [statusFilter, setStatusFilter] = useUrlState('status', '');
+  const [proposalStageFilter, setProposalStageFilter] = useUrlState('pstage', '');
   const [paymentStatusFilter, setPaymentStatusFilter] = useUrlState('pay', '');
   const [unitFilter, setUnitFilter] = useUrlState('unit', '');
   const [sortBy, setSortBy] = useUrlState('sort', 'updated_desc');
@@ -167,6 +176,9 @@ export default function ProjectsPage() {
   const [limit, setLimit] = useUrlState('limit', 20);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [proposalModalOpen, setProposalModalOpen] = useState(false);
+  const [certRecord, setCertRecord] = useState(null);
+  const [certInitialType, setCertInitialType] = useState('decision');
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(createEmptyForm);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -200,6 +212,7 @@ export default function ProjectsPage() {
         actorGroup: effectiveActorGroup,
         viewScope: isLecturer ? viewScope : '',
         status: statusFilter,
+        proposalStage: proposalStageFilter,
         paymentStatus: paymentStatusFilter,
         unitId: unitFilter,
         recordCategory: isDisbursementTab ? '' : categoryTab,
@@ -216,6 +229,7 @@ export default function ProjectsPage() {
         actorGroup: effectiveActorGroup,
         viewScope: isLecturer && viewScope === 'mine' ? 'mine' : undefined,
         status: statusFilter || undefined,
+        proposalStage: proposalStageFilter || undefined,
         paymentStatus: paymentStatusFilter || undefined,
         unitId: unitFilter || undefined,
         recordCategory: !isDisbursementTab && categoryTab ? categoryTab : undefined,
@@ -663,6 +677,11 @@ export default function ProjectsPage() {
                   : undefined
               }
             />
+            {(isLecturer || isFacultyLeader) && (
+              <Button leftIcon={Send} onClick={() => setProposalModalOpen(true)}>
+                Gửi đề xuất đề tài trực tuyến
+              </Button>
+            )}
             {canWrite && (
               <Button leftIcon={Plus} onClick={openCreate}>
                 Thêm đề tài / nhiệm vụ
@@ -740,6 +759,7 @@ export default function ProjectsPage() {
             searchPlaceholder="Tìm theo mã, tên đề tài hoặc tên chủ nhiệm (hỗ trợ gõ không dấu)..."
             hasActiveFilters={Boolean(
               statusFilter ||
+                proposalStageFilter ||
                 paymentStatusFilter ||
                 unitFilter ||
                 effectiveActorGroup !== (isFacultyLeader ? 'all' : 'lecturer') ||
@@ -756,6 +776,7 @@ export default function ProjectsPage() {
               setActorGroup(isFacultyLeader ? 'all' : 'lecturer');
               setViewScope('faculty');
               setStatusFilter('');
+              setProposalStageFilter('');
               setPaymentStatusFilter('');
               setUnitFilter('');
               setSortBy('updated_desc');
@@ -802,6 +823,22 @@ export default function ProjectsPage() {
                   setPage(1);
                 },
                 options: STATUS_OPTIONS,
+              },
+              {
+                key: 'proposalStage',
+                label: 'Luồng duyệt 3 cấp',
+                placeholder: 'Tất cả bước xét duyệt',
+                value: proposalStageFilter,
+                onChange: (v) => {
+                  setProposalStageFilter(v);
+                  setPage(1);
+                },
+                options: [
+                  { value: 'faculty_review', label: 'Chờ Trưởng khoa sơ duyệt' },
+                  { value: 'office_review', label: 'Đã qua Khoa – Chờ QLKH&XB duyệt' },
+                  { value: 'revision_requested', label: 'Yêu cầu chỉnh sửa thuyết minh' },
+                  { value: 'approved', label: 'Đã phê duyệt trực tuyến' },
+                ],
               },
               ...(canWrite || isFacultyLeader || viewScope === 'mine'
                 ? [
@@ -1222,7 +1259,22 @@ export default function ProjectsPage() {
               <span />
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {detailItem && !detailItem.deletedAt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={QrCode}
+                  onClick={() => {
+                    setCertInitialType(
+                      detailItem.refModule === 'M05' ? 'certificate' : 'decision'
+                    );
+                    setCertRecord(detailItem);
+                  }}
+                >
+                  Chứng nhận / QĐ (QR)
+                </Button>
+              )}
               {canWrite && detailItem && !detailItem.deletedAt && detailItem.refModule !== 'M05' && (
                 <Button
                   variant="secondary"
@@ -1258,6 +1310,12 @@ export default function ProjectsPage() {
                 <Badge variant="neutral">{detailItem.level}</Badge>
                 {detailItem.budget !== null && (
                   <Badge variant={detailPayMeta.variant}>{detailPayMeta.label}</Badge>
+                )}
+                {detailItem.isSettlementLocked && (
+                  <Badge variant="success">
+                    <Lock className="w-3 h-3 mr-1 inline" />
+                    Đã khóa quyết toán
+                  </Badge>
                 )}
               </div>
               <h3 className="text-base font-bold text-heading leading-snug">
@@ -1341,6 +1399,50 @@ export default function ProjectsPage() {
             ) : (
               /* TAB 1: HIỂN THỊ ĐẦY ĐỦ 100% TOÀN BỘ THÔNG TIN CỦA ĐỀ TÀI */
               <div className="space-y-5">
+                <ProposalWorkflowPanel
+                  record={detailItem}
+                  refModule={detailItem.refModule || 'M04'}
+                  onFacultyReview={async (id, payload) => {
+                    try {
+                      const api =
+                        detailItem.refModule === 'M05' ? studentProjectsApi : projectsApi;
+                      const res = await api.facultyReview(id, payload);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      await refreshDetailItem(id, detailItem.refModule || 'M04');
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                  onOfficeApprove={async (id, payload) => {
+                    try {
+                      const api =
+                        detailItem.refModule === 'M05' ? studentProjectsApi : projectsApi;
+                      const res = await api.officeApprove(id, payload);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      await refreshDetailItem(id, detailItem.refModule || 'M04');
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                  onToggleLock={async (id) => {
+                    try {
+                      const api =
+                        detailItem.refModule === 'M05' ? studentProjectsApi : projectsApi;
+                      const res = await api.toggleLock(id);
+                      toast.success(res.message);
+                      queryClient.invalidateQueries({ queryKey: ['projects'] });
+                      queryClient.invalidateQueries({ queryKey: ['student-projects'] });
+                      await refreshDetailItem(id, detailItem.refModule || 'M04');
+                    } catch (err) {
+                      toast.error(err.message);
+                    }
+                  }}
+                />
+
                 {/* 1. Tóm tắt Kinh phí & Tiến độ Chi trả ngay trên đầu */}
                 {detailItem.budget !== null && (
                   <div className="p-3.5 rounded-2xl border border-border bg-surface-subtle space-y-2.5">
@@ -1598,23 +1700,64 @@ export default function ProjectsPage() {
                       {detailItem.councilEvaluation.members.map((cm, idx) => (
                         <li
                           key={idx}
-                          className="px-3 py-2 flex items-center justify-between gap-2 bg-surface-subtle/50"
+                          className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-surface-subtle/50"
                         >
-                          <span className="font-semibold text-heading">
-                            {formatPersonWithDegree(cm.academicDegree, cm.fullName)}
-                            {cm.unitName ? (
-                              <span className="font-normal text-muted-foreground">
-                                {' '}
-                                · {cm.unitName}
-                              </span>
-                            ) : null}
-                          </span>
-                          <Badge variant="indigo">
-                            {COUNCIL_ROLE_LABELS[cm.role] || cm.role}
-                          </Badge>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-heading">
+                              {formatPersonWithDegree(cm.academicDegree, cm.fullName)}
+                              {cm.unitName ? (
+                                <span className="font-normal text-muted-foreground">
+                                  {' '}
+                                  · {cm.unitName}
+                                </span>
+                              ) : null}
+                            </p>
+                            {cm.comment && (
+                              <p className="text-[11px] text-muted-foreground italic mt-0.5">
+                                “{cm.comment}”
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {cm.score !== null && cm.score !== undefined && (
+                              <Badge variant="success" className="tabular-nums">
+                                {cm.score} đ
+                              </Badge>
+                            )}
+                            <Badge variant="indigo">
+                              {COUNCIL_ROLE_LABELS[cm.role] || cm.role}
+                            </Badge>
+                          </div>
                         </li>
                       ))}
                     </ul>
+                  )}
+
+                  {detailItem.status === 'da_nghiem_thu' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        leftIcon={Award}
+                        onClick={() => {
+                          setCertInitialType('certificate');
+                          setCertRecord(detailItem);
+                        }}
+                      >
+                        Xuất Giấy chứng nhận (PDF / QR)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        leftIcon={QrCode}
+                        onClick={() => {
+                          setCertInitialType('minutes');
+                          setCertRecord(detailItem);
+                        }}
+                      >
+                        Xuất Biên bản &amp; Bảng điểm HĐ
+                      </Button>
+                    </div>
                   )}
 
                   {detailItem.councilEvaluation?.notes && (
@@ -1655,6 +1798,27 @@ export default function ProjectsPage() {
           </div>
         )}
       </Drawer>
+
+      <OnlineProposalModal
+        open={proposalModalOpen}
+        onClose={() => setProposalModalOpen(false)}
+        refModule="M04"
+        fieldOptions={fieldOptions}
+        onSubmitProposal={async (payload) => {
+          const res = await projectsApi.propose(payload);
+          queryClient.invalidateQueries({ queryKey: ['projects'] });
+          queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
+          return res;
+        }}
+      />
+
+      <CertificateAndDecisionModal
+        open={Boolean(certRecord)}
+        onClose={() => setCertRecord(null)}
+        record={certRecord}
+        refModule={certRecord?.refModule || 'M04'}
+        initialDocType={certInitialType}
+      />
 
       <ExcelImportModal
         open={importOpen}

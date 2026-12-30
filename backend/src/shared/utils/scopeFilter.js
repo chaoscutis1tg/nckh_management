@@ -116,6 +116,8 @@ export function buildRoleScopeFilter(
  * Xây dựng điều kiện lọc theo Nhóm đối tượng thực hiện ('lecturer' = Giảng viên | 'student' = Sinh viên)
  * dựa trên danh sách nhân sự thực tế (Person) và quy ước mã GV-* / SV-*.
  */
+export const VHB_STUDENT_CODE_REGEX = /^(SV-|[57]2\d[A-Z]{2,4}\d+)/i;
+
 export function buildContributorGroupClause(
   contributorGroup,
   {
@@ -136,7 +138,7 @@ export function buildContributorGroupClause(
   if (contributorGroup === 'student') {
     const stuOr = [];
     for (const p of arrayPaths) {
-      stuOr.push({ [`${p}.code`]: /^SV-/i });
+      stuOr.push({ [`${p}.code`]: VHB_STUDENT_CODE_REGEX });
       if (studentIds.length > 0) {
         stuOr.push({ [`${p}.personId`]: { $in: studentIds } });
       }
@@ -159,7 +161,7 @@ export function buildContributorGroupClause(
       lecOr.push({ [`${p}.fullName`]: { $in: lecturerNames.map(escapeExact) } });
     }
 
-    notStudentLead.push({ [`${p}.0.code`]: { $not: /^SV-/i } });
+    notStudentLead.push({ [`${p}.0.code`]: { $not: VHB_STUDENT_CODE_REGEX } });
     if (studentIds.length > 0) {
       notStudentLead.push({ [`${p}.0.personId`]: { $nin: studentIds } });
     }

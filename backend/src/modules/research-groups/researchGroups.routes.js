@@ -356,6 +356,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật nhóm nghiên cứu "${updated.name}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
 
     sendSuccess(res, { message: 'Cập nhật Nhóm nghiên cứu thành công.', data: updated });

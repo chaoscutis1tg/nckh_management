@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   subgraph FE["Frontend (React 19 · Vite 6 · Tailwind v4 · Unified Port 3005)"]
-    SHELL["src/layouts/MainLayout.jsx\n(Fixed Collapsible Sidebar 100dvh\n+ Ctrl+K Header & Executive Profile Menu)"]
+    SHELL["src/layouts/MainLayout.jsx\n(Fixed Collapsible Sidebar 100dvh\n+ Ctrl+Z Undo & Ctrl+K Header + Profile Menu)"]
     UIKIT["Shared UI & Domain Kit\nsrc/components/index.js\n(DataTable FullScreen · Pagination\nSearchFilterBar 500ms · MediaPreviewModal)"]
     STATE["State & Query Layer\nZustand (auth, ui, toast)\nTanStack Query v5 (keepPreviousData)"]
     PAGES["13 Feature Workspaces\nsrc/features/*/pages/*Page.jsx"]
@@ -40,8 +40,8 @@ flowchart LR
 
 | Mã | Phân hệ & Biểu mẫu | Route Frontend | Tệp Trang Frontend (`frontend/src/features/...`) | Tệp API Backend (`backend/src/modules/...`) | Model & Collection | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **DASH** | Tổng quan & Biểu đồ (UC14) | `/` | `dashboard/pages/DashboardPage.jsx` | `system/system.routes.js` (`/dashboard/summary`, `/dashboard/analytics`) | Tổng hợp `$facet` đa bảng | Hoàn thành |
-| **M01** | Hệ thống, Auth, Nhật ký, Lưu trữ & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx` | `system/auth.routes.js`, `system/users.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
+| **DASH** | Tổng quan, Đối sánh 5 Năm, Cảnh báo Định mức & Nhắc hạn Email SMTP (UC14) | `/` | `dashboard/pages/DashboardPage.jsx` | `system/system.routes.js`, `system/email.service.js` (`/dashboard/summary`, `/dashboard/analytics`, `/notifications/*`) | Tổng hợp `$facet` đa bảng | Hoàn thành |
+| **M01** | Hệ thống, Auth, Hoàn tác `Ctrl+Z`, Nhật ký, Lưu trữ & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx` | `system/auth.routes.js`, `system/users.routes.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
 | **M02** | Đơn vị & Danh mục chuẩn | `/danh-muc` | `catalogs/pages/CatalogsPage.jsx` | `catalogs/catalogs.routes.js` | `unit.model.js` (`units`), `catalog.model.js` (`catalogs`) | Hoàn thành |
 | **M03** | Hồ sơ Nhân sự & Chuyên gia (**F07**) | `/ho-so-nhan-su` | `people/pages/PeoplePage.jsx` | `people/people.routes.js` | `person.model.js` (`people`: `lecturer`, `expert`, `student`) | Hoàn thành |
 | **M04** | Đề tài & Nhiệm vụ KHCN + Duyệt chi 2 phía (**F01**, UC11) | `/de-tai` | `projects/pages/ProjectsPage.jsx`, `projects/components/DisbursementWorkspace.jsx` | `projects/projects.routes.js`, `disbursements/disbursements.routes.js` | `project.model.js` (`projects`), `disbursement.model.js` (`disbursements`) | Hoàn thành |
@@ -72,7 +72,8 @@ Luôn import từ barrel `frontend/src/components/index.js`:
   - `CurrencyInput`: Ô nhập tiền tệ chuẩn Việt Nam (`100.000` + nhãn `VNĐ`), tự tách dấu chấm hàng nghìn khi gõ, chống lỗi số `0` đứng đầu và gợi ý nhanh mệnh giá (`100.000 VNĐ`, `1.000.000 VNĐ`...).
   - `Select`: Custom Popover Dropdown chuẩn Royal Indigo (Portal, tự bật ô lọc nhanh không dấu khi `>= 7` mục như Lĩnh vực nghiên cứu / Đơn vị).
   - `PersonSnapshotPicker`: Tìm chọn nhân sự (debounce `500ms` gọi `/api/people/autocomplete`) hoặc nhập tay ngoài trường, gắn vai trò (`chu_nhiem`, `chu_bien`, `tac_gia_chinh`...).
-  - `CouncilEvaluationSection`: Quản lý hội đồng nghiệm thu (UC11), cảnh báo trùng thành viên đề tài, tự gợi ý xếp loại (thang riêng cho Đề tài M04/M05 và Giáo trình M07).
+  - `CouncilEvaluationSection`: Quản lý hội đồng nghiệm thu (UC11), phiếu chấm điểm chi tiết từng thành viên (`Chủ tịch`, `Phản biện 1–2`, `Ủy viên`, `Thư ký`) tự động tính điểm trung bình, cảnh báo trùng thành viên đề tài, tự gợi ý xếp loại (thang riêng cho Đề tài M04/M05 và Giáo trình M07).
+  - `ProposalWorkflowPanel` + `OnlineProposalModal` + `CertificateAndDecisionModal` (`src/components/shared/ProjectGovernanceModals.jsx` & `src/lib/qrSvg.js`): Quy trình đăng ký đề xuất trực tuyến 3 cấp (`Giảng viên / Nhóm SV` → `Trưởng khoa sơ duyệt` → `Phòng QLKH&XB phê duyệt & cấp kinh phí`), cơ chế tự khóa hồ sơ sau quyết toán 100%, và xuất **Giấy chứng nhận NCKH Sinh viên**, **Quyết định công nhận nghiệm thu**, **Biên bản họp Hội đồng** ra PDF A4 & Word (`.doc`) tích hợp **Mã QR Vector SVG chuẩn ISO/IEC 18004**.
   - `FormEvidenceSection` + `EvidenceManager` + `FileUploadBox` + `MediaPreviewModal` (+ `lib/evidenceUpload.js`, `lib/cloudLinks.js`): Hỗ trợ song song **Tải tệp vật lý `<= 25 MB`** (`PDF, DOCX, XLSX, JPG, PNG, WEBP, MP4, WEBM, MP3`) VÀ **Dẫn link lưu trữ đám mây `0 KB` DB** (`Google Drive, Google Docs, OneDrive, SharePoint, Dropbox, iCloud, Box, Git, YouTube...`) trực tiếp ngay trong mọi Form Thêm/Sửa (`F01`–`F09`) lẫn Drawer chi tiết (`M03`–`M10`), xem trước trực tiếp Ảnh (Zoom/Xoay), Video `16:9`, Audio, PDF và Google Drive Preview.
   - `ExcelActionBar` + `ExcelImportModal` + `OfficialReportModal`: Tải tệp mẫu `.xlsx`, xem trước kiểm lỗi từng dòng (`preview`) trước khi ghi DB (`commit` – UC09/UC10), xuất Excel kèm Quốc hiệu – Tiêu ngữ và hộp thoại Báo cáo Hành chính chuẩn Nghị định 30/2020/NĐ-CP (Word `.doc` & In PDF A4 trình cấp trên).
 - **Stores (`src/stores/`) & Hạ tầng (`src/lib/`)**:
@@ -80,7 +81,7 @@ Luôn import từ barrel `frontend/src/components/index.js`:
   - `config/permissions.js` & `config/navigation.js`: Ma trận phân hóa thanh điều hướng Sidebar & khóa `ProtectedRoute` riêng biệt cho 5 vai trò (`admin`: 13 mục, `staff`: 11 mục, `faculty_leader`: 10 mục theo Khoa, `lecturer`: 9 mục cá nhân Giảng viên, `student`: 4 mục cổng NCKH Sinh viên).
   - `ui.store.js`: `sidebarOpen` (mobile drawer), `sidebarCollapsed` (thu gọn Sidebar desktop `288px <-> 80px`), `themeMode` (`light | dark` – đồng bộ 2 giao diện Sáng / Tối toàn hệ thống), lưu `localStorage`.
   - `layouts/components/UserProfileMenu.jsx`, `UserWorkspaceDialogs.jsx` & `QuickCommandModal.jsx`: Nút Avatar + Dropdown Profile đồng bộ 2 giao diện Sáng / Tối, Hồ sơ kiểu Discord (`max-w-4xl`), và hộp thoại **Tìm nhanh chức năng `Ctrl + K`** lọc thông minh không dấu theo đúng quyền của vai trò đang đăng nhập.
-  - `toast.store.js`: `toast.success / info / warning / error` kèm thanh đếm ngược.
+  - `undo.store.js` & `lib/httpClient.js`: Hệ thống **Hoàn tác & Quay lại thông minh (`Ctrl + Z` + Nút trên Header + Nút Hoàn tác ngay trên Toast)** — tự động bắt các thao tác Thêm / Sửa / Xóa mềm / Ngừng sử dụng trên toàn bộ phân hệ để gọi `POST /api/undo` khôi phục dữ liệu về trạng thái trước đó, hoặc tự động quay lại màn hình làm việc trước đó khi chưa có thao tác dữ liệu (tôn trọng `Ctrl + Z` gõ chữ mặc định khi đang đứng trong `input` / `textarea`).
   - `queryClient.js`: TanStack Query v5 bật `placeholderData: keepPreviousData`, `staleTime: 30s`, `gcTime: 10m`.
 
 ---

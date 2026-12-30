@@ -15,6 +15,11 @@ import {
   mergeQueryWithScope,
 } from '../src/shared/utils/scopeFilter.js';
 import { BaseRepository, resolveSafeSort } from '../src/shared/base/base.repository.js';
+import {
+  assertSettlementLockNotViolated,
+  computeCouncilAverageFromMembers,
+  isProjectLockedAfterSettlement,
+} from '../src/shared/base/subSchemas.js';
 import { createRateLimiter } from '../src/shared/middlewares/rateLimit.middleware.js';
 import { resolveSafeAttachmentPath } from '../src/modules/attachments/attachment.routes.js';
 import {
@@ -42,6 +47,11 @@ import {
   getUserInitials,
   resolveProfileBannerStyle,
 } from '../../frontend/src/layouts/lib/profileBanners.js';
+import {
+  buildQrSvgMarkup,
+  generateQrMatrix,
+} from '../../frontend/src/lib/qrSvg.js';
+import { parseMutationForUndo } from '../../frontend/src/stores/undo.store.js';
 
 // ==================== KIỂM THỬ HỘP TRẮNG (WHITE-BOX TESTING) ====================
 
@@ -385,4 +395,120 @@ test('[White-Box 07] Production Packaging Paths – Định vị bất biến th
   assert.equal(FRONTEND_DIST_DIR, path.resolve(PROJECT_ROOT_DIR, 'frontend', 'dist'));
   assert.equal(UPLOAD_ROOT_DIR, path.resolve(BACKEND_ROOT_DIR, 'uploads'));
   assert.equal(BACKUP_ROOT_DIR, path.resolve(PROJECT_ROOT_DIR, 'backups'));
+});
+
+test('[White-Box 08] Council Member Scorecard, Auto-Lock Settlement & ISO/IEC 18004 QR Code SVG', () => {
+  // 1. Tự động tính điểm trung bình từ phiếu điểm từng thành viên Hội đồng
+  assert.equal(computeCouncilAverageFromMembers([]), null);
+  assert.equal(
+    computeCouncilAverageFromMembers([
+      { fullName: 'Chủ tịch', score: 92 },
+      { fullName: 'Phản biện 1', score: 88 },
+      { fullName: 'Phản biện 2', score: 90 },
+      { fullName: 'Thư ký', score: null },
+    ]),
+    90
+  );
+
+  // 2. Cơ chế tự động khóa hồ sơ sau khi Đã nghiệm thu + Đã quyết toán đủ 100% kinh phí
+  const lockedRecord = {
+    status: 'da_nghiem_thu',
+    budget: 30_000_000,
+    paymentStatus: 'da_chi_du',
+    isUnlockedByAdmin: false,
+    councilEvaluation: {
+      averageScore: 89,
+      grade: 'gioi',
+      members: [{ fullName: 'GS. Chủ tịch', role: 'chu_tich', score: 89 }],
+    },
+    members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_nhiem' }],
+  };
+  assert.equal(isProjectLockedAfterSettlement(lockedRecord), true);
+  assert.equal(
+    isProjectLockedAfterSettlement({ ...lockedRecord, paymentStatus: 'dang_giai_ngan' }),
+    false
+  );
+  assert.equal(
+    isProjectLockedAfterSettlement({ ...lockedRecord, isUnlockedByAdmin: true }),
+    false
+  );
+
+  // Non-admin cố sửa kinh phí hoặc danh sách thành viên trên hồ sơ đã khóa -> trả lỗi 403
+  assert.throws(
+    () =>
+      assertSettlementLockNotViolated(
+        lockedRecord,
+        { budget: 45_000_000 },
+        { role: 'staff' }
+      ),
+    (err) => err.statusCode === 403
+  );
+  // Admin vẫn được phép chỉnh sửa hoặc mở khóa
+  assert.doesNotThrow(() =>
+    assertSettlementLockNotViolated(
+      lockedRecord,
+      { budget: 45_000_000 },
+      { role: 'admin' }
+    )
+  );
+
+  // 3. Trình sinh mã QR Vector SVG chuẩn ISO/IEC 18004 (Byte-mode Reed-Solomon ECC-L)
+  const qrPayload = 'VHB-VERIFY|M05|SV-CNTT-2026-001|SCORE:91.5|YEAR:2026-2027';
+  const matrix = generateQrMatrix(qrPayload);
+  assert.ok(Array.isArray(matrix));
+  assert.ok(matrix.length >= 21 && matrix.length <= 57);
+  assert.equal((matrix.length - 17) % 4, 0);
+  // Kiểm tra góc Finder Pattern 7x7 luôn là module tối (true) tại (0,0), (0,6), (6,0)
+  assert.equal(matrix[0][0], true);
+  assert.equal(matrix[0][6], true);
+  assert.equal(matrix[6][0], true);
+
+  const svgMarkup = buildQrSvgMarkup(qrPayload, 120);
+  assert.match(svgMarkup, /^<svg[^>]+viewBox=/);
+  assert.match(svgMarkup, /shape-rendering="crispEdges"/);
+});
+
+test('[White-Box 09] Smart Undo Interceptor (Ctrl + Z) – Nhận diện chính xác thao tác Tạo mới, Cập nhật, Xóa mềm & Ngừng sử dụng', () => {
+  const sampleId = '65f000000000000000000099';
+
+  // 1. Không bắt các truy vấn GET hoặc chính endpoint /undo, /auth/*
+  assert.equal(parseMutationForUndo({ method: 'GET', url: '/projects' }), null);
+  assert.equal(parseMutationForUndo({ method: 'POST', url: '/undo' }), null);
+  assert.equal(parseMutationForUndo({ method: 'POST', url: '/auth/login' }), null);
+
+  // 2. Tạo mới đề tài M04 -> operation = 'create'
+  const createUndo = parseMutationForUndo({
+    method: 'POST',
+    url: '/projects',
+    responseBody: { data: { _id: sampleId, code: 'DT-CNTT-2026-500' } },
+  });
+  assert.equal(createUndo.entityKey, 'project');
+  assert.equal(createUndo.operation, 'create');
+  assert.equal(createUndo.targetId, sampleId);
+  assert.match(createUndo.description, /DT-CNTT-2026-500/);
+
+  // 3. Cập nhật đề tài -> operation = 'update'
+  const updateUndo = parseMutationForUndo({
+    method: 'PATCH',
+    url: `/projects/${sampleId}`,
+    responseBody: { data: { _id: sampleId, code: 'DT-CNTT-2026-500' } },
+  });
+  assert.equal(updateUndo.operation, 'update');
+
+  // 4. Xóa mềm thông thường vs Tự động chuyển Ngừng sử dụng (UC07 deactivatedInstead)
+  const deleteUndo = parseMutationForUndo({
+    method: 'DELETE',
+    url: `/documents/${sampleId}`,
+    responseBody: { message: 'Đã xóa' },
+  });
+  assert.equal(deleteUndo.entityKey, 'document');
+  assert.equal(deleteUndo.operation, 'delete');
+
+  const deactivateUndo = parseMutationForUndo({
+    method: 'DELETE',
+    url: `/people/${sampleId}`,
+    responseBody: { data: { deactivatedInstead: true, item: { _id: sampleId, code: 'GV-01' } } },
+  });
+  assert.equal(deactivateUndo.entityKey, 'person');
+  assert.equal(deactivateUndo.operation, 'deactivate');
 });

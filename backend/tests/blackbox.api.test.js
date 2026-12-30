@@ -523,8 +523,8 @@ test('[Black-Box 06] Bao phủ toàn diện 11 Phân hệ (M01, M02, M03, M05, M
     assert.ok(dossierRes.json.data.person);
   }
 
-  // 4. M05: Sinh viên đính kèm được link Cloud báo cáo lên đề tài NCKH Sinh viên của nhóm mình (201)
-  const stuProjects = await apiCall('/api/student-projects?page=1&limit=10', { role: 'student' });
+  // 4. M05: Sinh viên đính kèm được link Cloud báo cáo lên đề tài NCKH Sinh viên của nhóm mình (201) và bị chặn (403) trên đề tài nhóm khác cùng Khoa
+  const stuProjects = await apiCall('/api/student-projects?viewScope=mine&page=1&limit=10', { role: 'student' });
   const ownStuProject = stuProjects.json.data[0];
   assert.ok(ownStuProject);
 
@@ -796,4 +796,263 @@ test('[Black-Box 07] Cô lập tuyệt đối theo Khoa & Bộ lọc Giảng vi�
     { role: 'faculty_leader' }
   );
   assert.equal(crossFacultyAttachments.status, 403);
+});
+
+test('[Black-Box 08] Quy trình Đăng ký Đề xuất 3 cấp (GV/SV -> Trưởng khoa -> Phòng QLKH), Phiếu chấm HĐ, Tự khóa Quyết toán & Dashboard 5 năm + SMTP', async () => {
+  // 1. Giảng viên gửi đề xuất trực tuyến đề tài M04 (Cấp 1 -> stage = faculty_review)
+  const lecProposeRes = await apiCall('/api/projects/propose', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      titleVi: 'Nghiên cứu hệ thống trợ lý học thuật AI phục vụ sinh viên ĐH Victoria Hòa Bình',
+      recordCategory: 'de_tai',
+      level: 'Cấp Trường',
+      field: 'Công nghệ thông tin & Trí tuệ nhân tạo',
+      academicYear: '2026-2027',
+      proposedBudget: 28_000_000,
+      summary: 'Xây dựng mô hình RAG tiếng Việt tra cứu quy chế đào tạo và học liệu số, xuất bản 01 bài báo.',
+    },
+  });
+  assert.equal(lecProposeRes.status, 201);
+  const proposedProj = lecProposeRes.json.data;
+  assert.equal(proposedProj.status, 'de_xuat');
+  assert.equal(proposedProj.proposalWorkflow.stage, 'faculty_review');
+
+  // 2. Trưởng khoa CNTT sơ duyệt đề xuất (Cấp 2 -> stage = office_review)
+  const deanReviewRes = await apiCall(`/api/projects/${proposedProj._id}/faculty-review`, {
+    method: 'PATCH',
+    role: 'faculty_leader',
+    body: {
+      decision: 'approved',
+      comment: 'Khoa CNTT nhất trí thông qua đề cương, đề nghị Trường phê duyệt kinh phí.',
+    },
+  });
+  assert.equal(deanReviewRes.status, 200);
+  assert.equal(deanReviewRes.json.data.proposalWorkflow.stage, 'office_review');
+  assert.equal(deanReviewRes.json.data.status, 'thuyet_minh');
+
+  // 3. Phòng QLKH&XB phê duyệt chính thức & cấp kinh phí (Cấp 3 -> stage = approved, status = dang_thuc_hien)
+  const officeApproveRes = await apiCall(`/api/projects/${proposedProj._id}/office-approve`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      decision: 'approved',
+      approvedBudget: 25_000_000,
+      officialDecisionNo: '299/QĐ-VHB',
+      comment: 'Phê duyệt giao nhiệm vụ KHCN cấp Trường năm học 2026–2027.',
+    },
+  });
+  assert.equal(officeApproveRes.status, 200);
+  assert.equal(officeApproveRes.json.data.proposalWorkflow.stage, 'approved');
+  assert.equal(officeApproveRes.json.data.status, 'dang_thuc_hien');
+  assert.equal(officeApproveRes.json.data.budget, 25_000_000);
+
+  // 4. Sinh viên gửi đề xuất trực tuyến đề tài NCKH SV (M05)
+  const stuProposeRes = await apiCall('/api/student-projects/propose', {
+    method: 'POST',
+    role: 'student',
+    body: {
+      titleVi: 'Ứng dụng nhận diện dược liệu Hòa Bình trên thiết bị di động cho sinh viên',
+      projectType: 'de_tai_nckh',
+      field: 'Công nghệ thông tin',
+      academicYear: '2026-2027',
+      proposedBudget: 0,
+      summary: 'Thu thập bộ ảnh lá dược liệu và huấn luyện mô hình MobileNet nhẹ cho ứng dụng di động.',
+      supervisors: [{ fullName: 'TS. Nguyễn Văn An', role: 'gvhd_1' }],
+    },
+  });
+  assert.equal(stuProposeRes.status, 201);
+  const proposedStu = stuProposeRes.json.data;
+  assert.equal(proposedStu.proposalWorkflow.stage, 'faculty_review');
+
+  // Duyệt thẳng đề tài SV không cấp kinh phí (budget = 0) & chấm điểm từng thành viên Hội đồng để kiểm tra Tự khóa Quyết toán (A3)
+  await apiCall(`/api/student-projects/${proposedStu._id}/faculty-review`, {
+    method: 'PATCH',
+    role: 'faculty_leader',
+    body: { decision: 'approved', comment: 'Đồng ý trình Trường.' },
+  });
+  const approvedStu = await apiCall(`/api/student-projects/${proposedStu._id}/office-approve`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: { decision: 'approved', approvedBudget: 0, officialDecisionNo: '301/QĐ-VHB' },
+  });
+  assert.equal(approvedStu.status, 200);
+
+  const approvedStuData = approvedStu.json.data;
+  const councilAcceptStu = await apiCall(`/api/student-projects/${proposedStu._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: approvedStuData.code,
+      titleVi: approvedStuData.titleVi,
+      academicYear: approvedStuData.academicYear,
+      unitId: String(approvedStuData.unitId?._id || approvedStuData.unitId),
+      projectType: approvedStuData.projectType,
+      status: 'da_nghiem_thu',
+      budget: 0,
+      members: approvedStuData.members,
+      supervisors: approvedStuData.supervisors,
+      councilEvaluation: {
+        decisionNumber: '355/QĐ-VHB',
+        members: [
+          { fullName: 'PGS.TS. Chủ tịch HĐ', role: 'chu_tich', score: 93, comment: 'Xuất sắc' },
+          { fullName: 'TS. Phản biện 1', role: 'phan_bien_1', score: 89, comment: 'Tốt' },
+          { fullName: 'ThS. Thư ký HĐ', role: 'thu_ky', score: 91, comment: 'Đầy đủ hồ sơ' },
+        ],
+      },
+      expectedUpdatedAt: approvedStuData.updatedAt,
+    },
+  });
+  assert.equal(councilAcceptStu.status, 200);
+  assert.equal(councilAcceptStu.json.data.councilEvaluation.averageScore, 91);
+  assert.equal(councilAcceptStu.json.data.councilEvaluation.gradeCode, 'xuat_sac');
+  assert.equal(councilAcceptStu.json.data.isSettlementLocked, true);
+
+  // Hồ sơ đã tự động khóa quyết toán -> Chuyên viên (staff) cố sửa kinh phí hoặc thành viên phải bị chặn 403
+  const acceptedStuData = councilAcceptStu.json.data;
+  const blockedEditByStaff = await apiCall(`/api/student-projects/${proposedStu._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: acceptedStuData.code,
+      titleVi: acceptedStuData.titleVi,
+      academicYear: acceptedStuData.academicYear,
+      unitId: String(acceptedStuData.unitId?._id || acceptedStuData.unitId),
+      projectType: acceptedStuData.projectType,
+      status: 'da_nghiem_thu',
+      budget: 9_000_000,
+      members: acceptedStuData.members,
+      supervisors: acceptedStuData.supervisors,
+      councilEvaluation: acceptedStuData.councilEvaluation,
+      expectedUpdatedAt: acceptedStuData.updatedAt,
+    },
+  });
+  assert.equal(blockedEditByStaff.status, 403);
+
+  // Admin mở khóa tạm thời -> isUnlockedByAdmin = true & isSettlementLocked = false
+  const adminUnlock = await apiCall(`/api/student-projects/${proposedStu._id}/toggle-lock`, {
+    method: 'POST',
+    role: 'admin',
+  });
+  assert.equal(adminUnlock.status, 200);
+  assert.equal(adminUnlock.json.data.isUnlockedByAdmin, true);
+  assert.equal(adminUnlock.json.data.isSettlementLocked, false);
+
+  // 5. Dashboard 5 năm theo Năm học + Cảnh báo sớm Giảng viên thiếu định mức + Gửi Email nhắc hạn (A4)
+  const analytics2025 = await apiCall('/api/dashboard/analytics?academicYear=2025-2026&refresh=1', {
+    role: 'admin',
+  });
+  assert.equal(analytics2025.status, 200);
+  assert.equal(analytics2025.json.data.academicYear, '2025-2026');
+  assert.ok(Array.isArray(analytics2025.json.data.facultyFiveYearGrowth));
+  assert.ok(Array.isArray(analytics2025.json.data.lecturerQuotaWarnings));
+
+  const deadlineEmailRes = await apiCall('/api/notifications/send-deadline-reminders', {
+    method: 'POST',
+    role: 'staff',
+  });
+  assert.equal(deadlineEmailRes.status, 200);
+  assert.ok(['smtp', 'simulated_outbox'].includes(deadlineEmailRes.json.data.mode));
+
+  const disburseEmailRes = await apiCall('/api/notifications/send-disbursement-reminders', {
+    method: 'POST',
+    role: 'staff',
+  });
+  assert.equal(disburseEmailRes.status, 200);
+  assert.ok(['smtp', 'simulated_outbox'].includes(disburseEmailRes.json.data.mode));
+});
+
+test('[Black-Box 09] Chức năng Hoàn tác (Ctrl + Z) – Khôi phục Xóa mềm, Hoàn tác Cập nhật nội dung & Thu hồi Tạo mới', async () => {
+  const unitsRes = await apiCall('/api/catalogs/units?all=true', { role: 'staff' });
+  const cnttUnit = unitsRes.json.data.find((u) => u.code === 'CNTT');
+
+  // 1. Tạo mới 1 đề tài
+  const createRes = await apiCall('/api/projects', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'DT-CNTT-2026-777',
+      recordCategory: 'de_tai',
+      titleVi: 'Tiêu đề gốc trước khi chỉnh sửa của đề tài kiểm thử Ctrl Z',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      academicYear: '2026-2027',
+      unitId: String(cnttUnit._id),
+      budget: 20_000_000,
+      members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_nhiem' }],
+    },
+  });
+  assert.equal(createRes.status, 201);
+  const created = createRes.json.data;
+
+  // 2. Sửa tiêu đề & kinh phí đề tài -> bấm Ctrl+Z (operation: 'update') phải khôi phục đúng tiêu đề & kinh phí gốc
+  const updateRes = await apiCall(`/api/projects/${created._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: created.code,
+      recordCategory: 'de_tai',
+      titleVi: 'Tiêu đề ĐÃ BỊ SỬA NHẦM cần bấm Ctrl Z',
+      level: 'Cấp Trường',
+      status: 'dang_thuc_hien',
+      academicYear: '2026-2027',
+      unitId: String(cnttUnit._id),
+      budget: 55_000_000,
+      members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_nhiem' }],
+      expectedUpdatedAt: created.updatedAt,
+    },
+  });
+  assert.equal(updateRes.status, 200);
+  assert.equal(updateRes.json.data.budget, 55_000_000);
+
+  const undoUpdateRes = await apiCall('/api/undo', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      entityKey: 'project',
+      targetId: String(created._id),
+      operation: 'update',
+      label: created.code,
+    },
+  });
+  assert.equal(undoUpdateRes.status, 200);
+  assert.equal(
+    undoUpdateRes.json.data.titleVi,
+    'Tiêu đề gốc trước khi chỉnh sửa của đề tài kiểm thử Ctrl Z'
+  );
+  assert.equal(undoUpdateRes.json.data.budget, 20_000_000);
+
+  // 3. Xóa mềm đề tài -> bấm Ctrl+Z (operation: 'delete') phải khôi phục lại ngay cả với vai trò Chuyên viên (staff) vừa xóa
+  const delRes = await apiCall(`/api/projects/${created._id}`, {
+    method: 'DELETE',
+    role: 'staff',
+  });
+  assert.equal(delRes.status, 200);
+
+  const undoDeleteRes = await apiCall('/api/undo', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      entityKey: 'project',
+      targetId: String(created._id),
+      operation: 'delete',
+      label: created.code,
+    },
+  });
+  assert.equal(undoDeleteRes.status, 200);
+  assert.equal(undoDeleteRes.json.data.deletedAt, null);
+
+  // 4. Bấm Ctrl+Z tiếp để thu hồi bản ghi vừa tạo mới nhầm (operation: 'create')
+  const undoCreateRes = await apiCall('/api/undo', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      entityKey: 'project',
+      targetId: String(created._id),
+      operation: 'create',
+      label: created.code,
+    },
+  });
+  assert.equal(undoCreateRes.status, 200);
+  assert.ok(undoCreateRes.json.data.deletedAt);
 });

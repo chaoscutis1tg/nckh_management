@@ -108,7 +108,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật đơn vị "${updated.name}" (${updated.code})`,
-      changes: payload,
+      changes: { before: updated.__beforeSnapshot, after: payload },
     });
 
     sendSuccess(res, { message: 'Cập nhật đơn vị thành công.', data: updated });
@@ -276,7 +276,7 @@ router.patch(
       targetId: updated._id,
       targetCode: `${updated.type}:${updated.code}`,
       summary: `Cập nhật danh mục "${updated.name}"`,
-      changes: payload,
+      changes: { before: updated.__beforeSnapshot, after: payload },
     });
 
     sendSuccess(res, { message: 'Cập nhật danh mục thành công.', data: updated });

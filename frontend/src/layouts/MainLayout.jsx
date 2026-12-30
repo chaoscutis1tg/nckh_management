@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Wallet,
   Search,
+  Undo2,
 } from 'lucide-react';
 import {
   getNavigationGroupsForRole,
@@ -21,7 +22,9 @@ import { VhbBrandLogo } from '../assets/VhbBrandLogo.jsx';
 import { useUiStore } from '../stores/ui.store.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { formatCurrencyVND, formatDateTimeVN, formatDateVN } from '../lib/formatters.js';
+import { executeUndoApi } from '../lib/httpClient.js';
 import { toast } from '../stores/toast.store.js';
+import { useUndoStore } from '../stores/undo.store.js';
 import { authApi } from '../features/auth/api/auth.api.js';
 import { systemOverviewApi } from '../features/dashboard/api/system.api.js';
 import { ChangePasswordModal } from '../features/auth/components/ChangePasswordModal.jsx';
@@ -35,7 +38,7 @@ import {
 export default function MainLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const {
     sidebarOpen,
     setSidebarOpen,
@@ -43,6 +46,12 @@ export default function MainLayout() {
     toggleSidebarCollapsed,
   } = useUiStore();
   const { user, clearSession } = useAuthStore();
+  const mutationStack = useUndoStore((s) => s.mutationStack);
+  const routeHistory = useUndoStore((s) => s.routeHistory);
+  const isUndoing = useUndoStore((s) => s.isUndoing);
+  const pushRoute = useUndoStore((s) => s.pushRoute);
+  const undoLast = useUndoStore((s) => s.undoLast);
+  const clearUndoAll = useUndoStore((s) => s.clearUndoAll);
   const [changePwOpen, setChangePwOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -51,16 +60,48 @@ export default function MainLayout() {
   const [hoveredTooltip, setHoveredTooltip] = useState(null);
   const notifRef = useRef(null);
 
+  const canUndoData = mutationStack.length > 0;
+  const canBackRoute = routeHistory.length >= 2;
+  const canTriggerUndo = canUndoData || canBackRoute;
+  const undoButtonTooltip = canUndoData
+    ? `Hoàn tác: ${mutationStack[0].description} (Ctrl + Z)`
+    : canBackRoute
+      ? 'Quay lại màn hình trước đó (Ctrl + Z)'
+      : 'Chưa có thao tác hoặc trang trước để hoàn tác (Ctrl + Z)';
+
+  useEffect(() => {
+    pushRoute(`${pathname}${search || ''}`);
+  }, [pathname, search, pushRoute]);
+
   useEffect(() => {
     const handleGlobalShortcut = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setQuickCmdOpen((prev) => !prev);
+        return;
+      }
+
+      // Phím tắt Ctrl + Z / Cmd + Z toàn cục (giữ nguyên Ctrl+Z mặc định khi đang gõ trong ô nhập văn bản)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        const target = e.target;
+        const tag = target?.tagName ? target.tagName.toUpperCase() : '';
+        const isTextInput =
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          Boolean(target?.isContentEditable);
+        if (isTextInput) return;
+
+        e.preventDefault();
+        useUndoStore.getState().undoLast({
+          executeUndoRequest: executeUndoApi,
+          navigate,
+        });
       }
     };
     window.addEventListener('keydown', handleGlobalShortcut);
     return () => window.removeEventListener('keydown', handleGlobalShortcut);
-  }, []);
+  }, [navigate]);
 
   const summaryQuery = useQuery({
     queryKey: ['system', 'dashboard', user?._id || 'anon'],
@@ -175,6 +216,7 @@ export default function MainLayout() {
       // ignore
     } finally {
       queryClient.clear();
+      clearUndoAll();
       clearSession('Bạn đã đăng xuất.');
       navigate('/dang-nhap', { replace: true });
     }
@@ -456,8 +498,44 @@ export default function MainLayout() {
             </div>
           </div>
 
-          {/* CỤM PHẢI: Ô Tìm nhanh (Ctrl+K) + Chuông thông báo + Nút Profile Dropdown gọn sạch */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* CỤM PHẢI: Nút Hoàn tác (Ctrl+Z) + Ô Tìm nhanh (Ctrl+K) + Chuông thông báo + Nút Profile Dropdown */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={!canTriggerUndo || isUndoing}
+              onClick={() =>
+                undoLast({
+                  executeUndoRequest: executeUndoApi,
+                  navigate,
+                })
+              }
+              title={undoButtonTooltip}
+              aria-label={undoButtonTooltip}
+              className={`relative w-9 h-9 sm:w-auto sm:h-10 sm:px-3 rounded-2xl border flex items-center justify-center gap-1.5 transition-all focus-visible:outline-2 focus-visible:outline-primary ${
+                canUndoData
+                  ? 'border-primary/45 bg-accent-soft/85 hover:bg-accent-soft text-primary cursor-pointer shadow-2xs'
+                  : canBackRoute
+                    ? 'border-border bg-surface-subtle hover:bg-accent-soft/75 hover:border-primary/40 text-heading cursor-pointer'
+                    : 'border-border/70 bg-surface-subtle/50 text-muted-foreground/55 cursor-not-allowed'
+              }`}
+            >
+              <Undo2
+                className={`w-4 h-4 shrink-0 ${isUndoing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="hidden xl:inline text-xs font-semibold">
+                {canUndoData ? 'Hoàn tác' : 'Quay lại'}
+              </span>
+              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-card border border-border font-mono text-[10px] font-bold text-primary">
+                Ctrl Z
+              </kbd>
+              {canUndoData && (
+                <span className="sm:hidden absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-card">
+                  {mutationStack.length}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setQuickCmdOpen(true)}

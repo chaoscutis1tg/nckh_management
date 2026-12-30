@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { toast } from '../stores/toast.store.js';
+import { parseMutationForUndo, useUndoStore } from '../stores/undo.store.js';
 
 const httpClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -9,8 +11,38 @@ const httpClient = axios.create({
   },
 });
 
+export function executeUndoApi(payload) {
+  return httpClient.post('/undo', payload);
+}
+
 httpClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const body = response.data;
+    try {
+      const undoEntry = parseMutationForUndo({
+        method: response.config?.method,
+        url: response.config?.url,
+        responseBody: body,
+      });
+      if (undoEntry) {
+        useUndoStore.getState().pushMutation(undoEntry);
+        // Với thao tác xóa / ngừng sử dụng, hiển thị luôn nút Hoàn tác nhanh 1 chạm
+        if (undoEntry.operation === 'delete' || undoEntry.operation === 'deactivate') {
+          toast.info(`Bạn có thể bấm Ctrl + Z để khôi phục ${undoEntry.entityLabel.toLowerCase()} vừa xóa.`, {
+            title: 'Đã lưu mốc Hoàn tác (Ctrl + Z)',
+            actionLabel: 'Hoàn tác ngay (Ctrl+Z)',
+            onAction: () =>
+              useUndoStore.getState().undoLast({
+                executeUndoRequest: executeUndoApi,
+              }),
+          });
+        }
+      }
+    } catch {
+      // ignore undo capture errors
+    }
+    return body;
+  },
   (error) => {
     const message =
       error.response?.data?.message ||

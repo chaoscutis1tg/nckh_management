@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import systemRoutes from '../modules/system/system.routes.js';
+import undoRoutes from '../modules/system/undo.routes.js';
 import authRoutes from '../modules/system/auth.routes.js';
 import usersRoutes from '../modules/system/users.routes.js';
 import catalogsRoutes from '../modules/catalogs/catalogs.routes.js';
@@ -18,6 +19,7 @@ import disbursementsRoutes from '../modules/disbursements/disbursements.routes.j
 const router = Router();
 
 router.use('/', systemRoutes);
+router.use('/undo', undoRoutes);
 
 // Đợt 1: M01, M02, M03, UC08
 router.use('/auth', authRoutes);

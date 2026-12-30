@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../../stores/auth.store.js';
 import { systemOverviewApi } from '../api/system.api.js';
 
-export function useSystemOverview() {
+export function useSystemOverview(academicYear = 'ALL') {
   const userId = useAuthStore((s) => s.user?._id || 'anon');
 
   const healthQuery = useQuery({
@@ -16,13 +16,13 @@ export function useSystemOverview() {
   });
 
   const summaryQuery = useQuery({
-    queryKey: ['system', 'dashboard', userId],
-    queryFn: systemOverviewApi.getDashboardSummary,
+    queryKey: ['system', 'dashboard', userId, academicYear],
+    queryFn: () => systemOverviewApi.getDashboardSummary(academicYear),
   });
 
   const analyticsQuery = useQuery({
-    queryKey: ['system', 'dashboard-analytics'],
-    queryFn: () => systemOverviewApi.getDashboardAnalytics(false),
+    queryKey: ['system', 'dashboard-analytics', userId, academicYear],
+    queryFn: () => systemOverviewApi.getDashboardAnalytics({ forceRefresh: false, academicYear }),
   });
 
   return {
@@ -42,7 +42,7 @@ export function useSystemOverview() {
       analyticsQuery.isFetching,
     error: healthQuery.error || modulesQuery.error || analyticsQuery.error || null,
     refetchAll: async () => {
-      await systemOverviewApi.getDashboardAnalytics(true);
+      await systemOverviewApi.getDashboardAnalytics({ forceRefresh: true, academicYear });
       healthQuery.refetch();
       modulesQuery.refetch();
       summaryQuery.refetch();

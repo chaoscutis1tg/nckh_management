@@ -29,6 +29,11 @@ export { OfficialReportModal } from './shared/OfficialReportModal.jsx';
 export { PageHeader } from './shared/PageHeader.jsx';
 export { Pagination } from './shared/Pagination.jsx';
 export { PersonSnapshotPicker } from './shared/PersonSnapshotPicker.jsx';
+export {
+  CertificateAndDecisionModal,
+  OnlineProposalModal,
+  ProposalWorkflowPanel,
+} from './shared/ProjectGovernanceModals.jsx';
 export { SearchFilterBar } from './shared/SearchFilterBar.jsx';
 export { StatusBadge } from './shared/StatusBadge.jsx';
 export { ViewModeToggle } from './shared/ViewModeToggle.jsx';

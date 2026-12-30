@@ -39,4 +39,12 @@ export const env = {
   backupTimezone: process.env.BACKUP_TIMEZONE || 'Asia/Ho_Chi_Minh',
   backupDir: process.env.BACKUP_DIR || '',
   backupMaxFiles: Math.max(1, Number(process.env.BACKUP_MAX_FILES) || 5),
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpFrom:
+    process.env.SMTP_FROM ||
+    '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
 };

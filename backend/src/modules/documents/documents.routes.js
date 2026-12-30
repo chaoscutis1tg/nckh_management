@@ -331,6 +331,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.documentNumber,
       summary: `Cập nhật văn bản "${updated.documentNumber}"`,
+      changes: { before: updated.__beforeSnapshot },
     });
 
     sendSuccess(res, { message: 'Cập nhật văn bản thành công.', data: updated });

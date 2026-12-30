@@ -9,7 +9,7 @@ import { requireAuth, requirePermission, requireRole } from '../../shared/middle
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { buildRoleScopeFilter } from '../../shared/utils/scopeFilter.js';
+import { buildRoleScopeFilter, VHB_STUDENT_CODE_REGEX } from '../../shared/utils/scopeFilter.js';
 import { renderOfficialReportWorksheet } from '../../shared/utils/excel.service.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Catalog } from '../catalogs/catalog.model.js';
@@ -651,7 +651,7 @@ router.get(
     const items = (aggResult?.items || []).map((r, i) => {
       const totalHours = Math.round(r.totalHours * 100) / 100;
       const isStudentPerson =
-        /^SV-/i.test(String(r.personCode || '')) ||
+        VHB_STUDENT_CODE_REGEX.test(String(r.personCode || '')) ||
         (r.personId && studentIdSet.has(String(r.personId)));
       const quotaHours = isStudentPerson ? 0 : resolveQuota(r.academicDegree);
       const diffHours = isStudentPerson ? 0 : Math.round((totalHours - quotaHours) * 100) / 100;
@@ -743,13 +743,13 @@ router.get(
       if (personGroup === 'student') {
         extraClauses.push({
           $or: [
-            { personCode: /^SV-/i },
+            { personCode: VHB_STUDENT_CODE_REGEX },
             ...(studentObjIds.length > 0 ? [{ personId: { $in: studentObjIds } }] : []),
           ],
         });
       } else {
         extraClauses.push({
-          personCode: { $not: /^SV-/i },
+          personCode: { $not: VHB_STUDENT_CODE_REGEX },
           ...(studentObjIds.length > 0 ? { personId: { $nin: studentObjIds } } : {}),
         });
       }

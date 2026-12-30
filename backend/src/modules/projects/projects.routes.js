@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { PAGINATION, PROJECT_STATUSES } from '../../config/constants.js';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository, resolveSafeSort } from '../../shared/base/base.repository.js';
-import { detectCouncilMemberConflicts } from '../../shared/base/subSchemas.js';
+import {
+  assertSettlementLockNotViolated,
+  computeCouncilAverageFromMembers,
+  detectCouncilMemberConflicts,
+  isProjectLockedAfterSettlement,
+  PROPOSAL_STAGES,
+} from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
@@ -352,6 +358,11 @@ const snapshotMemberSchema = z.object({
   email: z.string().optional().default(''),
   phone: z.string().optional().default(''),
   role: z.string().trim().min(1, 'Thiếu vai trò'),
+  score: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+    z.number().min(0, 'Điểm >= 0').max(100, 'Điểm <= 100').nullable().optional()
+  ),
+  comment: z.string().optional().default(''),
 });
 
 const councilSchema = z
@@ -446,17 +457,24 @@ const projectBodySchema = z
 const normalizeCouncilGrade = (councilEvaluation) => {
   if (!councilEvaluation) return undefined;
   const next = { ...councilEvaluation };
+  const autoAvg = computeCouncilAverageFromMembers(next.members);
+  if (autoAvg !== null) {
+    next.averageScore = autoAvg;
+  }
   if (next.averageScore !== null && next.averageScore !== undefined) {
     const suggested = suggestEvaluationGrade(next.averageScore, 'project');
-    if (suggested && !next.gradeLabel) {
+    if (suggested) {
       next.gradeCode = suggested.code;
       next.gradeLabel = suggested.label;
-    } else if (suggested && !next.gradeCode) {
-      next.gradeCode = suggested.code;
     }
   }
   return next;
 };
+
+const enrichProjectFlags = (doc) => ({
+  ...doc,
+  isSettlementLocked: isProjectLockedAfterSettlement(doc),
+});
 
 router.get(
   '/',
@@ -474,6 +492,7 @@ router.get(
       unitId,
       academicYear,
       recordCategory,
+      proposalStage,
       actorGroup,
       contributorGroup,
       viewScope,
@@ -490,6 +509,7 @@ router.get(
         sp.projectType === 'khoi_nghiep'
           ? 'Dự án Khởi nghiệp SV'
           : 'NCKH Sinh viên',
+      isSettlementLocked: isProjectLockedAfterSettlement(sp),
     });
 
     // Chế độ lọc Đề tài Sinh viên (M05) hoặc Tất cả Đề tài Khoa (GV + SV) ngay tại trang Đề tài
@@ -500,6 +520,9 @@ router.get(
       if (field) stuFilters.field = field;
       if (unitId) stuFilters.unitId = unitId;
       if (academicYear) stuFilters.academicYear = academicYear;
+      if (proposalStage && PROPOSAL_STAGES.includes(proposalStage)) {
+        stuFilters['proposalWorkflow.stage'] = proposalStage;
+      }
 
       const stuResult = await studentProjectMirrorRepo.paginate({
         page,
@@ -532,6 +555,9 @@ router.get(
       if (field) commonFilters.field = field;
       if (unitId) commonFilters.unitId = unitId;
       if (academicYear) commonFilters.academicYear = academicYear;
+      if (proposalStage && PROPOSAL_STAGES.includes(proposalStage)) {
+        commonFilters['proposalWorkflow.stage'] = proposalStage;
+      }
 
       const projFilters = { ...commonFilters };
       if (level) projFilters.level = level;
@@ -574,7 +600,7 @@ router.get(
       ]);
 
       const maskedProj = maskListForUser(projDocs, req.user).map((p) => ({
-        ...p,
+        ...enrichProjectFlags(p),
         actorGroup: 'lecturer',
         refModule: 'M04',
       }));
@@ -616,6 +642,9 @@ router.get(
     if (unitId) filters.unitId = unitId;
     if (academicYear) filters.academicYear = academicYear;
     if (recordCategory) filters.recordCategory = recordCategory;
+    if (proposalStage && PROPOSAL_STAGES.includes(proposalStage)) {
+      filters['proposalWorkflow.stage'] = proposalStage;
+    }
 
     const extraClauses = await resolveContributorGroupFilter(contributorGroup, {
       arrayPaths: ['members'],
@@ -638,8 +667,259 @@ router.get(
     });
 
     return sendSuccess(res, {
-      data: result.items.map((p) => ({ ...p, actorGroup: 'lecturer', refModule: 'M04' })),
+      data: result.items.map((p) => ({
+        ...enrichProjectFlags(p),
+        actorGroup: 'lecturer',
+        refModule: 'M04',
+      })),
       meta: result.meta,
+    });
+  })
+);
+
+// ================= LUỒNG ĐĂNG KÝ ĐỀ TÀI TRỰC TUYẾN 3 CẤP (GV -> TRƯỞNG KHOA -> QLKH&XB) =================
+
+const onlineProposeProjectSchema = z.object({
+  recordCategory: z.enum(PROJECT_CATEGORIES).optional().default('de_tai'),
+  titleVi: z.string().trim().min(5, 'Vui lòng nhập tên đề tài đề xuất (tối thiểu 5 ký tự)'),
+  titleEn: z.string().trim().optional().default(''),
+  level: z.string().trim().optional().default('Cấp Trường'),
+  field: z.string().trim().optional().default(''),
+  researchTypes: z.array(z.enum(RESEARCH_TYPES)).optional().default(['ung_dung']),
+  academicYear: z.string().trim().optional().default('2026-2027'),
+  unitId: z.string().nullable().optional(),
+  proposedBudget: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+    z.number().min(0)
+  ),
+  members: z.array(snapshotMemberSchema).optional().default([]),
+  summary: z.string().trim().min(10, 'Vui lòng mô tả tóm tắt mục tiêu & sản phẩm dự kiến của đề xuất'),
+  keywords: z.string().trim().optional().default(''),
+});
+
+const facultyReviewBodySchema = z.object({
+  decision: z.enum(['approved', 'revision_requested']),
+  comment: z.string().trim().optional().default(''),
+});
+
+const officeApproveBodySchema = z.object({
+  decision: z.enum(['approved', 'revision_requested']),
+  approvedBudget: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+    z.number().min(0)
+  ),
+  officialDecisionNo: z.string().trim().optional().default(''),
+  comment: z.string().trim().optional().default(''),
+});
+
+router.post(
+  '/propose',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER, ROLES.LECTURER),
+  validate({ body: onlineProposeProjectSchema }),
+  asyncHandler(async (req, res) => {
+    const isScopedUser = [ROLES.LECTURER, ROLES.FACULTY_LEADER].includes(req.user.role);
+    const targetUnitId = isScopedUser ? req.user.unitId : req.body.unitId || req.user.unitId || null;
+    if (!targetUnitId) {
+      throw new ApiError(400, 'Tài khoản cần thuộc một Khoa/Đơn vị để gửi đề xuất đề tài trực tuyến.');
+    }
+
+    const unitDoc = await Unit.findById(targetUnitId).select('code name').lean();
+    const prefix = req.body.recordCategory === 'nhiem_vu' ? 'NV' : 'DT';
+    const year = Number(String(req.body.academicYear || '2026-2027').slice(0, 4)) || new Date().getFullYear();
+    const code = await suggestNextCodeForModel(Project, {
+      prefix,
+      unitCode: unitDoc?.code || 'VHB',
+      year,
+    });
+
+    let members = Array.isArray(req.body.members) ? [...req.body.members] : [];
+    const hasLeader = members.some((m) => m.role === 'chu_nhiem');
+    if (!hasLeader) {
+      members = [
+        {
+          personId: req.user.personId || null,
+          fullName: req.user.fullName || req.user.username,
+          unitName: unitDoc?.name || '',
+          role: 'chu_nhiem',
+        },
+        ...members.filter((m) => m.role !== 'chu_nhiem'),
+      ];
+    }
+
+    const created = await projectRepo.create(
+      {
+        code,
+        recordCategory: req.body.recordCategory,
+        titleVi: req.body.titleVi,
+        titleEn: req.body.titleEn,
+        level: req.body.level,
+        status: 'de_xuat',
+        field: req.body.field,
+        researchTypes: req.body.researchTypes,
+        academicYear: req.body.academicYear,
+        unitId: targetUnitId,
+        members,
+        budget: 0,
+        paymentStatus: 'khong_kinh_phi',
+        summary: req.body.summary,
+        keywords: req.body.keywords,
+        proposalWorkflow: {
+          stage: 'faculty_review',
+          proposedBudget: Number(req.body.proposedBudget) || 0,
+          submittedBy: req.user.sub,
+          submittedByName: req.user.fullName || req.user.username,
+          submittedAt: new Date(),
+        },
+      },
+      req.user.sub
+    );
+
+    await recordAudit(req, {
+      action: 'SUBMIT_PROPOSAL',
+      module: 'M04',
+      targetId: created._id,
+      targetCode: created.code,
+      summary: `${req.user.fullName} gửi đề xuất đề tài trực tuyến "${created.titleVi}" (${created.code}) chờ Trưởng khoa sơ duyệt`,
+    });
+
+    sendSuccess(res, {
+      statusCode: 201,
+      message: `Đã gửi đề xuất đề tài "${created.code}" thành công! Hồ sơ đang chờ Trưởng khoa sơ duyệt cấp Khoa.`,
+      data: enrichProjectFlags(created.toObject ? created.toObject() : created),
+    });
+  })
+);
+
+router.patch(
+  '/:id/faculty-review',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.FACULTY_LEADER),
+  validate({ body: facultyReviewBodySchema }),
+  asyncHandler(async (req, res) => {
+    const doc = await Project.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề xuất đề tài.');
+    if (
+      req.user.role === ROLES.FACULTY_LEADER &&
+      String(doc.unitId || '') !== String(req.user.unitId || '')
+    ) {
+      throw new ApiError(403, 'Bạn chỉ được phép sơ duyệt các đề xuất thuộc Khoa của mình.');
+    }
+
+    const isApproved = req.body.decision === 'approved';
+    doc.proposalWorkflow = {
+      ...(doc.proposalWorkflow?.toObject?.() || doc.proposalWorkflow || {}),
+      stage: isApproved ? 'office_review' : 'revision_requested',
+      facultyReviewedBy: req.user.sub,
+      facultyReviewerName: req.user.fullName || req.user.username,
+      facultyReviewedAt: new Date(),
+      facultyDecision: req.body.decision,
+      facultyComment:
+        req.body.comment ||
+        (isApproved
+          ? 'Hội đồng Khoa nhất trí thông qua thuyết minh sơ bộ, kính chuyển Phòng QLKH&XB xét duyệt.'
+          : 'Đề nghị chỉnh sửa, bổ sung thuyết minh theo góp ý của Khoa.'),
+    };
+    doc.status = isApproved ? 'thuyet_minh' : 'de_xuat';
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'FACULTY_REVIEW_PROPOSAL',
+      module: 'M04',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Trưởng khoa ${isApproved ? 'thông qua sơ duyệt' : 'yêu cầu chỉnh sửa'} đề xuất ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: isApproved
+        ? `Đã thông qua sơ duyệt cấp Khoa cho đề tài ${doc.code} và chuyển lên Phòng QLKH&XB phê duyệt!`
+        : `Đã gửi yêu cầu chỉnh sửa đề xuất ${doc.code} về cho Chủ nhiệm đề tài.`,
+      data: enrichProjectFlags(doc.toObject()),
+    });
+  })
+);
+
+router.patch(
+  '/:id/office-approve',
+  requireAuth,
+  requirePermission(PERMISSIONS.RECORDS_WRITE),
+  validate({ body: officeApproveBodySchema }),
+  asyncHandler(async (req, res) => {
+    const doc = await Project.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài cần phê duyệt.');
+
+    const isApproved = req.body.decision === 'approved';
+    const approvedBudget = isApproved ? Number(req.body.approvedBudget || 0) : 0;
+
+    doc.proposalWorkflow = {
+      ...(doc.proposalWorkflow?.toObject?.() || doc.proposalWorkflow || {}),
+      stage: isApproved ? 'approved' : 'revision_requested',
+      officeReviewedBy: req.user.sub,
+      officeReviewerName: req.user.fullName || req.user.username,
+      officeReviewedAt: new Date(),
+      officeDecision: req.body.decision,
+      officialDecisionNo: req.body.officialDecisionNo || '',
+      officeComment:
+        req.body.comment ||
+        (isApproved
+          ? `Phòng QLKH&XB chính thức phê duyệt giao thực hiện đề tài với kinh phí ${approvedBudget.toLocaleString('vi-VN')} VNĐ.`
+          : 'Đề nghị hoàn thiện lại dự toán và thuyết minh theo yêu cầu của Phòng QLKH&XB.'),
+    };
+
+    if (isApproved) {
+      doc.status = 'dang_thuc_hien';
+      doc.budget = approvedBudget;
+      doc.paymentStatus = approvedBudget > 0 ? 'chua_chi' : 'khong_kinh_phi';
+      if (!doc.startDate) doc.startDate = new Date();
+    } else {
+      doc.status = 'de_xuat';
+    }
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'OFFICE_APPROVE_PROPOSAL',
+      module: 'M04',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Phòng QLKH&XB ${isApproved ? `phê duyệt chính thức (${approvedBudget.toLocaleString('vi-VN')} đ)` : 'yêu cầu bổ sung'} đề tài ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: isApproved
+        ? `Phê duyệt chính thức đề tài ${doc.code} thành công (Kinh phí cấp: ${approvedBudget.toLocaleString('vi-VN')} VNĐ)!`
+        : `Đã trả hồ sơ ${doc.code} để bổ sung chỉnh sửa.`,
+      data: enrichProjectFlags(doc.toObject()),
+    });
+  })
+);
+
+router.post(
+  '/:id/toggle-lock',
+  requireAuth,
+  requireRole(ROLES.ADMIN),
+  asyncHandler(async (req, res) => {
+    const doc = await Project.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy đề tài.');
+    doc.isUnlockedByAdmin = !doc.isUnlockedByAdmin;
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'TOGGLE_RECORD_LOCK',
+      module: 'M04',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Quản trị viên ${doc.isUnlockedByAdmin ? 'mở khóa điều chỉnh' : 'khóa bảo vệ quyết toán'} đề tài ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: doc.isUnlockedByAdmin
+        ? `Đã mở khóa tạm thời cho phép điều chỉnh thành viên/kinh phí đề tài ${doc.code}.`
+        : `Đã khóa bảo vệ toàn vẹn quyết toán đề tài ${doc.code}.`,
+      data: enrichProjectFlags(doc.toObject()),
     });
   })
 );
@@ -655,7 +935,7 @@ router.get(
       lean: true,
       user: req.user,
     });
-    sendSuccess(res, { data: doc });
+    sendSuccess(res, { data: enrichProjectFlags(doc) });
   })
 );
 
@@ -713,6 +993,7 @@ router.patch(
     };
 
     const currentDoc = await projectRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertSettlementLockNotViolated(currentDoc, payload, req.user);
     if (
       Number(payload.budget || 0) < Number(currentDoc.disbursedAmount || 0)
     ) {
@@ -728,6 +1009,7 @@ router.patch(
       expectedUpdatedAt,
     });
     await syncProjectDisbursementSummary('M04', updated._id);
+    const refreshed = await Project.findById(updated._id).lean();
 
     await recordAudit(req, {
       action: 'UPDATE',
@@ -735,6 +1017,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật đề tài/nhiệm vụ KHCN "${updated.titleVi}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
 
     sendSuccess(res, {
@@ -742,7 +1025,7 @@ router.patch(
         conflicts.length > 0
           ? `Đã cập nhật đề tài. Cảnh báo UC11: Có ${conflicts.length} thành viên hội đồng trùng nhóm thực hiện.`
           : 'Cập nhật đề tài KHCN thành công.',
-      data: updated,
+      data: enrichProjectFlags(refreshed || updated.toObject?.() || updated),
       meta: conflicts.length > 0 ? { councilConflicts: conflicts.map((c) => c.fullName) } : null,
     });
   })

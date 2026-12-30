@@ -4,6 +4,7 @@ import {
   auditAndSoftDeletePlugin,
   councilEvaluationSchema,
   personSnapshotSchema,
+  proposalWorkflowSchema,
 } from '../../shared/base/subSchemas.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 
@@ -176,6 +177,14 @@ const projectSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    proposalWorkflow: {
+      type: proposalWorkflowSchema,
+      default: () => ({ stage: 'none' }),
+    },
+    isUnlockedByAdmin: {
+      type: Boolean,
+      default: false,
     },
   },
   {

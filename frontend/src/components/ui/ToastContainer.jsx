@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Undo2, X } from 'lucide-react';
 import { useToastStore } from '../../stores/toast.store.js';
 import { cn } from '../../lib/cn.js';
 
@@ -70,6 +70,19 @@ export function ToastContainer() {
               <p className="text-[12.5px] text-muted-foreground mt-0.5 leading-snug">
                 {item.message}
               </p>
+              {typeof item.onAction === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeToast(item.id);
+                    item.onAction();
+                  }}
+                  className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent-soft hover:bg-primary hover:text-white text-primary text-[11.5px] font-bold transition-colors cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{item.actionLabel || 'Hoàn tác (Ctrl+Z)'}</span>
+                </button>
+              )}
             </div>
 
             <button

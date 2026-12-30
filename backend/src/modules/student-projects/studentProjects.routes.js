@@ -1,10 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { PROJECT_STATUSES } from '../../config/constants.js';
-import { PERMISSIONS } from '../../config/permissions.js';
+import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
-import { detectCouncilMemberConflicts } from '../../shared/base/subSchemas.js';
-import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import {
+  assertSettlementLockNotViolated,
+  computeCouncilAverageFromMembers,
+  detectCouncilMemberConflicts,
+  isProjectLockedAfterSettlement,
+  PROPOSAL_STAGES,
+} from '../../shared/base/subSchemas.js';
+import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -320,6 +326,11 @@ const snapshotZod = z.object({
   email: z.string().optional().default(''),
   phone: z.string().optional().default(''),
   role: z.string().trim().min(1),
+  score: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+    z.number().min(0).max(100).nullable().optional()
+  ),
+  comment: z.string().optional().default(''),
 });
 
 const studentProjectBodySchema = z
@@ -376,15 +387,24 @@ const studentProjectBodySchema = z
 const normalizeCouncil = (council) => {
   if (!council) return undefined;
   const next = { ...council };
+  const autoAvg = computeCouncilAverageFromMembers(next.members);
+  if (autoAvg !== null) {
+    next.averageScore = autoAvg;
+  }
   if (next.averageScore !== null && next.averageScore !== undefined) {
     const suggested = suggestEvaluationGrade(next.averageScore, 'project');
-    if (suggested && !next.gradeLabel) {
+    if (suggested) {
       next.gradeCode = suggested.code;
       next.gradeLabel = suggested.label;
     }
   }
   return next;
 };
+
+const enrichStudentProjectFlags = (doc) => ({
+  ...doc,
+  isSettlementLocked: isProjectLockedAfterSettlement(doc),
+});
 
 router.get(
   '/',
@@ -398,6 +418,7 @@ router.get(
       status,
       paymentStatus,
       projectType,
+      proposalStage,
       unitId,
       academicYear,
       sortBy,
@@ -409,6 +430,9 @@ router.get(
     if (projectType) filters.projectType = projectType;
     if (unitId) filters.unitId = unitId;
     if (academicYear) filters.academicYear = academicYear;
+    if (proposalStage && PROPOSAL_STAGES.includes(proposalStage)) {
+      filters['proposalWorkflow.stage'] = proposalStage;
+    }
 
     const result = await studentProjectRepo.paginate({
       page,
@@ -422,7 +446,270 @@ router.get(
       user: req.user,
       viewScope: req.query.viewScope,
     });
-    sendSuccess(res, { data: result.items, meta: result.meta });
+    sendSuccess(res, {
+      data: result.items.map(enrichStudentProjectFlags),
+      meta: result.meta,
+    });
+  })
+);
+
+// ================= LUỒNG ĐĂNG KÝ ĐỀ TÀI NCKH SINH VIÊN TRỰC TUYẾN 3 CẤP =================
+
+const onlineProposeStudentProjectSchema = z.object({
+  projectType: z.enum(STUDENT_PROJECT_TYPES).optional().default('de_tai_nckh'),
+  titleVi: z.string().trim().min(5, 'Vui lòng nhập tên đề tài sinh viên đề xuất (tối thiểu 5 ký tự)'),
+  titleEn: z.string().trim().optional().default(''),
+  field: z.string().trim().optional().default(''),
+  academicYear: z.string().trim().optional().default('2026-2027'),
+  unitId: z.string().nullable().optional(),
+  proposedBudget: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+    z.number().min(0)
+  ),
+  members: z.array(studentMemberZod).optional().default([]),
+  supervisors: z.array(snapshotZod).max(2).optional().default([]),
+  summary: z.string().trim().min(10, 'Vui lòng mô tả tóm tắt mục tiêu & sản phẩm dự kiến của nhóm SV'),
+  keywords: z.string().trim().optional().default(''),
+});
+
+const stuFacultyReviewSchema = z.object({
+  decision: z.enum(['approved', 'revision_requested']),
+  comment: z.string().trim().optional().default(''),
+});
+
+const stuOfficeApproveSchema = z.object({
+  decision: z.enum(['approved', 'revision_requested']),
+  approvedBudget: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 0 : Number(v)),
+    z.number().min(0)
+  ),
+  officialDecisionNo: z.string().trim().optional().default(''),
+  comment: z.string().trim().optional().default(''),
+});
+
+router.post(
+  '/propose',
+  requireAuth,
+  validate({ body: onlineProposeStudentProjectSchema }),
+  asyncHandler(async (req, res) => {
+    const isScopedUser = [ROLES.STUDENT, ROLES.LECTURER, ROLES.FACULTY_LEADER].includes(req.user.role);
+    const targetUnitId = isScopedUser ? req.user.unitId : req.body.unitId || req.user.unitId || null;
+    if (!targetUnitId) {
+      throw new ApiError(400, 'Tài khoản cần thuộc một Khoa/Đơn vị để gửi đề xuất đề tài NCKH Sinh viên.');
+    }
+
+    const unitDoc = await Unit.findById(targetUnitId).select('code name').lean();
+    const year = Number(String(req.body.academicYear || '2026-2027').slice(0, 4)) || new Date().getFullYear();
+    const code = await suggestNextCodeForModel(StudentProject, {
+      prefix: 'SV',
+      unitCode: unitDoc?.code || 'VHB',
+      year,
+    });
+
+    let members = Array.isArray(req.body.members) ? [...req.body.members] : [];
+    let supervisors = Array.isArray(req.body.supervisors) ? [...req.body.supervisors] : [];
+
+    if (req.user.role === ROLES.STUDENT && !members.some((m) => m.role === 'chu_nhiem')) {
+      members = [
+        {
+          personId: req.user.personId || null,
+          fullName: req.user.fullName || req.user.username,
+          role: 'chu_nhiem',
+        },
+        ...members.filter((m) => m.role !== 'chu_nhiem'),
+      ];
+    } else if (!members.some((m) => m.role === 'chu_nhiem')) {
+      if (members.length > 0) {
+        members[0] = { ...members[0], role: 'chu_nhiem' };
+      } else {
+        throw new ApiError(422, 'Vui lòng chọn ít nhất 01 Sinh viên Chủ nhiệm cho đề xuất đề tài.');
+      }
+    }
+
+    if (req.user.role === ROLES.LECTURER && supervisors.length === 0) {
+      supervisors = [
+        {
+          personId: req.user.personId || null,
+          fullName: req.user.fullName || req.user.username,
+          unitName: unitDoc?.name || '',
+          role: 'gvhd_1',
+        },
+      ];
+    }
+
+    const created = await studentProjectRepo.create(
+      {
+        code,
+        projectType: req.body.projectType,
+        titleVi: req.body.titleVi,
+        titleEn: req.body.titleEn,
+        field: req.body.field,
+        status: 'de_xuat',
+        academicYear: req.body.academicYear,
+        unitId: targetUnitId,
+        members,
+        supervisors,
+        budget: 0,
+        paymentStatus: 'khong_kinh_phi',
+        summary: req.body.summary,
+        keywords: req.body.keywords,
+        proposalWorkflow: {
+          stage: 'faculty_review',
+          proposedBudget: Number(req.body.proposedBudget) || 0,
+          submittedBy: req.user.sub,
+          submittedByName: req.user.fullName || req.user.username,
+          submittedAt: new Date(),
+        },
+      },
+      req.user.sub
+    );
+
+    await recordAudit(req, {
+      action: 'SUBMIT_PROPOSAL',
+      module: 'M05',
+      targetId: created._id,
+      targetCode: created.code,
+      summary: `${req.user.fullName} gửi đề xuất đề tài NCKH Sinh viên "${created.titleVi}" (${created.code}) chờ Trưởng khoa sơ duyệt`,
+    });
+
+    sendSuccess(res, {
+      statusCode: 201,
+      message: `Đã gửi đề xuất đề tài Sinh viên "${created.code}"! Hồ sơ đang chờ Trưởng khoa sơ duyệt.`,
+      data: enrichStudentProjectFlags(created.toObject ? created.toObject() : created),
+    });
+  })
+);
+
+router.patch(
+  '/:id/faculty-review',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.FACULTY_LEADER),
+  validate({ body: stuFacultyReviewSchema }),
+  asyncHandler(async (req, res) => {
+    const doc = await StudentProject.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy đề xuất đề tài sinh viên.');
+    if (
+      req.user.role === ROLES.FACULTY_LEADER &&
+      String(doc.unitId || '') !== String(req.user.unitId || '')
+    ) {
+      throw new ApiError(403, 'Bạn chỉ được phép sơ duyệt đề tài sinh viên thuộc Khoa của mình.');
+    }
+
+    const isApproved = req.body.decision === 'approved';
+    doc.proposalWorkflow = {
+      ...(doc.proposalWorkflow?.toObject?.() || doc.proposalWorkflow || {}),
+      stage: isApproved ? 'office_review' : 'revision_requested',
+      facultyReviewedBy: req.user.sub,
+      facultyReviewerName: req.user.fullName || req.user.username,
+      facultyReviewedAt: new Date(),
+      facultyDecision: req.body.decision,
+      facultyComment:
+        req.body.comment ||
+        (isApproved
+          ? 'Khoa nhất trí thông qua đề xuất NCKH Sinh viên, đề nghị Phòng QLKH&XB xét duyệt kinh phí hỗ trợ.'
+          : 'Đề nghị nhóm sinh viên & GVHD chỉnh sửa đề cương theo góp ý của Khoa.'),
+    };
+    doc.status = isApproved ? 'thuyet_minh' : 'de_xuat';
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'FACULTY_REVIEW_PROPOSAL',
+      module: 'M05',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Trưởng khoa ${isApproved ? 'thông qua sơ duyệt' : 'yêu cầu chỉnh sửa'} đề xuất SV ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: isApproved
+        ? `Đã thông qua sơ duyệt cấp Khoa cho đề tài SV ${doc.code} và chuyển Phòng QLKH&XB!`
+        : `Đã gửi yêu cầu chỉnh sửa đề xuất SV ${doc.code}.`,
+      data: enrichStudentProjectFlags(doc.toObject()),
+    });
+  })
+);
+
+router.patch(
+  '/:id/office-approve',
+  requireAuth,
+  requirePermission(PERMISSIONS.RECORDS_WRITE),
+  validate({ body: stuOfficeApproveSchema }),
+  asyncHandler(async (req, res) => {
+    const doc = await StudentProject.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài sinh viên.');
+
+    const isApproved = req.body.decision === 'approved';
+    const approvedBudget = isApproved ? Number(req.body.approvedBudget || 0) : 0;
+
+    doc.proposalWorkflow = {
+      ...(doc.proposalWorkflow?.toObject?.() || doc.proposalWorkflow || {}),
+      stage: isApproved ? 'approved' : 'revision_requested',
+      officeReviewedBy: req.user.sub,
+      officeReviewerName: req.user.fullName || req.user.username,
+      officeReviewedAt: new Date(),
+      officeDecision: req.body.decision,
+      officialDecisionNo: req.body.officialDecisionNo || '',
+      officeComment:
+        req.body.comment ||
+        (isApproved
+          ? `Phòng QLKH&XB phê duyệt giao thực hiện đề tài NCKH Sinh viên (Kinh phí hỗ trợ: ${approvedBudget.toLocaleString('vi-VN')} VNĐ).`
+          : 'Đề nghị nhóm sinh viên bổ sung thuyết minh chi tiết trước khi phê duyệt.'),
+    };
+
+    if (isApproved) {
+      doc.status = 'dang_thuc_hien';
+      doc.budget = approvedBudget;
+      doc.paymentStatus = approvedBudget > 0 ? 'chua_chi' : 'khong_kinh_phi';
+      if (!doc.startDate) doc.startDate = new Date();
+    } else {
+      doc.status = 'de_xuat';
+    }
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'OFFICE_APPROVE_PROPOSAL',
+      module: 'M05',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Phòng QLKH&XB ${isApproved ? `phê duyệt đề tài SV (${approvedBudget.toLocaleString('vi-VN')} đ)` : 'yêu cầu bổ sung'} ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: isApproved
+        ? `Phê duyệt chính thức đề tài SV ${doc.code} thành công (Kinh phí: ${approvedBudget.toLocaleString('vi-VN')} VNĐ)!`
+        : `Đã chuyển đề tài SV ${doc.code} sang yêu cầu bổ sung.`,
+      data: enrichStudentProjectFlags(doc.toObject()),
+    });
+  })
+);
+
+router.post(
+  '/:id/toggle-lock',
+  requireAuth,
+  requireRole(ROLES.ADMIN),
+  asyncHandler(async (req, res) => {
+    const doc = await StudentProject.findOne({ _id: req.params.id, deletedAt: null });
+    if (!doc) throw new ApiError(404, 'Không tìm thấy đề tài sinh viên.');
+    doc.isUnlockedByAdmin = !doc.isUnlockedByAdmin;
+    doc.updatedBy = req.user.sub;
+    await doc.save();
+
+    await recordAudit(req, {
+      action: 'TOGGLE_RECORD_LOCK',
+      module: 'M05',
+      targetId: doc._id,
+      targetCode: doc.code,
+      summary: `Quản trị viên ${doc.isUnlockedByAdmin ? 'mở khóa điều chỉnh' : 'khóa bảo vệ quyết toán'} đề tài SV ${doc.code}`,
+    });
+
+    sendSuccess(res, {
+      message: doc.isUnlockedByAdmin
+        ? `Đã mở khóa tạm thời cho đề tài SV ${doc.code}.`
+        : `Đã khóa bảo vệ quyết toán đề tài SV ${doc.code}.`,
+      data: enrichStudentProjectFlags(doc.toObject()),
+    });
   })
 );
 
@@ -437,7 +724,7 @@ router.get(
       lean: true,
       user: req.user,
     });
-    sendSuccess(res, { data: doc });
+    sendSuccess(res, { data: enrichStudentProjectFlags(doc) });
   })
 );
 
@@ -498,6 +785,7 @@ router.patch(
     };
 
     const currentDoc = await studentProjectRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertSettlementLockNotViolated(currentDoc, payload, req.user);
     if (Number(payload.budget || 0) < Number(currentDoc.disbursedAmount || 0)) {
       throw new ApiError(
         400,
@@ -510,6 +798,7 @@ router.patch(
       expectedUpdatedAt,
     });
     await syncProjectDisbursementSummary('M05', updated._id);
+    const refreshed = await StudentProject.findById(updated._id).lean();
 
     await recordAudit(req, {
       action: 'UPDATE',
@@ -517,9 +806,13 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật đề tài NCKH Sinh viên "${updated.titleVi}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
 
-    sendSuccess(res, { message: 'Cập nhật đề tài NCKH Sinh viên thành công.', data: updated });
+    sendSuccess(res, {
+      message: 'Cập nhật đề tài NCKH Sinh viên thành công.',
+      data: enrichStudentProjectFlags(refreshed || updated.toObject?.() || updated),
+    });
   })
 );
 

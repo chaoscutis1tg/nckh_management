@@ -26,7 +26,15 @@ import { Person, PERSON_TYPES } from './person.model.js';
 
 const router = Router();
 const personRepo = new BaseRepository(Person, {
-  defaultSearchFields: ['fullNameNormalized', 'code', 'email', 'orcid'],
+  defaultSearchFields: [
+    'fullNameNormalized',
+    'code',
+    'email',
+    'orcid',
+    'major',
+    'studentClass',
+    'cohort',
+  ],
   scopeConfig: {
     selfPersonCollection: true,
   },
@@ -384,7 +392,8 @@ router.get(
       { key: 'phone', header: 'Điện thoại', width: 16 },
       { key: 'orcid', header: 'ORCID', width: 22 },
       { key: 'hIndex', header: 'h-index', width: 10 },
-      { key: 'studentInfo', header: 'Lớp / Khóa', width: 20 },
+      { key: 'major', header: 'Ngành học / Chuyên môn', width: 30 },
+      { key: 'studentInfo', header: 'Lớp / Khóa', width: 22 },
     ];
 
     const rows = items.map((p, idx) => ({
@@ -398,6 +407,7 @@ router.get(
       phone: p.phone || '',
       orcid: p.orcid || '',
       hIndex: p.hIndex ?? '',
+      major: p.major || '',
       studentInfo: [p.studentClass, p.cohort].filter(Boolean).join(' · '),
     }));
 
@@ -423,7 +433,17 @@ router.get(
   requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER),
   requirePermission(PERMISSIONS.RECORDS_VIEW),
   asyncHandler(async (req, res) => {
-    const { page, limit, keyword, personType, unitId, isActive, includeDeleted } = req.query;
+    const {
+      page,
+      limit,
+      keyword,
+      personType,
+      unitId,
+      major,
+      cohort,
+      isActive,
+      includeDeleted,
+    } = req.query;
     const filters = {};
     if (req.user?.role === ROLES.FACULTY_LEADER) {
       filters.personType =
@@ -434,6 +454,8 @@ router.get(
       filters.personType = personType;
     }
     if (unitId) filters.unitId = unitId;
+    if (major) filters.major = major;
+    if (cohort) filters.cohort = { $regex: cohort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     if (isActive === 'true') filters.isActive = true;
     if (isActive === 'false') filters.isActive = false;
 
@@ -619,6 +641,7 @@ const personBodySchema = z.object({
   code: z.string().trim().min(2, 'Vui lòng nhập mã số hồ sơ').max(40),
   fullName: z.string().trim().min(2, 'Vui lòng nhập họ và tên'),
   gender: z.enum(['nam', 'nu', 'khac', '']).optional().default(''),
+  dateOfBirth: z.string().nullable().optional(),
   email: z
     .string()
     .trim()
@@ -628,6 +651,7 @@ const personBodySchema = z.object({
   phone: z.string().trim().optional().default(''),
   unitId: z.string().nullable().optional(),
   academicDegree: z.string().trim().optional().default(''),
+  major: z.string().trim().optional().default(''),
   studentClass: z.string().trim().optional().default(''),
   cohort: z.string().trim().optional().default(''),
   isInternal: z.boolean().optional().default(true),
@@ -693,7 +717,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật hồ sơ nhân sự "${updated.fullName}" (${updated.code})`,
-      changes: rest,
+      changes: { before: updated.__beforeSnapshot, after: rest },
     });
 
     sendSuccess(res, { message: 'Cập nhật hồ sơ thành công.', data: updated });

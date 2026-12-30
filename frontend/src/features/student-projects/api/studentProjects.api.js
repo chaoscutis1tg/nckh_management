@@ -8,6 +8,10 @@ export const studentProjectsApi = {
   update: (id, payload) => httpClient.patch(`/student-projects/${id}`, payload),
   softDelete: (id) => httpClient.delete(`/student-projects/${id}`),
   restore: (id) => httpClient.post(`/student-projects/${id}/restore`),
+  propose: (payload) => httpClient.post('/student-projects/propose', payload),
+  facultyReview: (id, payload) => httpClient.patch(`/student-projects/${id}/faculty-review`, payload),
+  officeApprove: (id, payload) => httpClient.patch(`/student-projects/${id}/office-approve`, payload),
+  toggleLock: (id) => httpClient.post(`/student-projects/${id}/toggle-lock`),
   buildExportUrl: (params = {}) => {
     const base = import.meta.env.VITE_API_BASE_URL || '/api';
     const qs = new URLSearchParams();

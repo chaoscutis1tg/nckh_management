@@ -1,0 +1,1077 @@
+import { useEffect, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  ClipboardCheck,
+  FileDown,
+  FileSignature,
+  Lock,
+  Printer,
+  QrCode,
+  Send,
+  ShieldCheck,
+  Unlock,
+  XCircle,
+} from 'lucide-react';
+import { Alert } from '../ui/Alert.jsx';
+import { Badge } from '../ui/Badge.jsx';
+import { Button } from '../ui/Button.jsx';
+import { CurrencyInput } from '../ui/CurrencyInput.jsx';
+import { Input } from '../ui/Input.jsx';
+import { Modal } from '../ui/Modal.jsx';
+import { Select } from '../ui/Select.jsx';
+import { Textarea } from '../ui/Textarea.jsx';
+import { FormEvidenceSection } from './FormEvidenceSection.jsx';
+import { PersonSnapshotPicker } from './PersonSnapshotPicker.jsx';
+import { uploadPendingEvidenceFiles } from '../../lib/evidenceUpload.js';
+import {
+  formatCurrencyVND,
+  formatDateTimeVN,
+  formatPersonWithDegree,
+} from '../../lib/formatters.js';
+import { buildQrSvgMarkup } from '../../lib/qrSvg.js';
+import { useAuthStore } from '../../stores/auth.store.js';
+import { toast } from '../../stores/toast.store.js';
+
+const STAGE_META = {
+  none: { label: 'Hồ sơ quản lý chính thức', variant: 'neutral' },
+  faculty_review: { label: 'Bước 1/3 · Chờ Trưởng khoa sơ duyệt', variant: 'warning' },
+  office_review: { label: 'Bước 2/3 · Đã qua Khoa – Chờ Phòng QLKH&XB duyệt', variant: 'indigo' },
+  approved: { label: 'Bước 3/3 · Đã phê duyệt & giao thực hiện', variant: 'success' },
+  revision_requested: { label: 'Yêu cầu chỉnh sửa / bổ sung thuyết minh', variant: 'danger' },
+};
+
+const COUNCIL_ROLE_TEXT = {
+  chu_tich: 'Chủ tịch Hội đồng',
+  pho_chu_tich: 'Phó Chủ tịch HĐ',
+  phan_bien_1: 'Ủy viên Phản biện 1',
+  phan_bien_2: 'Ủy viên Phản biện 2',
+  thu_ky: 'Ủy viên Thư ký',
+  uy_vien: 'Ủy viên',
+};
+
+const AWARD_TEXT = {
+  nhat: 'Giải Nhất',
+  nhi: 'Giải Nhì',
+  ba: 'Giải Ba',
+  khuyen_khich: 'Giải Khuyến khích',
+};
+
+/**
+ * 1. Khung hiển thị & Thao tác Phê duyệt Đề xuất Trực tuyến 3 cấp + Trạng thái Khóa Quyết toán (Admin Unlock).
+ */
+export function ProposalWorkflowPanel({
+  record,
+  refModule = 'M04',
+  onFacultyReview,
+  onOfficeApprove,
+  onToggleLock,
+}) {
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = useAuthStore((s) => s.isAdmin());
+  const isStaff = useAuthStore((s) => s.isStaff());
+  const isFacultyLeader = useAuthStore((s) => s.isFacultyLeader());
+
+  const wf = record?.proposalWorkflow || { stage: 'none' };
+  const stage = wf.stage || 'none';
+  const isProposalFlow =
+    stage !== 'none' || record?.status === 'de_xuat' || record?.status === 'thuyet_minh';
+
+  const sameFaculty =
+    isAdmin ||
+    (user?.unit?._id &&
+      String(record?.unitId?._id || record?.unitId || '') === String(user.unit._id));
+
+  const canDoFacultyReview =
+    (isFacultyLeader || isAdmin) &&
+    sameFaculty &&
+    (stage === 'faculty_review' || (stage === 'none' && record?.status === 'de_xuat'));
+
+  const canDoOfficeApprove =
+    (isStaff || isAdmin) &&
+    (stage === 'office_review' ||
+      stage === 'faculty_review' ||
+      record?.status === 'thuyet_minh' ||
+      record?.status === 'de_xuat');
+
+  const [comment, setComment] = useState('');
+  const [approvedBudget, setApprovedBudget] = useState('');
+  const [decisionNo, setDecisionNo] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const defaultBudget =
+      wf.proposedBudget > 0 ? wf.proposedBudget : Number(record?.budget || 0);
+    setApprovedBudget(defaultBudget > 0 ? String(defaultBudget) : '');
+    setDecisionNo(wf.officialDecisionNo || '');
+    setComment('');
+  }, [record?._id, wf.proposedBudget, wf.officialDecisionNo, record?.budget]);
+
+  const handleFacultyAction = async (decision) => {
+    if (decision === 'revision_requested' && comment.trim().length < 4) {
+      toast.warning('Vui lòng nhập ý kiến góp ý / nội dung cần chỉnh sửa cho nhóm đề xuất.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onFacultyReview?.(record._id, { decision, comment: comment.trim() });
+      setComment('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOfficeAction = async (decision) => {
+    if (decision === 'revision_requested' && comment.trim().length < 4) {
+      toast.warning('Vui lòng nhập lý do yêu cầu bổ sung / điều chỉnh.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onOfficeApprove?.(record._id, {
+        decision,
+        approvedBudget: Number(approvedBudget || 0),
+        officialDecisionNo: decisionNo.trim(),
+        comment: comment.trim(),
+      });
+      setComment('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLockClick = async () => {
+    setBusy(true);
+    try {
+      await onToggleLock?.(record._id);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isEligibleForSettlementLock =
+    record?.status === 'da_nghiem_thu' &&
+    Boolean(
+      record?.councilEvaluation?.decisionNumber ||
+        record?.councilEvaluation?.gradeCode ||
+        record?.councilEvaluation?.averageScore !== null
+    ) &&
+    (Number(record?.budget || 0) === 0 || record?.paymentStatus === 'da_chi_du');
+
+  if (!isProposalFlow && !isEligibleForSettlementLock) {
+    return null;
+  }
+
+  const stMeta = STAGE_META[stage] || STAGE_META.none;
+
+  return (
+    <div className="space-y-3">
+      {/* Khung Khóa bảo toàn hồ sơ đã nghiệm thu & tất toán 100% kinh phí */}
+      {isEligibleForSettlementLock && (
+        <div
+          className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+            record?.isSettlementLocked
+              ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-500/12 dark:border-emerald-400/30'
+              : 'bg-amber-50/70 border-amber-200 dark:bg-amber-500/12 dark:border-amber-400/30'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            {record?.isSettlementLocked ? (
+              <Lock className="w-4 h-4 text-emerald-700 dark:text-emerald-300 mt-0.5 shrink-0" />
+            ) : (
+              <Unlock className="w-4 h-4 text-amber-700 dark:text-amber-300 mt-0.5 shrink-0" />
+            )}
+            <div className="text-xs space-y-0.5">
+              <p className="font-bold text-heading">
+                {record?.isSettlementLocked
+                  ? 'Hồ sơ đã khóa bảo toàn sau Quyết định nghiệm thu & Tất toán 100% kinh phí'
+                  : 'Hồ sơ đang được Quản trị viên mở khóa tạm thời để điều chỉnh'}
+              </p>
+              <p className="text-muted-foreground">
+                {record?.isSettlementLocked
+                  ? 'Danh sách thành viên thực hiện và kinh phí duyệt đã được khóa chống sửa đổi. Chỉ Quản trị viên mới có quyền mở khóa.'
+                  : 'Sau khi hoàn tất điều chỉnh ngoại lệ, Quản trị viên nên khóa lại để bảo vệ toàn vẹn lịch sử quyết toán.'}
+              </p>
+            </div>
+          </div>
+
+          {isAdmin && (
+            <Button
+              size="sm"
+              variant={record?.isSettlementLocked ? 'outline' : 'primary'}
+              leftIcon={record?.isSettlementLocked ? Unlock : Lock}
+              loading={busy}
+              onClick={handleLockClick}
+            >
+              {record?.isSettlementLocked ? 'Mở khóa (Admin)' : 'Khóa lại hồ sơ'}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Khung Quy trình Đăng ký & Xét duyệt Đề xuất Trực tuyến 3 Cấp */}
+      {isProposalFlow && (
+        <div className="p-4 rounded-2xl border border-primary/25 bg-accent-soft/55 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-primary" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
+                Luồng Đăng ký &amp; Phê duyệt Đề tài 3 Cấp ({refModule})
+              </h4>
+            </div>
+            <Badge variant={stMeta.variant}>{stMeta.label}</Badge>
+          </div>
+
+          {/* Tiến trình 3 bước trực quan */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-card border border-border">
+              <p className="font-bold text-heading">1. Đề xuất trực tuyến</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {wf.submittedByName
+                  ? `${wf.submittedByName} · ${formatDateTimeVN(wf.submittedAt)}`
+                  : 'Đã tiếp nhận hồ sơ đề xuất'}
+              </p>
+              {wf.proposedBudget > 0 && (
+                <p className="text-[11px] font-semibold text-primary mt-0.5 tabular-nums">
+                  KP đề xuất: {formatCurrencyVND(wf.proposedBudget)}
+                </p>
+              )}
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-card border border-border">
+              <p className="font-bold text-heading">2. Trưởng khoa sơ duyệt</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {wf.facultyReviewedAt
+                  ? `${wf.facultyReviewerName} (${wf.facultyDecision === 'approved' ? 'Thông qua' : 'Yêu cầu sửa'})`
+                  : 'Đang chờ Hội đồng Khoa sơ duyệt'}
+              </p>
+              {wf.facultyComment && (
+                <p className="text-[11px] italic text-foreground mt-0.5 line-clamp-2">
+                  “{wf.facultyComment}”
+                </p>
+              )}
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-card border border-border">
+              <p className="font-bold text-heading">3. Phòng QLKH&amp;XB duyệt</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {wf.officeReviewedAt
+                  ? `${wf.officeReviewerName} (${wf.officeDecision === 'approved' ? 'Đã phê duyệt' : 'Yêu cầu bổ sung'})`
+                  : 'Chờ phê duyệt cấp Trường & cấp KP'}
+              </p>
+              {wf.officialDecisionNo && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                  QĐ: {wf.officialDecisionNo}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Hành động Sơ duyệt dành cho Trưởng khoa */}
+          {canDoFacultyReview && (
+            <div className="p-3 rounded-xl bg-card border border-border space-y-2.5">
+              <p className="text-xs font-bold text-heading">
+                Thao tác Sơ duyệt cấp Khoa (Dành cho Trưởng khoa / Lãnh đạo Khoa)
+              </p>
+              <Textarea
+                rows={2}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Nhập nhận xét chuyên môn của Khoa hoặc nội dung yêu cầu chỉnh sửa thuyết minh..."
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={XCircle}
+                  loading={busy}
+                  onClick={() => handleFacultyAction('revision_requested')}
+                >
+                  Yêu cầu chỉnh sửa
+                </Button>
+                <Button
+                  size="sm"
+                  leftIcon={CheckCircle2}
+                  loading={busy}
+                  onClick={() => handleFacultyAction('approved')}
+                >
+                  Thông qua sơ duyệt Khoa → Chuyển QLKH&amp;XB
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Hành động Phê duyệt chính thức & Cấp kinh phí dành cho Phòng QLKH&XB */}
+          {canDoOfficeApprove && (
+            <div className="p-3 rounded-xl bg-card border border-border space-y-3">
+              <p className="text-xs font-bold text-heading">
+                Phê duyệt chính thức &amp; Giao kinh phí thực hiện (Phòng QLKH&amp;XB)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <CurrencyInput
+                  label="Kinh phí phê duyệt chính thức (VNĐ)"
+                  value={approvedBudget}
+                  onValueChange={setApprovedBudget}
+                />
+                <Input
+                  label="Số Quyết định giao đề tài"
+                  placeholder="VD: 215/QĐ-VHB-QLKH"
+                  value={decisionNo}
+                  onChange={(e) => setDecisionNo(e.target.value)}
+                />
+              </div>
+              <Textarea
+                rows={2}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Ghi chú phê duyệt hoặc nội dung yêu cầu hoàn thiện dự toán..."
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={XCircle}
+                  loading={busy}
+                  onClick={() => handleOfficeAction('revision_requested')}
+                >
+                  Trả hồ sơ bổ sung
+                </Button>
+                <Button
+                  size="sm"
+                  leftIcon={CheckCircle2}
+                  loading={busy}
+                  onClick={() => handleOfficeAction('approved')}
+                >
+                  Phê duyệt chính thức &amp; Giao thực hiện
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 2. Hộp thoại Gửi Đề xuất Đề tài Trực tuyến (Dành cho Giảng viên tại M04 và Sinh viên / GVHD tại M05).
+ */
+export function OnlineProposalModal({
+  open,
+  onClose,
+  refModule = 'M04',
+  fieldOptions = [],
+  onSubmitProposal,
+}) {
+  const user = useAuthStore((s) => s.user);
+  const isM05 = refModule === 'M05';
+
+  const [titleVi, setTitleVi] = useState('');
+  const [titleEn, setTitleEn] = useState('');
+  const [subType, setSubType] = useState(isM05 ? 'de_tai_nckh' : 'de_tai');
+  const [level, setLevel] = useState('Cấp Trường');
+  const [field, setField] = useState('Khoa học kỹ thuật và công nghệ');
+  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [proposedBudget, setProposedBudget] = useState(isM05 ? '10000000' : '35000000');
+  const [members, setMembers] = useState([]);
+  const [supervisors, setSupervisors] = useState([]);
+  const [summary, setSummary] = useState('');
+  const [keywords, setKeywords] = useState('');
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setTitleVi('');
+    setTitleEn('');
+    setSubType(isM05 ? 'de_tai_nckh' : 'de_tai');
+    setLevel('Cấp Trường');
+    setField(fieldOptions[0]?.value || 'Khoa học kỹ thuật và công nghệ');
+    setAcademicYear('2026-2027');
+    setProposedBudget(isM05 ? '10000000' : '35000000');
+    setSummary('');
+    setKeywords('');
+    setPendingFiles([]);
+
+    if (isM05) {
+      if (user?.role === 'student') {
+        setMembers([
+          {
+            personId: user.personId || null,
+            fullName: user.fullName,
+            role: 'chu_nhiem',
+          },
+        ]);
+        setSupervisors([]);
+      } else {
+        setMembers([]);
+        setSupervisors(
+          user
+            ? [
+                {
+                  personId: user.personId || null,
+                  fullName: user.fullName,
+                  unitName: user.unit?.name || '',
+                  role: 'gvhd_1',
+                },
+              ]
+            : []
+        );
+      }
+    } else {
+      setMembers(
+        user
+          ? [
+              {
+                personId: user.personId || null,
+                fullName: user.fullName,
+                unitName: user.unit?.name || '',
+                role: 'chu_nhiem',
+              },
+            ]
+          : []
+      );
+    }
+  }, [open, isM05, user, fieldOptions]);
+
+  const handleSend = async (e) => {
+    e?.preventDefault();
+    if (titleVi.trim().length < 5) {
+      toast.warning('Vui lòng nhập tên đề tài đề xuất (tối thiểu 5 ký tự).');
+      return;
+    }
+    if (summary.trim().length < 10) {
+      toast.warning('Vui lòng mô tả tóm tắt mục tiêu, nội dung và sản phẩm dự kiến của đề tài.');
+      return;
+    }
+    if (isM05 && members.length === 0) {
+      toast.warning('Vui lòng chọn ít nhất 01 Sinh viên Chủ nhiệm thực hiện đề tài.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = isM05
+        ? {
+            projectType: subType,
+            titleVi: titleVi.trim(),
+            titleEn: titleEn.trim(),
+            field,
+            academicYear,
+            proposedBudget: Number(proposedBudget || 0),
+            members,
+            supervisors,
+            summary: summary.trim(),
+            keywords: keywords.trim(),
+          }
+        : {
+            recordCategory: subType,
+            titleVi: titleVi.trim(),
+            titleEn: titleEn.trim(),
+            level,
+            field,
+            academicYear,
+            proposedBudget: Number(proposedBudget || 0),
+            members,
+            summary: summary.trim(),
+            keywords: keywords.trim(),
+          };
+
+      const res = await onSubmitProposal?.(payload);
+      if (res?.data?._id && pendingFiles.length > 0) {
+        await uploadPendingEvidenceFiles(refModule, res.data._id, pendingFiles);
+      }
+      toast.success(res?.message || 'Đã gửi đề xuất đề tài trực tuyến thành công!');
+      onClose?.();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="xl"
+      title={
+        isM05
+          ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên Trực tuyến'
+          : 'Đăng ký Đề xuất Đề tài / Nhiệm vụ KHCN Trực tuyến'
+      }
+      description={`Quy trình 3 bước: Gửi đề xuất trực tuyến → Trưởng khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt & cấp kinh phí.`}
+      footer={
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button size="sm" leftIcon={Send} loading={submitting} onClick={handleSend}>
+            Gửi Đề xuất lên Trưởng khoa sơ duyệt
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSend} className="space-y-4">
+        <Alert variant="info">
+          Đơn vị tiếp nhận sơ duyệt: <strong>{user?.unit?.name || 'Khoa chuyên môn'}</strong>. Sau
+          khi gửi, bạn có thể theo dõi trực tiếp tiến độ duyệt cấp Khoa và cấp Trường ngay trên hệ
+          thống.
+        </Alert>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <Select
+            label={isM05 ? 'Loại hình đề xuất SV' : 'Phân nhóm nhiệm vụ'}
+            value={subType}
+            onChange={(e) => setSubType(e.target.value)}
+            options={
+              isM05
+                ? [
+                    { value: 'de_tai_nckh', label: 'Đề tài NCKH Sinh viên' },
+                    { value: 'khoi_nghiep', label: 'Dự án Khởi nghiệp SV' },
+                    { value: 'khac', label: 'Hoạt động NCKH SV khác' },
+                  ]
+                : [
+                    { value: 'de_tai', label: 'Đề tài KHCN&ĐMST' },
+                    { value: 'nhiem_vu', label: 'Nhiệm vụ KHCN&ĐMST' },
+                  ]
+            }
+          />
+          <Select
+            label="Năm học đăng ký"
+            value={academicYear}
+            onChange={(e) => setAcademicYear(e.target.value)}
+            options={[
+              { value: '2026-2027', label: 'Năm học 2026–2027' },
+              { value: '2027-2028', label: 'Năm học 2027–2028' },
+            ]}
+          />
+          <CurrencyInput
+            label="Kinh phí đề xuất hỗ trợ (VNĐ)"
+            value={proposedBudget}
+            onValueChange={setProposedBudget}
+          />
+        </div>
+
+        <Input
+          label="Tên đề tài đề xuất (Tiếng Việt)"
+          required
+          value={titleVi}
+          onChange={(e) => setTitleVi(e.target.value)}
+          placeholder="Nhập đầy đủ tên đề tài nghiên cứu đề xuất..."
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Input
+            label="Tên tiếng Anh (Tùy chọn)"
+            value={titleEn}
+            onChange={(e) => setTitleEn(e.target.value)}
+            placeholder="English title..."
+          />
+          {fieldOptions.length > 0 ? (
+            <Select
+              label="Lĩnh vực nghiên cứu"
+              value={field}
+              onChange={(e) => setField(e.target.value)}
+              options={fieldOptions}
+            />
+          ) : (
+            <Input
+              label="Lĩnh vực nghiên cứu"
+              value={field}
+              onChange={(e) => setField(e.target.value)}
+            />
+          )}
+        </div>
+
+        <PersonSnapshotPicker
+          label={
+            isM05
+              ? 'Nhóm Sinh viên đăng ký thực hiện (01 SV Chủ nhiệm)'
+              : 'Nhóm Giảng viên / Thành viên thực hiện (01 Chủ nhiệm)'
+          }
+          items={members}
+          onChange={setMembers}
+          personTypeFilter={isM05 ? 'student' : undefined}
+          defaultRole="chu_nhiem"
+          roleOptions={
+            isM05
+              ? [
+                  { value: 'chu_nhiem', label: 'SV Chủ nhiệm' },
+                  { value: 'thanh_vien', label: 'SV Thành viên' },
+                ]
+              : [
+                  { value: 'chu_nhiem', label: 'Chủ nhiệm đề tài' },
+                  { value: 'thu_ky', label: 'Thư ký khoa học' },
+                  { value: 'thanh_vien_chinh', label: 'Thành viên chính' },
+                  { value: 'thanh_vien', label: 'Thành viên' },
+                ]
+          }
+        />
+
+        {isM05 && (
+          <PersonSnapshotPicker
+            label="Giảng viên hướng dẫn dự kiến (Tối đa 02 GVHD)"
+            items={supervisors}
+            onChange={(list) => setSupervisors(list.slice(0, 2))}
+            personTypeFilter="lecturer"
+            defaultRole="gvhd_1"
+            roleOptions={[
+              { value: 'gvhd_1', label: 'GVHD chính (1)' },
+              { value: 'gvhd_2', label: 'GVHD 2 (Đồng HD)' },
+            ]}
+          />
+        )}
+
+        <Textarea
+          label="Tóm tắt tính cấp thiết, mục tiêu nghiên cứu & sản phẩm dự kiến *"
+          rows={3}
+          required
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+          placeholder="Trình bày mục tiêu, phương pháp và sản phẩm đầu ra cam kết để Hội đồng Khoa sơ duyệt..."
+        />
+
+        <Input
+          label="Từ khóa nghiên cứu"
+          value={keywords}
+          onChange={(e) => setKeywords(e.target.value)}
+          placeholder="VD: Trí tuệ nhân tạo, Dược liệu Hòa Bình, Khởi nghiệp xanh..."
+        />
+
+        <FormEvidenceSection
+          refModule={refModule}
+          pendingFiles={pendingFiles}
+          onPendingFilesChange={setPendingFiles}
+          canEdit
+          defaultEvidenceType="thuyet_minh"
+          title="Đính kèm Tệp Thuyết minh / Đề cương sơ bộ hoặc Link Google Drive (UC08)"
+        />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * 3. Hộp thoại Xuất Tự động Giấy Chứng nhận NCKH, Quyết định Nghiệm thu & Biên bản Họp Hội đồng (PDF A4 & Word kèm Mã QR xác thực).
+ */
+export function CertificateAndDecisionModal({
+  open,
+  onClose,
+  record,
+  refModule = 'M04',
+  initialDocType = 'certificate',
+}) {
+  const isM05 = refModule === 'M05' || record?.refModule === 'M05' || record?.actorGroup === 'student';
+  const [docType, setDocType] = useState(initialDocType);
+
+  useEffect(() => {
+    if (open) {
+      setDocType(initialDocType || (isM05 ? 'certificate' : 'decision'));
+    }
+  }, [open, initialDocType, isM05]);
+
+  if (!record) return null;
+
+  const leader =
+    (record.members || []).find((m) => m.role === 'chu_nhiem') || record.members?.[0] || {};
+  const otherMembers = (record.members || []).filter((m) => m !== leader);
+  const supervisors = record.supervisors || [];
+  const council = record.councilEvaluation || {};
+  const unitName = record.unitId?.name || leader.unitName || 'Trường Đại học Victoria Hòa Bình';
+  const gradeText = council.gradeLabel || 'Đạt yêu cầu nghiệm thu';
+  const decisionNo =
+    council.decisionNumber ||
+    record.proposalWorkflow?.officialDecisionNo ||
+    `${record.code}/QĐ-VHB-QLKH`;
+
+  const verifyUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://nckh.vhb.edu.vn'}/${isM05 ? 'nckh-sinh-vien' : 'de-tai'}?q=${encodeURIComponent(record.code)}`;
+  const qrPayload = `VHB-VERIFY|${record.code}|QD:${decisionNo}|KQ:${gradeText}|URL:${verifyUrl}`;
+  const qrSvg = buildQrSvgMarkup(qrPayload, 108);
+
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+
+  const awardLine = [
+    record.awards?.schoolAward && AWARD_TEXT[record.awards.schoolAward]
+      ? `${AWARD_TEXT[record.awards.schoolAward]} NCKH Sinh viên Cấp Trường`
+      : '',
+    record.awards?.ministryAward && AWARD_TEXT[record.awards.ministryAward]
+      ? `${AWARD_TEXT[record.awards.ministryAward]} Cấp Bộ`
+      : '',
+    record.awards?.otherAward || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const buildPrintableDocumentHtml = () => {
+    const commonCss = `
+      @page { size: A4 portrait; margin: 18mm 16mm 18mm 20mm; }
+      body { font-family: "Times New Roman", Times, serif; font-size: 13pt; color: #111827; line-height: 1.5; margin: 0; }
+      table { width: 100%; border-collapse: collapse; }
+      .header-tbl td { vertical-align: top; text-align: center; }
+      .cert-frame { border: 3px double #1C2766; padding: 22px 26px; border-radius: 4px; }
+      .title-main { text-align: center; font-weight: bold; color: #141B45; margin: 18px 0 6px; font-size: 18pt; text-transform: uppercase; }
+      .subtitle { text-align: center; font-style: italic; margin-bottom: 16px; font-size: 12pt; }
+      .data-tbl th, .data-tbl td { border: 1px solid #374151; padding: 6px 8px; font-size: 12pt; text-align: left; }
+      .data-tbl th { background: #EEF2FF; font-weight: bold; text-align: center; }
+      .qr-box { text-align: center; font-size: 9.5pt; color: #374151; }
+    `;
+
+    const nationalHeader = `
+      <table class="header-tbl">
+        <tr>
+          <td style="width:46%">
+            <div style="font-size:11.5pt;">BỘ GIÁO DỤC VÀ ĐÀO TẠO</div>
+            <div style="font-weight:bold;font-size:12pt;">TRƯỜNG ĐẠI HỌC VICTORIA HÒA BÌNH</div>
+            <div style="width:110px;border-bottom:1px solid #000;margin:4px auto;"></div>
+            <div style="font-size:11pt;margin-top:4px;">Số: ${decisionNo}</div>
+          </td>
+          <td style="width:54%">
+            <div style="font-weight:bold;font-size:12pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+            <div style="font-weight:bold;font-size:12.5pt;">Độc lập - Tự do - Hạnh phúc</div>
+            <div style="width:150px;border-bottom:1px solid #000;margin:4px auto;"></div>
+            <div style="font-style:italic;font-size:11.5pt;margin-top:4px;">Hòa Bình, ngày ${dd} tháng ${mm} năm ${yyyy}</div>
+          </td>
+        </tr>
+      </table>
+    `;
+
+    const footerWithQr = (signerTitle = 'HIỆU TRƯỞNG') => `
+      <table style="margin-top:24px;">
+        <tr>
+          <td style="width:45%;vertical-align:top;" class="qr-box">
+            <div style="display:inline-block;padding:6px;border:1px solid #CBD5E1;background:#fff;">${qrSvg}</div>
+            <div style="margin-top:4px;font-weight:bold;">MÃ QR XÁC THỰC HỒ SƠ ĐIỆN TỬ</div>
+            <div>Mã định danh: <b>${record.code}</b></div>
+          </td>
+          <td style="width:55%;vertical-align:top;text-align:center;">
+            <div style="font-weight:bold;font-size:12.5pt;">${signerTitle}</div>
+            <div style="font-style:italic;font-size:11pt;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+            <div style="height:82px;"></div>
+            <div style="font-weight:bold;">HIỆU TRƯỞNG TRƯỜNG ĐH VICTORIA HÒA BÌNH</div>
+          </td>
+        </tr>
+      </table>
+    `;
+
+    if (docType === 'certificate') {
+      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Giay_Chung_Nhan_${record.code}</title><style>${commonCss}</style></head><body>
+        <div class="cert-frame">
+          ${nationalHeader}
+          <div class="title-main">GIẤY CHỨNG NHẬN</div>
+          <div class="subtitle">${
+            isM05
+              ? 'Thành tích Nghiên cứu Khoa học và Đổi mới Sáng tạo Sinh viên'
+              : 'Hoàn thành Đề tài / Nhiệm vụ Khoa học và Công nghệ'
+          }</div>
+          <p style="text-align:center;font-weight:bold;font-size:13.5pt;margin:8px 0;">HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC VICTORIA HÒA BÌNH</p>
+          <p style="text-align:center;margin:4px 0 14px;">Chứng nhận:</p>
+          <p><b>${isM05 ? 'Chủ nhiệm nhóm nghiên cứu:' : 'Chủ nhiệm đề tài:'}</b> ${formatPersonWithDegree(leader.academicDegree, leader.fullName)} ${leader.code ? `(Mã số: <b>${leader.code}</b>)` : ''} ${leader.studentClass ? `– Lớp: <b>${leader.studentClass}</b>` : ''}</p>
+          ${
+            otherMembers.length > 0
+              ? `<p><b>Thành viên tham gia:</b> ${otherMembers.map((m) => `${m.fullName}${m.code ? ` (${m.code})` : ''}`).join(', ')}</p>`
+              : ''
+          }
+          ${
+            supervisors.length > 0
+              ? `<p><b>Giảng viên hướng dẫn khoa học:</b> ${supervisors.map((s) => formatPersonWithDegree(s.academicDegree, s.fullName)).join(', ')}</p>`
+              : ''
+          }
+          <p><b>Đơn vị chuyên môn:</b> ${unitName}</p>
+          <p><b>Đã hoàn thành ${isM05 ? 'đề tài NCKH / dự án khởi nghiệp' : 'nhiệm vụ KHCN'}:</b> <i>“${record.titleVi}”</i> (Mã hồ sơ: <b>${record.code}</b> · Năm học: <b>${record.academicYear || '2026-2027'}</b>).</p>
+          <p><b>Kết quả nghiệm thu Hội đồng KHCN:</b> Điểm trung bình <b>${council.averageScore ?? '—'}/100</b> – Xếp loại: <b>${gradeText}</b>.</p>
+          ${awardLine ? `<p><b>Thành tích &amp; Giải thưởng đạt được:</b> <b>${awardLine}</b>.</p>` : ''}
+          ${footerWithQr('HIỆU TRƯỞNG')}
+        </div>
+      </body></html>`;
+    }
+
+    if (docType === 'minutes') {
+      const memberRows = (council.members || [])
+        .map(
+          (cm, idx) => `
+          <tr>
+            <td style="text-align:center">${idx + 1}</td>
+            <td>${formatPersonWithDegree(cm.academicDegree, cm.fullName)}</td>
+            <td>${COUNCIL_ROLE_TEXT[cm.role] || cm.role}</td>
+            <td style="text-align:center;font-weight:bold;">${cm.score ?? '—'}</td>
+            <td>${cm.comment || 'Đồng ý nghiệm thu'}</td>
+          </tr>`
+        )
+        .join('');
+
+      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Bien_Ban_Hoi_Dong_${record.code}</title><style>${commonCss}</style></head><body>
+        ${nationalHeader}
+        <div class="title-main" style="font-size:15.5pt;">BIÊN BẢN HỌP HỘI ĐỒNG ĐÁNH GIÁ NGHIỆM THU ĐỀ TÀI KHCN</div>
+        <div class="subtitle">(Theo Quyết định thành lập Hội đồng số ${decisionNo})</div>
+        <p><b>1. Tên đề tài:</b> ${record.titleVi} (Mã số: <b>${record.code}</b>)</p>
+        <p><b>2. Chủ nhiệm thực hiện:</b> ${formatPersonWithDegree(leader.academicDegree, leader.fullName)} – Đơn vị: ${unitName}</p>
+        <p><b>3. Bảng tổng hợp phiếu chấm điểm của các thành viên Hội đồng:</b></p>
+        <table class="data-tbl">
+          <thead>
+            <tr>
+              <th style="width:45px;">STT</th>
+              <th>Họ và tên thành viên Hội đồng</th>
+              <th style="width:150px;">Chức danh HĐ</th>
+              <th style="width:90px;">Điểm chấm</th>
+              <th>Nhận xét / Ý kiến phản biện</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${memberRows || '<tr><td colspan="5" style="text-align:center">Chưa cập nhật danh sách phiếu chấm thành viên</td></tr>'}
+          </tbody>
+        </table>
+        <p style="margin-top:14px;"><b>4. Kết luận của Hội đồng:</b> Điểm trung bình cộng: <b>${council.averageScore ?? '—'} / 100 điểm</b> – Xếp loại nghiệm thu: <b>${gradeText}</b>.</p>
+        <p><b>Ý kiến kết luận chung:</b> ${council.notes || council.comments || 'Hội đồng nhất trí thông qua kết quả nghiệm thu đề tài.'}</p>
+        ${footerWithQr('CHỦ TỊCH HỘI ĐỒNG NGHIỆM THU')}
+      </body></html>`;
+    }
+
+    // Default: Quyết định Công nhận Kết quả Nghiệm thu (decision)
+    return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Quyet_Dinh_Nghiem_Thu_${record.code}</title><style>${commonCss}</style></head><body>
+      ${nationalHeader}
+      <div class="title-main" style="font-size:16pt;">QUYẾT ĐỊNH</div>
+      <div style="text-align:center;font-weight:bold;margin-bottom:14px;">Về việc công nhận kết quả nghiệm thu ${isM05 ? 'Đề tài Nghiên cứu Khoa học Sinh viên' : 'Đề tài Khoa học và Công nghệ cấp Trường'} năm học ${record.academicYear || '2026-2027'}</div>
+      <p style="text-align:center;font-weight:bold;">HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC VICTORIA HÒA BÌNH</p>
+      <p><i>Căn cứ Luật Giáo dục đại học và Luật Khoa học và Công nghệ hiện hành;</i></p>
+      <p><i>Căn cứ Quy chế Quản lý hoạt động Khoa học Công nghệ của Trường Đại học Victoria Hòa Bình;</i></p>
+      <p><i>Xét Biên bản họp Hội đồng đánh giá nghiệm thu và đề nghị của Trưởng phòng Quản lý Khoa học và Xuất bản,</i></p>
+      <p style="text-align:center;font-weight:bold;margin:12px 0;">QUYẾT ĐỊNH:</p>
+      <p><b>Điều 1.</b> Công nhận kết quả nghiệm thu ${isM05 ? 'đề tài NCKH Sinh viên' : 'đề tài/nhiệm vụ KHCN'} mã số <b>${record.code}</b>: <i>“${record.titleVi}”</i> thuộc <b>${unitName}</b>, do <b>${formatPersonWithDegree(leader.academicDegree, leader.fullName)}</b> làm Chủ nhiệm${supervisors.length > 0 ? ` (${supervisors.map((s) => formatPersonWithDegree(s.academicDegree, s.fullName)).join(', ')} hướng dẫn)` : ''}.</p>
+      <p><b>Điều 2.</b> Kết quả xếp loại nghiệm thu: <b>${gradeText}</b> (${council.averageScore ?? '—'}/100 điểm). Kinh phí được duyệt quyết toán theo quy định: <b>${formatCurrencyVND(record.budget ?? 0)}</b> (Đã đối soát giải ngân: <b>${formatCurrencyVND(record.disbursedAmount ?? 0)}</b>).</p>
+      <p><b>Điều 3.</b> Trưởng phòng Quản lý Khoa học và Xuất bản, Trưởng phòng Tài chính – Kế toán, Trưởng đơn vị <b>${unitName}</b> và các cá nhân có tên tại Điều 1 chịu trách nhiệm thi hành Quyết định này kể từ ngày ký./.</p>
+      ${footerWithQr('HIỆU TRƯỞNG')}
+    </body></html>`;
+  };
+
+  const handlePrintPdf = () => {
+    const html = buildPrintableDocumentHtml();
+    const win = window.open('', '_blank', 'width=980,height=860');
+    if (!win) {
+      toast.warning('Trình duyệt đang chặn cửa sổ bật lên (Pop-up). Vui lòng cho phép để in PDF A4.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
+  };
+
+  const handleDownloadWord = () => {
+    const html = buildPrintableDocumentHtml();
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const prefix =
+      docType === 'certificate'
+        ? 'Giay_Chung_Nhan'
+        : docType === 'minutes'
+          ? 'Bien_Ban_Hoi_Dong'
+          : 'Quyet_Dinh_Nghiem_Thu';
+    a.download = `${prefix}_${record.code}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success(`Đã tải tệp Word (${prefix}_${record.code}.doc) kèm mã QR xác thực.`);
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="xl"
+      title={`Xuất Chứng nhận, Quyết định & Biên bản HĐ kèm Mã QR – ${record.code}`}
+      description="Biểu mẫu hành chính chuẩn Nghị định 30/2020/NĐ-CP tích hợp mã QR Vector quét xác thực trực tiếp bằng điện thoại."
+      footer={
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Đóng
+          </Button>
+          <Button variant="secondary" size="sm" leftIcon={FileDown} onClick={handleDownloadWord}>
+            Tải bản Word (.doc)
+          </Button>
+          <Button size="sm" leftIcon={Printer} onClick={handlePrintPdf}>
+            In / Xuất PDF Khổ A4
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {/* Bộ chọn 3 loại văn bản xuất tự động */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {[
+            {
+              key: 'certificate',
+              icon: Award,
+              title: isM05 ? 'Giấy chứng nhận NCKH SV' : 'Giấy chứng nhận hoàn thành',
+              desc: 'Cấp cho Chủ nhiệm, Thành viên & GVHD',
+            },
+            {
+              key: 'decision',
+              icon: FileSignature,
+              title: 'Quyết định công nhận nghiệm thu',
+              desc: 'Chuẩn Điều 1 – Điều 2 – Điều 3 NĐ 30/2020',
+            },
+            {
+              key: 'minutes',
+              icon: ClipboardCheck,
+              title: 'Biên bản họp & Bảng điểm HĐ',
+              desc: 'Tổng hợp phiếu chấm từng thành viên UC11',
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = docType === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setDocType(tab.key)}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  active
+                    ? 'border-primary bg-accent-soft shadow-xs'
+                    : 'border-border bg-card hover:bg-muted'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon className="w-4 h-4 text-primary shrink-0" />
+                  <span className="text-xs font-bold text-heading">{tab.title}</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1">{tab.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bản xem trước trực quan ngay trong Modal (luôn giữ nền giấy trắng in ấn rõ nét ở cả Dark Mode) */}
+        <div className="rounded-2xl border border-border bg-white text-slate-900 p-5 sm:p-7 shadow-xs max-h-[58vh] overflow-y-auto space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center text-xs border-b border-slate-200 pb-3">
+            <div>
+              <p className="uppercase text-slate-600">Bộ Giáo dục và Đào tạo</p>
+              <p className="font-bold uppercase text-slate-900">Trường Đại học Victoria Hòa Bình</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Số: {decisionNo}</p>
+            </div>
+            <div>
+              <p className="font-bold uppercase text-slate-900">Cộng hòa Xã hội Chủ nghĩa Việt Nam</p>
+              <p className="font-bold text-slate-900">Độc lập - Tự do - Hạnh phúc</p>
+              <p className="italic text-[11px] text-slate-500 mt-0.5">
+                Hòa Bình, ngày {dd} tháng {mm} năm {yyyy}
+              </p>
+            </div>
+          </div>
+
+          <div className="text-center space-y-1">
+            <h3 className="text-lg font-extrabold uppercase text-[#141B45]">
+              {docType === 'certificate'
+                ? 'GIẤY CHỨNG NHẬN NGHIÊN CỨU KHOA HỌC'
+                : docType === 'minutes'
+                  ? 'BIÊN BẢN HỌP HỘI ĐỒNG ĐÁNH GIÁ NGHIỆM THU'
+                  : 'QUYẾT ĐỊNH CÔNG NHẬN KẾT QUẢ NGHIỆM THU ĐỀ TÀI'}
+            </h3>
+            <p className="text-xs italic text-slate-600">
+              Mã hồ sơ: <strong className="font-mono text-slate-900">{record.code}</strong> · Năm
+              học: <strong>{record.academicYear || '2026-2027'}</strong>
+            </p>
+          </div>
+
+          <div className="text-xs sm:text-[13px] leading-relaxed space-y-2 text-slate-800">
+            <p>
+              <strong>Tên đề tài:</strong> “{record.titleVi}”
+            </p>
+            <p>
+              <strong>Chủ nhiệm thực hiện:</strong>{' '}
+              {formatPersonWithDegree(leader.academicDegree, leader.fullName)}
+              {leader.code ? ` (${leader.code})` : ''}
+              {leader.studentClass ? ` – Lớp ${leader.studentClass}` : ''}
+            </p>
+            {otherMembers.length > 0 && (
+              <p>
+                <strong>Thành viên tham gia:</strong>{' '}
+                {otherMembers.map((m) => m.fullName).join(', ')}
+              </p>
+            )}
+            {supervisors.length > 0 && (
+              <p>
+                <strong>Giảng viên hướng dẫn:</strong>{' '}
+                {supervisors
+                  .map((s) => formatPersonWithDegree(s.academicDegree, s.fullName))
+                  .join(', ')}
+              </p>
+            )}
+            <p>
+              <strong>Đơn vị quản lý:</strong> {unitName}
+            </p>
+            <p>
+              <strong>Kết quả Hội đồng nghiệm thu:</strong> Điểm trung bình{' '}
+              <strong>{council.averageScore ?? '—'}/100</strong> – Xếp loại:{' '}
+              <strong className="text-emerald-700">{gradeText}</strong>
+              {awardLine ? ` · Giải thưởng: ${awardLine}` : ''}
+            </p>
+          </div>
+
+          {docType === 'minutes' && (council.members || []).length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border border-slate-300">
+                <thead className="bg-indigo-50 text-slate-900">
+                  <tr>
+                    <th className="border border-slate-300 px-2 py-1.5 text-left">Thành viên HĐ</th>
+                    <th className="border border-slate-300 px-2 py-1.5 text-left">Vai trò</th>
+                    <th className="border border-slate-300 px-2 py-1.5 text-center">Điểm chấm</th>
+                    <th className="border border-slate-300 px-2 py-1.5 text-left">Nhận xét</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {council.members.map((cm, idx) => (
+                    <tr key={idx}>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold">
+                        {formatPersonWithDegree(cm.academicDegree, cm.fullName)}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        {COUNCIL_ROLE_TEXT[cm.role] || cm.role}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-center font-bold">
+                        {cm.score ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        {cm.comment || 'Đồng ý nghiệm thu'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                className="p-1.5 rounded-lg border border-slate-300 bg-white shrink-0"
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+              <div className="text-[11px] text-slate-600 space-y-0.5">
+                <p className="font-bold text-slate-900 inline-flex items-center gap-1">
+                  <QrCode className="w-3.5 h-3.5 text-[#3447A5]" />
+                  <span>Mã QR Xác thực Hồ sơ KHCN VHB</span>
+                </p>
+                <p>Quét bằng Camera điện thoại để đối chiếu mã đề tài &amp; quyết định</p>
+                <p className="font-mono text-[10.5px] text-slate-500">{record.code}</p>
+              </div>
+            </div>
+
+            <div className="text-center text-xs pr-4">
+              <p className="font-bold uppercase text-slate-900">
+                {docType === 'minutes' ? 'Chủ tịch Hội đồng' : 'Hiệu trưởng'}
+              </p>
+              <p className="italic text-[11px] text-slate-500">(Ký tên &amp; đóng dấu)</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

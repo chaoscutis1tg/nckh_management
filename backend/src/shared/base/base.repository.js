@@ -210,6 +210,7 @@ export class BaseRepository {
 
   async updateById(id, payload, { actorId = null, expectedUpdatedAt = null } = {}) {
     const doc = await this.findByIdOrFail(id);
+    const beforeSnapshot = doc.toObject ? doc.toObject() : { ...doc };
 
     // UC06: Phát hiện người khác vừa sửa hồ sơ
     if (
@@ -224,7 +225,13 @@ export class BaseRepository {
     }
 
     Object.assign(doc, payload, { updatedBy: actorId });
-    return doc.save();
+    const saved = await doc.save();
+    // Đính kèm bản chụp trước khi sửa (non-enumerable, không làm thay đổi JSON trả về client) để phục vụ Hoàn tác Ctrl+Z
+    Object.defineProperty(saved, '__beforeSnapshot', {
+      value: beforeSnapshot,
+      enumerable: false,
+    });
+    return saved;
   }
 
   async softDelete(id, actorId = null) {

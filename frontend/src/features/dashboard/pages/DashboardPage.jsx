@@ -18,8 +18,11 @@ import {
   FileText,
   Sparkles,
   AlertTriangle,
+  CalendarRange,
   Clock,
   GraduationCap,
+  Mail,
+  TrendingDown,
   Wallet,
   Calculator,
 } from 'lucide-react';
@@ -50,8 +53,21 @@ import {
 } from '../../../components/index.js';
 import { formatDateTimeVN, formatDateVN } from '../../../lib/formatters.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
+import { toast } from '../../../stores/toast.store.js';
 import { useUiStore } from '../../../stores/ui.store.js';
+import { systemOverviewApi } from '../api/system.api.js';
 import { useSystemOverview } from '../hooks/useSystemOverview.js';
+
+const DASHBOARD_ACADEMIC_YEARS = [
+  { value: 'ALL', label: 'Tất cả 5 năm (2022–2027)' },
+  { value: '2026-2027', label: 'Năm học 2026–2027' },
+  { value: '2025-2026', label: 'Năm học 2025–2026' },
+  { value: '2024-2025', label: 'Năm học 2024–2025' },
+  { value: '2023-2024', label: 'Năm học 2023–2024' },
+  { value: '2022-2023', label: 'Năm học 2022–2023' },
+];
+
+const FACULTY_SERIES_COLORS = ['#3447A5', '#0D9488', '#7C3AED', '#D97706', '#2563EB', '#E11D48'];
 
 function UnitChartTooltip({ active, payload, label }) {
   if (!active || !payload || payload.length === 0) return null;
@@ -108,19 +124,60 @@ export default function DashboardPage() {
   const isLecturer = role === 'lecturer';
   const isFacultyLeader = role === 'faculty_leader';
   const isPersonalScope = isStudent || isLecturer;
+  const isManagerScope = ['admin', 'staff', 'faculty_leader'].includes(role);
 
+  const [selectedYear, setSelectedYear] = useState('ALL');
   const { health, modules, summary, analytics, isLoading, isFetching, error, refetchAll } =
-    useSystemOverview();
+    useSystemOverview(selectedYear);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [chartTab, setChartTab] = useState(() =>
     ['admin', 'staff'].includes(user?.role) ? 'unit' : 'trend'
-  ); // 'unit' | 'trend'
-  const effectiveChartTab = canFilterByUnit ? chartTab : 'trend';
+  ); // 'unit' | 'trend' | 'fiveYear' | 'majors'
+  const effectiveChartTab =
+    !canFilterByUnit && (chartTab === 'unit' || chartTab === 'fiveYear')
+      ? 'trend'
+      : chartTab;
   const [feedTab, setFeedTab] = useState('activity'); // 'activity' | 'roadmap'
   const effectiveFeedTab = isPersonalScope ? 'activity' : feedTab;
   const [activityPage, setActivityPage] = useState(1);
   const [roadmapPage, setRoadmapPage] = useState(1);
+  const [quotaPage, setQuotaPage] = useState(1);
+  const [sendingDeadlineEmail, setSendingDeadlineEmail] = useState(false);
+  const [sendingDisburseEmail, setSendingDisburseEmail] = useState(false);
   const feedPageSize = 5;
+  const quotaPageSize = 6;
+
+  const handleSendDeadlineReminders = async () => {
+    setSendingDeadlineEmail(true);
+    try {
+      const res = await systemOverviewApi.sendDeadlineReminders();
+      toast.success(
+        res?.message || 'Đã gửi email nhắc hạn nghiệm thu cho Chủ nhiệm/Chủ biên.',
+        'Nhắc tiến độ Nghiệm thu (SMTP)'
+      );
+      refetchAll();
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi email nhắc hạn nghiệm thu.');
+    } finally {
+      setSendingDeadlineEmail(false);
+    }
+  };
+
+  const handleSendDisbursementReminders = async () => {
+    setSendingDisburseEmail(true);
+    try {
+      const res = await systemOverviewApi.sendDisbursementReminders();
+      toast.success(
+        res?.message || 'Đã gửi email nhắc xác nhận giải ngân 2 phía.',
+        'Nhắc xác nhận Giải ngân (SMTP)'
+      );
+      refetchAll();
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi email nhắc xác nhận giải ngân.');
+    } finally {
+      setSendingDisburseEmail(false);
+    }
+  };
 
   const counts = summary?.counts || {};
   const recentLogs = summary?.recentLogs || [];
@@ -132,6 +189,11 @@ export default function DashboardPage() {
     materialsAndIp: (u.teachingMaterials || 0) + (u.ipAssets || 0),
   }));
   const yearlyTrend = analytics?.yearlyTrend || [];
+  const comparisonUnits = analytics?.comparisonUnits || [];
+  const facultyFiveYearGrowth = analytics?.facultyFiveYearGrowth || [];
+  const majorDistribution = (analytics?.majorDistribution || []).slice(0, 10);
+  const lecturerQuotaWarnings = analytics?.lecturerQuotaWarnings || [];
+  const quotaTargetYear = analytics?.quotaTargetYear || '2026-2027';
   const portfolioRaw = analytics?.portfolioComposition || [];
   const portfolioTotal = portfolioRaw.reduce((acc, item) => acc + (item.value || 0), 0);
   const chartGridColor = isDark ? '#24325E' : '#E2E8F0';
@@ -432,6 +494,27 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-2.5 py-1 text-xs text-white">
+                <CalendarRange className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <label htmlFor="dashboard-academic-year" className="sr-only">
+                  Chọn năm học thống kê
+                </label>
+                <select
+                  id="dashboard-academic-year"
+                  value={selectedYear}
+                  onChange={(e) => {
+                    setSelectedYear(e.target.value);
+                    setQuotaPage(1);
+                  }}
+                  className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer pr-1"
+                >
+                  {DASHBOARD_ACADEMIC_YEARS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="text-slate-900 bg-white">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <Button
                 variant="ghost"
                 size="sm"
@@ -670,12 +753,34 @@ export default function DashboardPage() {
                   Cảnh báo Tiến độ Nghiệm thu ({deadlineAlerts.length} hồ sơ cần chú ý)
                 </h2>
               </div>
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 {counts.overdueCount > 0 && (
                   <Badge variant="danger">{counts.overdueCount} quá hạn nghiệm thu</Badge>
                 )}
                 {counts.dueSoonCount > 0 && (
                   <Badge variant="warning">{counts.dueSoonCount} sắp đến hạn (≤ 30 ngày)</Badge>
+                )}
+                {isManagerScope && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={Mail}
+                    loading={sendingDeadlineEmail}
+                    onClick={handleSendDeadlineReminders}
+                  >
+                    Gửi Email nhắc hạn (SMTP)
+                  </Button>
+                )}
+                {isManagerScope && (counts.pendingDisbursementConfirmCount || 0) > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={Wallet}
+                    loading={sendingDisburseEmail}
+                    onClick={handleSendDisbursementReminders}
+                  >
+                    Nhắc xác nhận KP ({counts.pendingDisbursementConfirmCount})
+                  </Button>
                 )}
               </div>
             </div>
@@ -749,51 +854,89 @@ export default function DashboardPage() {
                 <h2 className="text-sm font-bold text-heading">
                   {effectiveChartTab === 'unit'
                     ? 'Phân bổ Sản lượng KHCN theo Đơn vị (Khoa / Viện)'
-                    : isPersonalScope
-                      ? 'Xu hướng Sản phẩm Nghiên cứu của tôi theo Năm'
-                      : isFacultyLeader
-                        ? `Xu hướng Sản phẩm KHCN theo Năm – ${user?.unit?.name || 'Khoa'}`
-                        : 'Xu hướng Phát triển Sản phẩm KHCN theo Năm'}
+                    : effectiveChartTab === 'fiveYear'
+                      ? 'Đối sánh Tăng trưởng 5 Năm (2022–2027) giữa các Khoa'
+                      : effectiveChartTab === 'majors'
+                        ? 'Quy mô Sinh viên theo Ngành Đào tạo (Top Ngành trên Hệ thống)'
+                        : isPersonalScope
+                          ? 'Xu hướng Sản phẩm Nghiên cứu của tôi theo Năm'
+                          : isFacultyLeader
+                            ? `Xu hướng 5 Năm Sản phẩm KHCN – ${user?.unit?.name || 'Khoa'}`
+                            : 'Xu hướng Phát triển Sản phẩm KHCN 5 Năm (2022–2027)'}
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   {effectiveChartTab === 'unit'
                     ? 'So sánh số lượng đề tài, công bố khoa học và giáo trình/SHTT giữa các đơn vị'
-                    : 'Theo dõi đà tăng trưởng hồ sơ nghiên cứu & xuất bản qua các năm học'}
+                    : effectiveChartTab === 'fiveYear'
+                      ? 'So sánh trực quan tổng sản phẩm KHCN của 5 Khoa qua từng năm học (2022–2027)'
+                      : effectiveChartTab === 'majors'
+                        ? 'Thống kê trực tiếp từ danh sách 1.364 sinh viên thuộc 22 ngành đào tạo'
+                        : 'Theo dõi đà tăng trưởng hồ sơ nghiên cứu & xuất bản qua 5 năm học'}
                 </p>
               </div>
             </div>
 
-            {canFilterByUnit && (
+            {!isPersonalScope && (
               <div
                 role="tablist"
                 aria-label="Chế độ xem biểu đồ sản lượng"
-                className="inline-flex rounded-xl bg-muted p-1 self-start sm:self-auto shrink-0"
+                className="inline-flex flex-wrap rounded-xl bg-muted p-1 self-start sm:self-auto shrink-0 gap-0.5"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={effectiveChartTab === 'unit'}
-                  onClick={() => setChartTab('unit')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    effectiveChartTab === 'unit'
-                      ? 'bg-card text-heading shadow-xs'
-                      : 'text-muted-foreground hover:text-heading'
-                  }`}
-                >
-                  Theo Đơn vị
-                </button>
+                {canFilterByUnit && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveChartTab === 'unit'}
+                    onClick={() => setChartTab('unit')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      effectiveChartTab === 'unit'
+                        ? 'bg-card text-heading shadow-xs'
+                        : 'text-muted-foreground hover:text-heading'
+                    }`}
+                  >
+                    Theo Khoa
+                  </button>
+                )}
                 <button
                   type="button"
                   role="tab"
                   aria-selected={effectiveChartTab === 'trend'}
                   onClick={() => setChartTab('trend')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     effectiveChartTab === 'trend'
                       ? 'bg-card text-heading shadow-xs'
                       : 'text-muted-foreground hover:text-heading'
                   }`}
                 >
-                  Theo Năm
+                  Xu hướng 5 năm
+                </button>
+                {canFilterByUnit && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveChartTab === 'fiveYear'}
+                    onClick={() => setChartTab('fiveYear')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      effectiveChartTab === 'fiveYear'
+                        ? 'bg-card text-heading shadow-xs'
+                        : 'text-muted-foreground hover:text-heading'
+                    }`}
+                  >
+                    Đối sánh 5 Khoa
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveChartTab === 'majors'}
+                  onClick={() => setChartTab('majors')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    effectiveChartTab === 'majors'
+                      ? 'bg-card text-heading shadow-xs'
+                      : 'text-muted-foreground hover:text-heading'
+                  }`}
+                >
+                  Ngành SV
                 </button>
               </div>
             )}
@@ -853,6 +996,80 @@ export default function DashboardPage() {
                       fill="#7C3AED"
                       radius={[6, 6, 0, 0]}
                       maxBarSize={28}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : effectiveChartTab === 'fiveYear' ? (
+              <div className="w-full h-[280px] sm:h-[310px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={facultyFiveYearGrowth}
+                    margin={{ top: 10, right: 12, left: -16, bottom: 4 }}
+                    barGap={3}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
+                    <XAxis
+                      dataKey="academicYear"
+                      tick={{ fill: chartAxisTickColor, fontSize: 12, fontWeight: 600 }}
+                      axisLine={{ stroke: chartGridColor }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fill: chartSubTickColor, fontSize: 12 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<UnitChartTooltip />} cursor={{ fill: chartCursorFill }} />
+                    <Legend
+                      wrapperStyle={{ fontSize: '12px', paddingTop: '10px', color: chartAxisTickColor }}
+                      iconType="circle"
+                    />
+                    {comparisonUnits.map((fu, idx) => (
+                      <Bar
+                        key={fu.code}
+                        dataKey={fu.code}
+                        name={`${fu.code} (${fu.name.replace(/^Khoa\s+/i, '')})`}
+                        fill={FACULTY_SERIES_COLORS[idx % FACULTY_SERIES_COLORS.length]}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : effectiveChartTab === 'majors' ? (
+              <div className="w-full h-[280px] sm:h-[310px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={majorDistribution}
+                    layout="vertical"
+                    margin={{ top: 6, right: 20, left: 10, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartGridColor} />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fill: chartSubTickColor, fontSize: 11 }}
+                      axisLine={{ stroke: chartGridColor }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="major"
+                      width={150}
+                      tick={{ fill: chartAxisTickColor, fontSize: 11, fontWeight: 600 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<UnitChartTooltip />} cursor={{ fill: chartCursorFill }} />
+                    <Bar
+                      dataKey="studentCount"
+                      name="Số sinh viên"
+                      fill={chartBarPrimary}
+                      radius={[0, 6, 6, 0]}
+                      maxBarSize={20}
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -1264,6 +1481,96 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
       </section>
+
+      {/* Cảnh báo sớm Giảng viên chưa đủ định mức giờ NCKH (trước kỳ chốt M11) */}
+      {isManagerScope && lecturerQuotaWarnings.length > 0 && (
+        <section aria-label="Cảnh báo sớm giảng viên thiếu định mức giờ NCKH">
+          <Card className="flex flex-col">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <TrendingDown className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-heading">
+                    Cảnh báo sớm Giảng viên thiếu Định mức Giờ NCKH ({quotaTargetYear})
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Hỗ trợ Lãnh đạo Khoa và Phòng QLKH&amp;XB đôn đốc công bố / nghiệm thu trước khi khóa sổ chốt giờ cuối năm
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="warning">
+                  {lecturerQuotaWarnings.length} giảng viên chưa đạt định mức
+                </Badge>
+                <Link to={`/quy-doi-bao-cao?year=${quotaTargetYear}`}>
+                  <Button size="sm" variant="outline" leftIcon={Calculator}>
+                    Mở M11 Quy đổi
+                  </Button>
+                </Link>
+              </div>
+            </CardHeader>
+
+            <CardBody className="p-0">
+              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {lecturerQuotaWarnings
+                  .slice((quotaPage - 1) * quotaPageSize, quotaPage * quotaPageSize)
+                  .map((lec) => (
+                    <div
+                      key={lec.personId}
+                      className="rounded-xl border border-border/80 bg-surface-subtle p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-heading truncate">
+                            {lec.academicDegree ? `${lec.academicDegree} ` : ''}
+                            {lec.fullName}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            <span className="font-mono font-semibold text-primary">{lec.code}</span> ·{' '}
+                            {lec.unitName}
+                          </p>
+                        </div>
+                        <Badge variant={lec.achievedHours === 0 ? 'danger' : 'warning'}>
+                          Thiếu -{lec.deficitHours}h
+                        </Badge>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground">
+                            Đã tích lũy: <strong className="text-heading">{lec.achievedHours}h</strong> /{' '}
+                            {lec.quotaHours}h ({lec.productCount} SP)
+                          </span>
+                          <span className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                            {lec.completionPct}%
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              lec.achievedHours === 0 ? 'bg-rose-500' : 'bg-amber-500'
+                            }`}
+                            style={{ width: `${Math.max(4, lec.completionPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+              <Pagination
+                compact
+                page={quotaPage}
+                limit={quotaPageSize}
+                total={lecturerQuotaWarnings.length}
+                onPageChange={setQuotaPage}
+              />
+            </CardBody>
+          </Card>
+        </section>
+      )}
+
       <OfficialReportModal
         open={reportModalOpen}
         onClose={() => setReportModalOpen(false)}

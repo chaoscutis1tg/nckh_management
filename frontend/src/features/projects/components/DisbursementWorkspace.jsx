@@ -10,6 +10,7 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Mail,
   Plus,
   Send,
   ShieldCheck,
@@ -36,6 +37,7 @@ import { useDebounce } from '../../../hooks/useDebounce.js';
 import { formatCurrencyVND, formatDateTimeVN } from '../../../lib/formatters.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
 import { toast } from '../../../stores/toast.store.js';
+import { systemOverviewApi } from '../../dashboard/api/system.api.js';
 import { disbursementsApi } from '../api/disbursements.api.js';
 import {
   checkUserParticipatesInProject,
@@ -1148,6 +1150,22 @@ export function DisbursementRequestsTabView({
   const [statusFilter, setStatusFilter] = useState('');
   const [unitFilter, setUnitFilter] = useState('');
   const [sortBy, setSortBy] = useState('newest');
+  const [sendingReminderEmail, setSendingReminderEmail] = useState(false);
+
+  const handleSendDisbursementEmailReminders = async () => {
+    setSendingReminderEmail(true);
+    try {
+      const res = await systemOverviewApi.sendDisbursementReminders();
+      toast.success(
+        res?.message || 'Đã gửi email nhắc xác nhận giải ngân 2 phía.',
+        'Nhắc xác nhận Kinh phí (SMTP)'
+      );
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi email nhắc xác nhận kinh phí.');
+    } finally {
+      setSendingReminderEmail(false);
+    }
+  };
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
 
@@ -1447,26 +1465,39 @@ export function DisbursementRequestsTabView({
           ))}
         </div>
 
-        {canExport && (
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={Download}
-            onClick={() =>
-              window.open(
-                disbursementsApi.buildExportUrl({
-                  refModule: effectiveRefModule || '',
-                  keyword: debouncedKw,
-                  status: statusFilter,
-                  unitId: canWrite ? unitFilter : user?.unit?._id || '',
-                }),
-                '_blank'
-              )
-            }
-          >
-            Xuất Sổ Giải ngân (.xlsx)
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {(canWrite || isFacultyLeader) && (overview.choXacNhanCount || 0) > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={Mail}
+              loading={sendingReminderEmail}
+              onClick={handleSendDisbursementEmailReminders}
+            >
+              Nhắc Email xác nhận ({overview.choXacNhanCount})
+            </Button>
+          )}
+          {canExport && (
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={Download}
+              onClick={() =>
+                window.open(
+                  disbursementsApi.buildExportUrl({
+                    refModule: effectiveRefModule || '',
+                    keyword: debouncedKw,
+                    status: statusFilter,
+                    unitId: canWrite ? unitFilter : user?.unit?._id || '',
+                  }),
+                  '_blank'
+                )
+              }
+            >
+              Xuất Sổ Giải ngân (.xlsx)
+            </Button>
+          )}
+        </div>
       </div>
 
       <SearchFilterBar

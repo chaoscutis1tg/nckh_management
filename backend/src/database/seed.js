@@ -23,6 +23,7 @@ import {
   normalizeEligibleProducts,
 } from '../modules/conversions/conversion.engine.js';
 import { normalizeVietnamese } from '../shared/utils/vietnamese.js';
+import { ensureComprehensive5YearVhbDataset } from './seed5YearComprehensive.js';
 
 const INITIAL_UNITS = [
   { code: 'QLKH', name: 'Phòng Quản lý Khoa học và Xuất bản', unitType: 'phong', description: 'Đơn vị đầu mối quản trị hệ thống NCKH VHB' },
@@ -890,6 +891,9 @@ export async function ensureInitialSeedData() {
 
   // Bổ sung hồ sơ mẫu thực tế phân tách đa Khoa (CNTT vs KTQT) & bài NCKH Sinh viên để kiểm chứng bộ lọc Giảng viên / Sinh viên theo Khoa
   await ensureRealisticFacultyScopedSeedData(unitMap);
+
+  // Nạp toàn bộ 1.364 sinh viên thực tế VHB từ PDF + Hệ sinh thái dữ liệu KHCN 5 năm (2022–2027) đủ mọi tình huống nghiệp vụ
+  await ensureComprehensive5YearVhbDataset();
 }
 
 async function ensureRealisticFacultyScopedSeedData(unitMap) {

@@ -381,6 +381,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật hồ sơ SHTT "${updated.name}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
     sendSuccess(res, { message: 'Cập nhật hồ sơ SHTT thành công.', data: updated });
   })
@@ -716,6 +717,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật sự kiện/triển lãm "${updated.name}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
     sendSuccess(res, { message: 'Cập nhật hồ sơ sự kiện thành công.', data: updated });
   })

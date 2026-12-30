@@ -59,16 +59,24 @@ const personSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
-    // Trường dành cho Sinh viên (phục vụ F02 - NCKH Sinh viên)
+    // Trường dành cho Sinh viên (phục vụ F02 - NCKH Sinh viên & Quản lý thông tin học thuật)
+    major: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
     studentClass: {
       type: String,
       trim: true,
       default: '',
+      index: true,
     },
     cohort: {
       type: String,
       trim: true,
       default: '',
+      index: true,
     },
     // Trường chuyên biệt cho Chuyên gia (Form F07)
     isInternal: {

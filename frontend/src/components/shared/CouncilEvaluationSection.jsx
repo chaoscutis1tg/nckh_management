@@ -86,6 +86,32 @@ export function CouncilEvaluationSection({
     });
   };
 
+  const handleMemberScoreOrCommentChange = (idx, patch) => {
+    const nextMembers = (council.members || []).map((m, i) =>
+      i === idx ? { ...m, ...patch } : m
+    );
+    const validScores = nextMembers
+      .map((m) => (m.score === '' || m.score === null || m.score === undefined ? null : Number(m.score)))
+      .filter((n) => typeof n === 'number' && !Number.isNaN(n) && n >= 0 && n <= 100);
+
+    if (validScores.length > 0) {
+      const avg =
+        Math.round((validScores.reduce((acc, s) => acc + s, 0) / validScores.length) * 10) / 10;
+      const suggested = computeSuggestedGrade(avg, category);
+      update({
+        members: nextMembers,
+        averageScore: avg,
+        gradeCode: suggested?.code || '',
+        gradeLabel: suggested?.label || '',
+      });
+    } else {
+      update({ members: nextMembers });
+    }
+  };
+
+  const scoredCount = (council.members || []).filter(
+    (m) => m?.score !== '' && m?.score !== null && m?.score !== undefined
+  ).length;
   const activeGrade = computeSuggestedGrade(council.averageScore, category);
 
   return (
@@ -147,6 +173,68 @@ export function CouncilEvaluationSection({
         onChange={(members) => update({ members })}
         roleOptions={COUNCIL_ROLES}
         defaultRole="uy_vien"
+      />
+
+      {(council.members || []).length > 0 && (
+        <div className="space-y-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-heading">
+              Phiếu chấm điểm chi tiết từng thành viên Hội đồng ({scoredCount}/
+              {council.members.length} phiếu đã nhập)
+            </span>
+            <span className="text-muted-foreground">
+              Nhập điểm thành viên để tự động cộng Điểm trung bình &amp; Xếp loại
+            </span>
+          </div>
+          <div className="space-y-2">
+            {council.members.map((cm, idx) => {
+              const roleLabel =
+                COUNCIL_ROLES.find((r) => r.value === cm.role)?.label || cm.role;
+              return (
+                <div
+                  key={`${cm.personId || cm.fullName}-${idx}`}
+                  className="p-2.5 rounded-xl bg-card border border-border grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+                >
+                  <div className="sm:col-span-4 min-w-0">
+                    <p className="text-xs font-bold text-heading truncate">{cm.fullName}</p>
+                    <p className="text-[11px] text-primary font-semibold">{roleLabel}</p>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      placeholder="Điểm (0–100)"
+                      value={cm.score ?? ''}
+                      onChange={(e) =>
+                        handleMemberScoreOrCommentChange(idx, {
+                          score: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-5">
+                    <Input
+                      placeholder="Nhận xét / Ý kiến phản biện..."
+                      value={cm.comment || ''}
+                      onChange={(e) =>
+                        handleMemberScoreOrCommentChange(idx, { comment: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <Input
+        label="Kết luận chung của Hội đồng"
+        placeholder="Nhập kết luận tại biên bản họp Hội đồng nghiệm thu..."
+        value={council.notes}
+        onChange={(e) => update({ notes: e.target.value })}
       />
     </div>
   );

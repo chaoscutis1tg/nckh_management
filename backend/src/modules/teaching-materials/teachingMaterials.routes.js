@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
-import { detectCouncilMemberConflicts } from '../../shared/base/subSchemas.js';
+import {
+  computeCouncilAverageFromMembers,
+  detectCouncilMemberConflicts,
+} from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
@@ -310,6 +313,11 @@ const snapshotZod = z.object({
   email: z.string().optional().default(''),
   phone: z.string().optional().default(''),
   role: z.string().trim().min(1),
+  score: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+    z.number().min(0).max(100).nullable().optional()
+  ),
+  comment: z.string().optional().default(''),
 });
 
 const materialBodySchema = z
@@ -385,6 +393,10 @@ const materialBodySchema = z
 const normalizeTeachingCouncil = (council) => {
   if (!council) return undefined;
   const next = { ...council };
+  const autoAvg = computeCouncilAverageFromMembers(next.members);
+  if (autoAvg !== null) {
+    next.averageScore = autoAvg;
+  }
   if (next.averageScore !== null && next.averageScore !== undefined) {
     const suggested = suggestEvaluationGrade(next.averageScore, 'teaching_material');
     if (suggested) {
@@ -484,6 +496,7 @@ router.patch(
       targetId: updated._id,
       targetCode: updated.code,
       summary: `Cập nhật ${TYPE_LABELS[updated.materialType]} "${updated.title}" (${updated.code})`,
+      changes: { before: updated.__beforeSnapshot },
     });
 
     sendSuccess(res, { message: 'Cập nhật tài liệu giảng dạy thành công.', data: updated });

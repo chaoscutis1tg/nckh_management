@@ -50,6 +50,7 @@ const personSchema = z.object({
   code: z.string().trim().min(2, 'Vui lòng nhập mã số hồ sơ'),
   fullName: z.string().trim().min(2, 'Vui lòng nhập họ và tên'),
   gender: z.enum(['nam', 'nu', 'khac', '']).default(''),
+  dateOfBirth: z.string().default(''),
   email: z
     .string()
     .trim()
@@ -58,6 +59,7 @@ const personSchema = z.object({
   phone: z.string().trim().default(''),
   unitId: z.string().default(''),
   academicDegree: z.string().default(''),
+  major: z.string().trim().default(''),
   studentClass: z.string().trim().default(''),
   cohort: z.string().trim().default(''),
   isInternal: z.boolean().default(true),
@@ -84,6 +86,7 @@ export default function PeoplePage() {
 
   const [personTypeFilter, setPersonTypeFilter] = useUrlState('type', '');
   const [unitFilter, setUnitFilter] = useUrlState('unit', '');
+  const [cohortFilter, setCohortFilter] = useUrlState('cohort', '');
   const [keyword, setKeyword] = useUrlState('q', '');
   const debouncedKw = useDebounce(keyword, 500);
   const [sortBy, setSortBy] = useUrlState('sort', 'updated_desc');
@@ -113,7 +116,16 @@ export default function PeoplePage() {
   const peopleQuery = useQuery({
     queryKey: [
       'people',
-      { page, limit, keyword: debouncedKw, personType: personTypeFilter, unitId: unitFilter, sortBy, includeDeleted },
+      {
+        page,
+        limit,
+        keyword: debouncedKw,
+        personType: personTypeFilter,
+        unitId: unitFilter,
+        cohort: cohortFilter,
+        sortBy,
+        includeDeleted,
+      },
     ],
     queryFn: () =>
       peopleApi.list({
@@ -122,6 +134,7 @@ export default function PeoplePage() {
         keyword: debouncedKw,
         personType: personTypeFilter || undefined,
         unitId: unitFilter || undefined,
+        cohort: cohortFilter || undefined,
         sortBy: sortBy || undefined,
         includeDeleted: includeDeleted ? 'true' : undefined,
       }),
@@ -197,10 +210,12 @@ export default function PeoplePage() {
       code: '',
       fullName: '',
       gender: '',
+      dateOfBirth: '',
       email: '',
       phone: '',
       unitId: unitFilter || '',
       academicDegree: '',
+      major: '',
       studentClass: '',
       cohort: '',
       isInternal: defaultType !== 'expert',
@@ -226,10 +241,12 @@ export default function PeoplePage() {
       code: row.code,
       fullName: row.fullName,
       gender: row.gender || '',
+      dateOfBirth: row.dateOfBirth ? String(row.dateOfBirth).slice(0, 10) : '',
       email: row.email || '',
       phone: row.phone || '',
       unitId: row.unitId?._id || row.unitId || '',
       academicDegree: row.academicDegree || '',
+      major: row.major || '',
       studentClass: row.studentClass || '',
       cohort: row.cohort || '',
       isInternal: row.isInternal !== false,
@@ -250,6 +267,7 @@ export default function PeoplePage() {
     try {
       const payload = {
         ...values,
+        dateOfBirth: values.dateOfBirth || null,
         unitId: values.unitId || null,
         hIndex: values.hIndex === '' ? null : Number(values.hIndex),
       };
@@ -324,7 +342,13 @@ export default function PeoplePage() {
         <div>
           <p className="font-semibold text-heading">{r.fullName}</p>
           <p className="text-xs text-muted-foreground">
-            {[r.academicDegree, r.email].filter(Boolean).join(' · ') || '—'}
+            {[
+              r.academicDegree || r.major,
+              r.dateOfBirth ? `NS: ${formatDateVN(r.dateOfBirth)}` : '',
+              r.email,
+            ]
+              .filter(Boolean)
+              .join(' · ') || '—'}
           </p>
         </div>
       ),
@@ -339,13 +363,13 @@ export default function PeoplePage() {
     },
     {
       key: 'unit',
-      header: 'Đơn vị / Cơ quan',
+      header: 'Đơn vị / Ngành & Lớp',
       render: (r) => (
         <div>
-          <p className="text-sm">{r.unitId?.name || r.externalOrganization || '—'}</p>
-          {r.personType === 'student' && (r.studentClass || r.cohort) && (
+          <p className="text-sm font-medium text-heading">{r.unitId?.name || r.externalOrganization || '—'}</p>
+          {r.personType === 'student' && (r.major || r.studentClass || r.cohort) && (
             <p className="text-xs text-muted-foreground">
-              {[r.studentClass, r.cohort].filter(Boolean).join(' · ')}
+              {[r.major, r.studentClass, r.cohort].filter(Boolean).join(' · ')}
             </p>
           )}
           {r.personType === 'expert' && !r.isInternal && (
@@ -356,18 +380,31 @@ export default function PeoplePage() {
     },
     {
       key: 'academicIds',
-      header: 'Hồ sơ học thuật',
-      render: (r) =>
-        r.orcid || r.hIndex !== null ? (
+      header: 'Hồ sơ học thuật / Lớp & Khóa',
+      render: (r) => {
+        if (r.personType === 'student') {
+          return (
+            <div className="text-xs space-y-0.5">
+              {r.studentClass && (
+                <p className="font-semibold text-heading">Lớp: {r.studentClass}</p>
+              )}
+              {r.cohort && <p className="text-muted-foreground">{r.cohort}</p>}
+            </div>
+          );
+        }
+        return r.orcid || r.hIndex !== null ? (
           <div className="text-xs">
             {r.orcid && <p className="font-mono text-muted-foreground">ORCID: {r.orcid}</p>}
             {r.hIndex !== null && r.hIndex !== undefined && (
-              <p className="text-muted-foreground">h-index: <strong>{r.hIndex}</strong></p>
+              <p className="text-muted-foreground">
+                h-index: <strong>{r.hIndex}</strong>
+              </p>
             )}
           </div>
         ) : (
           <span className="text-muted-foreground">—</span>
-        ),
+        );
+      },
     },
     {
       key: 'status',
@@ -503,8 +540,8 @@ export default function PeoplePage() {
           setKeyword(v);
           setPage(1);
         }}
-        searchPlaceholder="Tìm theo họ tên (có dấu / không dấu), mã số, email hoặc ORCID..."
-        hasActiveFilters={Boolean(unitFilter)}
+        searchPlaceholder="Tìm theo họ tên (có dấu / không dấu), MSSV/mã CB, ngành học, lớp, email hoặc ORCID..."
+        hasActiveFilters={Boolean(unitFilter || cohortFilter)}
         sortValue={sortBy}
         onSortChange={(v) => {
           setSortBy(v);
@@ -513,20 +550,22 @@ export default function PeoplePage() {
         sortOptions={[
           { value: 'updated_desc', label: 'Mới cập nhật gần đây' },
           { value: 'title_asc', label: 'Họ tên (A → Z)' },
-          { value: 'code_asc', label: 'Mã nhân sự (A → Z)' },
+          { value: 'code_asc', label: 'Mã nhân sự / MSSV (A → Z)' },
           { value: 'newest', label: 'Ngày thêm mới nhất' },
         ]}
         onReset={() => {
           setKeyword('');
           setUnitFilter('');
+          setCohortFilter('');
           setSortBy('updated_desc');
           setPage(1);
         }}
-        filters={
-          canFilterByUnit
+        filters={[
+          ...(canFilterByUnit
             ? [
                 {
                   key: 'unitId',
+                  label: 'Khoa / Đơn vị',
                   placeholder: 'Tất cả đơn vị',
                   value: unitFilter,
                   onChange: (v) => {
@@ -536,8 +575,31 @@ export default function PeoplePage() {
                   options: unitOptions,
                 },
               ]
-            : []
-        }
+            : []),
+          ...(personTypeFilter === '' || personTypeFilter === 'student'
+            ? [
+                {
+                  key: 'cohort',
+                  label: 'Khóa / Hệ đào tạo',
+                  placeholder: 'Tất cả các khóa SV',
+                  value: cohortFilter,
+                  onChange: (v) => {
+                    setCohortFilter(v);
+                    setPage(1);
+                  },
+                  options: [
+                    { value: 'K26', label: 'Khóa K26 (2026–2030)' },
+                    { value: 'K25', label: 'Khóa K25 (2025–2029)' },
+                    { value: 'K24', label: 'Khóa K24 (2024–2028)' },
+                    { value: 'K23', label: 'Khóa K23 (2023–2027)' },
+                    { value: 'K22', label: 'Khóa K22 (2022–2026)' },
+                    { value: 'K21', label: 'Khóa K21 (2021–2025)' },
+                    { value: 'Liên thông', label: 'Hệ Liên thông Đại học' },
+                  ],
+                },
+              ]
+            : []),
+        ]}
       />
 
       <DataTable
@@ -686,16 +748,21 @@ export default function PeoplePage() {
 
           {/* Nhóm trường riêng Sinh viên */}
           {watchedType === 'student' && (
-            <div className="p-4 rounded-xl bg-surface-subtle border border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-surface-subtle border border-border grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
-                label="Lớp hành chính"
-                placeholder="VD: K18-CNTT1"
-                {...register('studentClass')}
+                label="Ngày sinh"
+                type="date"
+                {...register('dateOfBirth')}
               />
               <Input
-                label="Khóa học"
-                placeholder="VD: 2024–2028"
-                {...register('cohort')}
+                label="Ngành đào tạo"
+                placeholder="VD: Công nghệ thông tin / Y khoa"
+                {...register('major')}
+              />
+              <Input
+                label="Lớp hành chính"
+                placeholder="VD: 523CNT / 524YDK02"
+                {...register('studentClass')}
               />
             </div>
           )}
@@ -813,13 +880,23 @@ export default function PeoplePage() {
                 </div>
               </div>
               <div>
-                <p className="text-muted-foreground">Học vị / Khóa</p>
+                <p className="text-muted-foreground">Học vị / Ngành &amp; Lớp</p>
                 <p className="font-bold text-foreground mt-1">
                   {detailPerson.academicDegree ||
-                    [detailPerson.studentClass, detailPerson.cohort].filter(Boolean).join(' · ') ||
+                    [detailPerson.major, detailPerson.studentClass, detailPerson.cohort]
+                      .filter(Boolean)
+                      .join(' · ') ||
                     '—'}
                 </p>
               </div>
+              {detailPerson.dateOfBirth && (
+                <div>
+                  <p className="text-muted-foreground">Ngày sinh</p>
+                  <p className="font-semibold text-foreground mt-1">
+                    {formatDateVN(detailPerson.dateOfBirth)}
+                  </p>
+                </div>
+              )}
               <div>
                 <p className="text-muted-foreground">Đơn vị / Cơ quan</p>
                 <p className="font-semibold text-foreground mt-1">
