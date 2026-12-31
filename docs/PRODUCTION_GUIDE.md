@@ -43,10 +43,16 @@ npx pm2 save
 - Xem trạng thái & log: `npx pm2 status` · `npx pm2 logs vhb-iris-production`
 
 ### Cách 3: Triển khai Trọn gói bằng Docker Compose (Kèm sẵn MongoDB 7 & Healthcheck)
-```powershell
-docker compose -f deploy/docker-compose.yml up -d --build
-```
-- Dữ liệu MongoDB, thư mục minh chứng `backend/uploads` và thư mục sao lưu `backups` đều được gắn Volume lưu trữ bền vững.
+- **Tự build trực tiếp trên máy chủ (Chỉ 1 lệnh ngay tại thư mục gốc)**:
+  ```bash
+  docker compose up -d --build
+  ```
+- **Hoặc kéo sẵn Docker Image đã đóng gói trên GitHub Container Registry (`ghcr.io`) cho VPS ít RAM**:
+  ```bash
+  docker compose -f deploy/docker-compose.image.yml pull
+  docker compose -f deploy/docker-compose.image.yml up -d
+  ```
+- Dữ liệu MongoDB, thư mục minh chứng `backend/uploads` và thư mục sao lưu `backups` đều được gắn Volume lưu trữ bền vững (và tự động nạp dữ liệu mẫu khi khởi chạy lần đầu).
 
 ---
 

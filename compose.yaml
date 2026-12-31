@@ -1,0 +1,59 @@
+# Tệp cấu hình Docker Compose mặc định tại thư mục gốc để chạy trực tiếp lệnh:
+#   docker compose up -d --build
+# (Toàn bộ Dockerfile và cấu hình chi tiết nằm gọn trong thư mục deploy/)
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: vhb-iris-mongodb
+    restart: unless-stopped
+    volumes:
+      - nckh_vhb_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: ghcr.io/chaoscutis1tg/nckh_management:latest
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    container_name: vhb-iris-app
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3005}:3005"
+    environment:
+      NODE_ENV: production
+      PORT: 3005
+      HOST: 0.0.0.0
+      TZ: Asia/Ho_Chi_Minh
+      SYSTEM_NAME: ${SYSTEM_NAME:-VHB IRIS}
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-vhbiris.io.vn}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://vhbiris.io.vn}
+      CLIENT_URL: ${CLIENT_URL:-https://vhbiris.io.vn,https://www.vhbiris.io.vn}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/nckh_vhb}
+      JWT_SECRET: ${JWT_SECRET:-vhb_nckh_change_this_strong_production_secret_2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      SERVE_STATIC: "true"
+      BACKUP_CRON_ENABLED: ${BACKUP_CRON_ENABLED:-true}
+      BACKUP_TIMEZONE: Asia/Ho_Chi_Minh
+      BACKUP_MAX_FILES: ${BACKUP_MAX_FILES:-5}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-"VHB IRIS – Phòng QLKH & Xuất bản" <qlkh@vhbiris.io.vn>}
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+      - ./backups:/app/backups
+
+volumes:
+  nckh_vhb_mongo_data:
