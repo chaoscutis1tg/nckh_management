@@ -185,7 +185,7 @@ const startServer = async () => {
 
   httpServer.listen(env.port, env.host, () => {
     console.log(
-      `[Server] Hệ thống NCKH VHB (Backend + Frontend · ${env.nodeEnv}) đang hoạt động tại: http://localhost:${env.port}`
+      `[VHB IRIS] Hệ thống Quản lý NCKH & Xuất bản (${env.nodeEnv} · Domain: https://${env.publicDomain}) đang hoạt động tại: http://localhost:${env.port}`
     );
     if (lanIp) {
       console.log(

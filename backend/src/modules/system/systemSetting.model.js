@@ -11,7 +11,17 @@ const systemSettingSchema = new mongoose.Schema(
       unique: true,
       default: 'global',
     },
-    // 1. Thông tin Đơn vị Chủ quản & Năm học điều hành
+    // 1. Thông tin Hệ thống VHB IRIS, Đơn vị Chủ quản & Năm học điều hành
+    systemName: {
+      type: String,
+      trim: true,
+      default: env.systemName || 'VHB IRIS',
+    },
+    publicBaseUrl: {
+      type: String,
+      trim: true,
+      default: `https://${env.publicDomain || 'vhbiris.io.vn'}`,
+    },
     schoolName: {
       type: String,
       trim: true,

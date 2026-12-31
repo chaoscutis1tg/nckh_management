@@ -59,11 +59,23 @@ export function VhbBrandLogo({ theme = 'light', compact = false, className }) {
           </p>
           <p
             className={cn(
-              'text-[10px] font-semibold uppercase tracking-[0.08em] mt-0.5 truncate',
+              'text-[10px] font-semibold uppercase tracking-[0.07em] mt-0.5 flex items-center gap-1.5 min-w-0',
               isDark ? 'text-[#AEBBEF]' : 'text-slate-500'
             )}
           >
-            {isDark ? 'Hệ thống Quản lý NCKH' : 'Hệ thống Quản lý Nghiên cứu Khoa học'}
+            <span
+              className={cn(
+                'inline-flex items-center px-1.5 py-[1px] rounded text-[9.5px] font-extrabold tracking-[0.1em] shrink-0',
+                isDark
+                  ? 'bg-white/16 text-white border border-white/20'
+                  : 'bg-[#EEF1FB] text-[#253280] border border-[#D4DCF7]'
+              )}
+            >
+              VHB IRIS
+            </span>
+            <span className="truncate">
+              {isDark ? 'Quản lý KH&CN' : 'Quản lý Nghiên cứu Khoa học'}
+            </span>
           </p>
         </div>
       )}

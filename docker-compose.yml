@@ -15,7 +15,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: nckh-vhb-app
+    container_name: vhb-iris-app
     restart: unless-stopped
     depends_on:
       mongodb:
@@ -26,6 +26,10 @@ services:
       NODE_ENV: production
       PORT: 3005
       HOST: 0.0.0.0
+      SYSTEM_NAME: "VHB IRIS"
+      PUBLIC_DOMAIN: vhbiris.io.vn
+      PUBLIC_BASE_URL: https://vhbiris.io.vn
+      CLIENT_URL: https://vhbiris.io.vn,https://www.vhbiris.io.vn
       MONGODB_URI: mongodb://mongodb:27017/nckh_vhb
       JWT_SECRET: ${JWT_SECRET:-vhb_nckh_change_this_strong_production_secret_2026}
       JWT_EXPIRES_IN: 8h

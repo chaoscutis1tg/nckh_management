@@ -37,8 +37,10 @@ import { Select } from '../ui/Select.jsx';
 import { Textarea } from '../ui/Textarea.jsx';
 import { FormEvidenceSection } from './FormEvidenceSection.jsx';
 import { LegalComplianceModal } from './LegalComplianceModal.jsx';
+import { OfficialMeritCertificateView } from './OfficialMeritCertificateView.jsx';
 import { PersonSnapshotPicker } from './PersonSnapshotPicker.jsx';
 import { useDebounce } from '../../hooks/useDebounce.js';
+import { buildOfficialCertificateMeta } from '../../lib/certificateSerial.js';
 import { uploadPendingEvidenceFiles } from '../../lib/evidenceUpload.js';
 import {
   formatCurrencyVND,
@@ -46,6 +48,7 @@ import {
   formatPersonWithDegree,
 } from '../../lib/formatters.js';
 import httpClient from '../../lib/httpClient.js';
+import { buildPrintableMeritCertificateHtml } from '../../lib/meritCertificatePrint.js';
 import {
   clearProposalDraft,
   formatRemainingDurationVN,
@@ -1599,15 +1602,6 @@ export function CertificateAndDecisionModal({
     record.proposalWorkflow?.officialDecisionNo ||
     `${record.code}/QĐ-VHB-QLKH`;
 
-  const verifyUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://nckh.vhb.edu.vn'}/xac-thuc/${encodeURIComponent(record.code)}`;
-  const qrPayload = verifyUrl;
-  const qrSvg = buildQrSvgMarkup(qrPayload, 108);
-
-  const now = new Date();
-  const dd = String(now.getDate()).padStart(2, '0');
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const yyyy = now.getFullYear();
-
   const awardLine = [
     record.awards?.schoolAward && AWARD_TEXT[record.awards.schoolAward]
       ? `${AWARD_TEXT[record.awards.schoolAward]} NCKH Sinh viên Cấp Trường`
@@ -1619,6 +1613,25 @@ export function CertificateAndDecisionModal({
   ]
     .filter(Boolean)
     .join(' · ');
+
+  const certMeta = buildOfficialCertificateMeta({
+    code: record.code,
+    academicYear: record.academicYear || '2026-2027',
+    gradeCode: council.gradeCode || '',
+    gradeLabel: council.gradeLabel || '',
+    awardsText: awardLine,
+    awards: record.awards || null,
+    categoryKey: isM05 ? 'student_project' : 'lecturer_project',
+  });
+
+  const verifyUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://vhbiris.io.vn'}/xac-thuc/${encodeURIComponent(certMeta.certificateSerial)}`;
+  const qrPayload = verifyUrl;
+  const qrSvg = buildQrSvgMarkup(qrPayload, 108);
+
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
 
   const buildPrintableDocumentHtml = () => {
     const commonCss = `
@@ -1658,8 +1671,8 @@ export function CertificateAndDecisionModal({
         <tr>
           <td style="width:45%;vertical-align:top;" class="qr-box">
             <div style="display:inline-block;padding:6px;border:1px solid #CBD5E1;background:#fff;">${qrSvg}</div>
-            <div style="margin-top:4px;font-weight:bold;">MÃ QR XÁC THỰC HỒ SƠ ĐIỆN TỬ</div>
-            <div>Mã định danh: <b>${record.code}</b></div>
+            <div style="margin-top:4px;font-weight:bold;">MÃ QR XÁC THỰC HỒ SƠ VHB IRIS</div>
+            <div>Mã định danh: <b>${record.code}</b> · <b>vhbiris.io.vn/xac-thuc</b></div>
           </td>
           <td style="width:55%;vertical-align:top;text-align:center;">
             <div style="font-weight:bold;font-size:12.5pt;">${signerTitle}</div>
@@ -1725,35 +1738,33 @@ export function CertificateAndDecisionModal({
     }
 
     if (docType === 'certificate') {
-      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Giay_Chung_Nhan_${record.code}</title><style>${commonCss}</style></head><body>
-        <div class="cert-frame">
-          ${nationalHeader}
-          <div class="title-main">GIẤY CHỨNG NHẬN</div>
-          <div class="subtitle">${
-            isM05
-              ? 'Thành tích Nghiên cứu Khoa học và Đổi mới Sáng tạo Sinh viên'
-              : 'Hoàn thành Đề tài / Nhiệm vụ Khoa học và Công nghệ'
-          }</div>
-          <p style="text-align:center;font-weight:bold;font-size:13.5pt;margin:8px 0;">HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC VICTORIA HÒA BÌNH</p>
-          <p style="text-align:center;margin:4px 0 14px;">Chứng nhận:</p>
-          <p><b>${isM05 ? 'Chủ nhiệm nhóm nghiên cứu:' : 'Chủ nhiệm đề tài:'}</b> ${formatPersonWithDegree(leader.academicDegree, leader.fullName)} ${leader.code ? `(Mã số: <b>${leader.code}</b>)` : ''} ${leader.studentClass ? `– Lớp: <b>${leader.studentClass}</b>` : ''}</p>
-          ${
-            otherMembers.length > 0
-              ? `<p><b>Thành viên tham gia:</b> ${otherMembers.map((m) => `${m.fullName}${m.code ? ` (${m.code})` : ''}`).join(', ')}</p>`
-              : ''
-          }
-          ${
-            supervisors.length > 0
-              ? `<p><b>Giảng viên hướng dẫn khoa học:</b> ${supervisors.map((s) => formatPersonWithDegree(s.academicDegree, s.fullName)).join(', ')}</p>`
-              : ''
-          }
-          <p><b>Đơn vị chuyên môn:</b> ${unitName}</p>
-          <p><b>Đã hoàn thành ${isM05 ? 'đề tài NCKH / dự án khởi nghiệp' : 'nhiệm vụ KHCN'}:</b> <i>“${record.titleVi}”</i> (Mã hồ sơ: <b>${record.code}</b> · Năm học: <b>${record.academicYear || '2026-2027'}</b>).</p>
-          <p><b>Kết quả nghiệm thu Hội đồng KHCN:</b> Điểm trung bình <b>${council.averageScore ?? '—'}/100</b> – Xếp loại: <b>${gradeText}</b>.</p>
-          ${awardLine ? `<p><b>Thành tích &amp; Giải thưởng đạt được:</b> <b>${awardLine}</b>.</p>` : ''}
-          ${footerWithQr('HIỆU TRƯỞNG')}
-        </div>
-      </body></html>`;
+      return buildPrintableMeritCertificateHtml({
+        code: record.code,
+        title: record.titleVi,
+        titleEn: record.titleEn || '',
+        unitName,
+        schoolName: 'Trường Đại học Victoria Hòa Bình',
+        academicYear: record.academicYear || '2026-2027',
+        leaderLabel: isM05 ? 'Sinh viên Chủ nhiệm' : 'Chủ nhiệm đề tài',
+        leaderName: formatPersonWithDegree(leader.academicDegree, leader.fullName),
+        identifierExtra: [
+          leader.code ? `Mã số: ${leader.code}` : '',
+          leader.studentClass ? `Lớp: ${leader.studentClass}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        coContributors: otherMembers.map((m) => m.fullName).filter(Boolean),
+        supervisors: supervisors
+          .map((s) => formatPersonWithDegree(s.academicDegree, s.fullName))
+          .filter(Boolean),
+        decisionNumber: decisionNo,
+        gradeCode: council.gradeCode || '',
+        gradeLabel: council.gradeLabel || '',
+        averageScore: council.averageScore ?? null,
+        awardsText: awardLine,
+        categoryKey: isM05 ? 'student_project' : 'lecturer_project',
+        certificateMeta: certMeta,
+      });
     }
 
     if (docType === 'minutes') {
@@ -1868,7 +1879,9 @@ export function CertificateAndDecisionModal({
             variant="outline"
             size="sm"
             leftIcon={ExternalLink}
-            onClick={() => window.open(`/xac-thuc/${encodeURIComponent(record.code)}`, '_blank')}
+            onClick={() =>
+              window.open(`/xac-thuc/${encodeURIComponent(certMeta.certificateSerial)}`, '_blank')
+            }
           >
             Mở Cổng Xác thực QR
           </Button>
@@ -1898,8 +1911,14 @@ export function CertificateAndDecisionModal({
             {
               key: 'certificate',
               icon: Award,
-              title: isM05 ? 'Giấy chứng nhận NCKH SV' : 'Giấy chứng nhận hoàn thành',
-              desc: 'Cấp cho Chủ nhiệm, Thành viên & GVHD',
+              title: certMeta.isMeritAward
+                ? isM05
+                  ? 'Giấy khen NCKH SV'
+                  : 'Giấy khen KH&CN'
+                : isM05
+                  ? 'Giấy chứng nhận NCKH SV'
+                  : 'Giấy chứng nhận hoàn thành',
+              desc: `Số hiệu: ${certMeta.certificateSerial}`,
             },
             {
               key: 'decision',
@@ -1947,7 +1966,41 @@ export function CertificateAndDecisionModal({
           })}
         </div>
 
-        {/* Bản xem trước trực quan ngay trong Modal (luôn giữ nền giấy trắng in ấn rõ nét ở cả Dark Mode) */}
+        {/* Bản xem trước trực quan ngay trong Modal (Tab Giấy khen hiển thị nguyên bản Bằng khen khung vàng kim; các văn bản khác giữ chuẩn A4 hành chính) */}
+        {docType === 'certificate' ? (
+          <div className="max-h-[60vh] overflow-y-auto pr-0.5">
+            <OfficialMeritCertificateView
+              code={record.code}
+              title={record.titleVi}
+              titleEn={record.titleEn || ''}
+              unitName={unitName}
+              schoolName="Trường Đại học Victoria Hòa Bình"
+              academicYear={record.academicYear || '2026-2027'}
+              leaderLabel={isM05 ? 'Sinh viên Chủ nhiệm' : 'Chủ nhiệm đề tài'}
+              leaderName={formatPersonWithDegree(leader.academicDegree, leader.fullName)}
+              identifierExtra={[
+                leader.code ? `Mã số: ${leader.code}` : '',
+                leader.studentClass ? `Lớp: ${leader.studentClass}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              coContributors={otherMembers.map((m) => m.fullName).filter(Boolean)}
+              supervisors={supervisors
+                .map((s) => formatPersonWithDegree(s.academicDegree, s.fullName))
+                .filter(Boolean)}
+              decisionNumber={decisionNo}
+              gradeCode={council.gradeCode || ''}
+              gradeLabel={council.gradeLabel || ''}
+              averageScore={council.averageScore ?? null}
+              awardsText={awardLine}
+              categoryKey={isM05 ? 'student_project' : 'lecturer_project'}
+              certificateMeta={certMeta}
+              isOfficiallyVerified={
+                record.status === 'da_nghiem_thu' || record.status === 'dang_thuc_hien'
+              }
+            />
+          </div>
+        ) : (
         <div className="rounded-2xl border border-border bg-white text-slate-900 p-5 sm:p-7 shadow-xs max-h-[58vh] overflow-y-auto space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center text-xs border-b border-slate-200 pb-3">
             <div>
@@ -2074,6 +2127,7 @@ export function CertificateAndDecisionModal({
             </div>
           </div>
         </div>
+        )}
       </div>
     </Modal>
   );

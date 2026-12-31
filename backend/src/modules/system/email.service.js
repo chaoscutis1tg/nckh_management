@@ -147,7 +147,12 @@ export function getEmailServiceStatus() {
   };
 }
 
-export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
+export function buildDeadlineReminderTemplate({
+  recipientName,
+  items = [],
+  baseUrl = env.publicBaseUrl || `https://${env.publicDomain}`,
+}) {
+  const portalUrl = String(baseUrl || 'https://vhbiris.io.vn').replace(/\/+$/, '');
   const rowsHtml = items
     .map((it) => {
       const badgeText =
@@ -167,11 +172,11 @@ export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
     })
     .join('');
 
-  const subject = `[NCKH VHB] Nhắc tiến độ nghiệm thu (${items.length} hồ sơ cần hoàn tất)`;
+  const subject = `[VHB IRIS] Nhắc tiến độ nghiệm thu (${items.length} hồ sơ cần hoàn tất)`;
   const text = [
     `Kính gửi ${recipientName || 'Thầy/Cô/Anh/Chị'},`,
     '',
-    'Hệ thống Quản lý Khoa học Công nghệ – Trường Đại học Victoria Hòa Bình trân trọng thông báo các hồ sơ sắp đến hạn hoặc quá hạn nghiệm thu:',
+    'Hệ thống VHB IRIS (Quản lý Nghiên cứu Khoa học, Đổi mới Sáng tạo & Xuất bản – Trường Đại học Victoria Hòa Bình) trân trọng thông báo các hồ sơ sắp đến hạn hoặc quá hạn nghiệm thu:',
     ...items.map(
       (it) =>
         `- [${it.code}] ${it.title} (Hạn: ${it.endDateFormatted} – ${
@@ -181,7 +186,7 @@ export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
         })`
     ),
     '',
-    `Vui lòng đăng nhập Hệ thống NCKH VHB (${env.clientUrl}) để cập nhật báo cáo tổng kết và minh chứng nghiệm thu.`,
+    `Vui lòng đăng nhập Hệ thống VHB IRIS (${portalUrl}) để cập nhật báo cáo tổng kết và minh chứng nghiệm thu.`,
     'Trân trọng,',
     'Phòng Quản lý Khoa học và Xuất bản – Trường ĐH Victoria Hòa Bình',
   ].join('\n');
@@ -189,12 +194,12 @@ export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:680px;margin:0 auto;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden;">
       <div style="background:#1C2766;color:#FFFFFF;padding:16px 20px;">
-        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.85;">Trường Đại học Victoria Hòa Bình · Phòng QLKH &amp; Xuất bản</div>
-        <h2 style="margin:6px 0 0;font-size:17px;">Thông báo Nhắc Tiến độ Nghiệm thu Hồ sơ KHCN</h2>
+        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.85;">VHB IRIS · Trường Đại học Victoria Hòa Bình · Phòng QLKH &amp; Xuất bản</div>
+        <h2 style="margin:6px 0 0;font-size:17px;">Thông báo Nhắc Tiến độ Nghiệm thu Hồ sơ KH&amp;CN</h2>
       </div>
       <div style="padding:20px;color:#1E293B;font-size:13.5px;line-height:1.6;">
         <p>Kính gửi <strong>${recipientName || 'Thầy/Cô / Anh/Chị'}</strong>,</p>
-        <p>Hệ thống Quản lý NCKH VHB ghi nhận <strong>${items.length}</strong> hồ sơ do Thầy/Cô/Nhóm phụ trách đang sắp đến hạn hoặc đã quá hạn nghiệm thu:</p>
+        <p>Hệ thống <strong>VHB IRIS</strong> ghi nhận <strong>${items.length}</strong> hồ sơ do Thầy/Cô/Nhóm phụ trách đang sắp đến hạn hoặc đã quá hạn nghiệm thu:</p>
         <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin:14px 0;">
           <thead>
             <tr style="background:#F1F5F9;color:#1E293B;">
@@ -206,7 +211,7 @@ export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
-        <p>Đề nghị Chủ nhiệm / Chủ biên truy cập cổng <a href="${env.clientUrl}" style="color:#3447A5;font-weight:700;">Hệ thống Quản lý NCKH VHB</a> để nộp hồ sơ nghiệm thu hoặc gửi đề nghị gia hạn đúng quy định.</p>
+        <p>Đề nghị Chủ nhiệm / Chủ biên truy cập cổng <a href="${portalUrl}" style="color:#3447A5;font-weight:700;">VHB IRIS (${portalUrl.replace(/^https?:\/\//i, '')})</a> để nộp hồ sơ nghiệm thu hoặc gửi đề nghị gia hạn đúng quy định.</p>
         <p style="margin-top:18px;font-size:12px;color:#64748B;">Trân trọng,<br/><strong>Phòng Quản lý Khoa học và Xuất bản – Trường Đại học Victoria Hòa Bình</strong></p>
       </div>
     </div>
@@ -215,7 +220,12 @@ export function buildDeadlineReminderTemplate({ recipientName, items = [] }) {
   return { subject, text, html };
 }
 
-export function buildDisbursementReminderTemplate({ recipientName, items = [] }) {
+export function buildDisbursementReminderTemplate({
+  recipientName,
+  items = [],
+  baseUrl = env.publicBaseUrl || `https://${env.publicDomain}`,
+}) {
+  const portalUrl = String(baseUrl || 'https://vhbiris.io.vn').replace(/\/+$/, '');
   const rowsHtml = items
     .map(
       (it) => `
@@ -227,7 +237,7 @@ export function buildDisbursementReminderTemplate({ recipientName, items = [] })
     )
     .join('');
 
-  const subject = `[NCKH VHB] Đề nghị xác nhận đã nhận kinh phí giải ngân (${items.length} đợt chi)`;
+  const subject = `[VHB IRIS] Đề nghị xác nhận đã nhận kinh phí giải ngân (${items.length} đợt chi)`;
   const text = [
     `Kính gửi ${recipientName || 'Chủ nhiệm đề tài'},`,
     '',
@@ -239,7 +249,7 @@ export function buildDisbursementReminderTemplate({ recipientName, items = [] })
         ).toLocaleString('vi-VN')} VNĐ`
     ),
     '',
-    `Vui lòng đăng nhập Hệ thống NCKH VHB (${env.clientUrl}) để bấm "Xác nhận đã nhận đủ tiền" hoặc phản hồi nếu có sai lệch.`,
+    `Vui lòng đăng nhập Hệ thống VHB IRIS (${portalUrl}) để bấm "Xác nhận đã nhận đủ tiền" hoặc phản hồi nếu có sai lệch.`,
     'Trân trọng,',
     'Phòng Quản lý Khoa học và Xuất bản – Trường ĐH Victoria Hòa Bình',
   ].join('\n');
@@ -247,7 +257,7 @@ export function buildDisbursementReminderTemplate({ recipientName, items = [] })
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:680px;margin:0 auto;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden;">
       <div style="background:#1C2766;color:#FFFFFF;padding:16px 20px;">
-        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.85;">Trường Đại học Victoria Hòa Bình · Giải ngân Kinh phí 2 Phía</div>
+        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.85;">VHB IRIS · Trường Đại học Victoria Hòa Bình · Giải ngân Kinh phí 2 Phía</div>
         <h2 style="margin:6px 0 0;font-size:17px;">Đề nghị Xác nhận Đã nhận Kinh phí Giải ngân NCKH</h2>
       </div>
       <div style="padding:20px;color:#1E293B;font-size:13.5px;line-height:1.6;">
@@ -263,7 +273,7 @@ export function buildDisbursementReminderTemplate({ recipientName, items = [] })
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
-        <p>Vui lòng đăng nhập <a href="${env.clientUrl}" style="color:#3447A5;font-weight:700;">Hệ thống Quản lý NCKH VHB</a> để xác nhận đã nhận tiền nhằm khép kín hồ sơ quyết toán.</p>
+        <p>Vui lòng đăng nhập <a href="${portalUrl}" style="color:#3447A5;font-weight:700;">VHB IRIS (${portalUrl.replace(/^https?:\/\//i, '')})</a> để xác nhận đã nhận tiền nhằm khép kín hồ sơ quyết toán.</p>
         <p style="margin-top:18px;font-size:12px;color:#64748B;">Trân trọng,<br/><strong>Phòng Quản lý Khoa học và Xuất bản – Trường Đại học Victoria Hòa Bình</strong></p>
       </div>
     </div>
@@ -278,11 +288,11 @@ export function buildPasswordResetOtpTemplate({
   otpCode,
   expiresInMinutes = 10,
 }) {
-  const subject = `[NCKH VHB] Mã xác thực đặt lại mật khẩu: ${otpCode}`;
+  const subject = `[VHB IRIS] Mã xác thực đặt lại mật khẩu: ${otpCode}`;
   const text = [
     `Kính gửi ${recipientName || username || 'Quý Thầy/Cô / Anh/Chị'},`,
     '',
-    `Hệ thống Quản lý Khoa học Công nghệ – Trường Đại học Victoria Hòa Bình nhận được yêu cầu đặt lại mật khẩu cho tài khoản "${username}".`,
+    `Hệ thống VHB IRIS – Trường Đại học Victoria Hòa Bình nhận được yêu cầu đặt lại mật khẩu cho tài khoản "${username}".`,
     `Mã xác thực OTP (6 chữ số) của bạn là: ${otpCode}`,
     `Thời hạn hiệu lực: ${expiresInMinutes} phút kể từ thời điểm gửi thư.`,
     '',
@@ -294,12 +304,12 @@ export function buildPasswordResetOtpTemplate({
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #CBD5E1;border-radius:14px;overflow:hidden;">
       <div style="background:linear-gradient(135deg,#141B45,#1C2766,#3447A5);color:#FFFFFF;padding:18px 22px;">
-        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.88;">Trường Đại học Victoria Hòa Bình · Hệ thống Quản lý NCKH</div>
+        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.88;">VHB IRIS · Trường Đại học Victoria Hòa Bình</div>
         <h2 style="margin:6px 0 0;font-size:18px;">Xác thực Đặt lại Mật khẩu Tài khoản</h2>
       </div>
       <div style="padding:22px;color:#1E293B;font-size:14px;line-height:1.6;">
         <p>Xin chào <strong>${recipientName || username}</strong>,</p>
-        <p>Hệ thống vừa nhận được yêu cầu khôi phục mật khẩu cho tài khoản <strong style="color:#1C2766;">${username}</strong>. Vui lòng nhập mã xác thực 6 chữ số dưới đây trên màn hình đặt lại mật khẩu:</p>
+        <p>Hệ thống <strong>VHB IRIS</strong> vừa nhận được yêu cầu khôi phục mật khẩu cho tài khoản <strong style="color:#1C2766;">${username}</strong>. Vui lòng nhập mã xác thực 6 chữ số dưới đây trên màn hình đặt lại mật khẩu:</p>
         <div style="margin:18px 0;padding:16px;border-radius:12px;background:#EEF1FB;border:1px dashed #3447A5;text-align:center;">
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#3447A5;font-weight:700;">Mã xác thực OTP của bạn</div>
           <div style="margin-top:6px;font-family:monospace;font-size:30px;font-weight:800;letter-spacing:8px;color:#141B45;">${otpCode}</div>

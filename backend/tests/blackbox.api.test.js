@@ -2255,3 +2255,175 @@ test('[Black-Box 17] Cổng Xác thực Mã QR Công khai (/api/public-verify), 
     });
   }
 });
+
+test('[Black-Box 18] Tra cứu Số hiệu Giấy khen hợp lệ chống giả mạo & Chuyên viên / Admin đặt lại mật khẩu cho Sinh viên và Nhân sự', async () => {
+  // 1. Tra cứu hồ sơ lấy Số hiệu Giấy khen (GK-VHB/2026/...) -> Tra cứu ngược trực tiếp bằng Số hiệu Giấy khen -> Chặn mã bị sửa Checksum (404)
+  const verifyByCode = await apiCall('/api/public-verify/DT-CNTT-2026-001');
+  assert.equal(verifyByCode.status, 200);
+  const serial = verifyByCode.json.data.certificateSerial;
+  const bookNo = verifyByCode.json.data.registryBookNo;
+  assert.match(serial, /^(GK-VHB|GCN-VHB)\/2026\/DTCNTT-001-[A-Z0-9]{2}$/);
+  assert.ok(bookNo.includes('/2026/'));
+
+  const verifyBySerial = await apiCall(`/api/public-verify/${encodeURIComponent(serial)}`);
+  assert.equal(verifyBySerial.status, 200);
+  assert.equal(verifyBySerial.json.data.code, 'DT-CNTT-2026-001');
+
+  const forgedSuffix = serial.endsWith('-AA') ? '-BB' : '-AA';
+  const forgedSerial = serial.replace(/-[A-Z0-9]{2}$/, forgedSuffix);
+  const verifyForged = await apiCall(`/api/public-verify/${encodeURIComponent(forgedSerial)}`);
+  assert.equal(verifyForged.status, 404, 'Số hiệu Giấy khen bị sửa Checksum phải bị từ chối 404');
+
+  // 2. Chuyên viên (staff) & Admin hỗ trợ đặt lại / cấp mật khẩu cho Sinh viên và Nhân sự quên mật khẩu không tự lấy lại được
+  const stuSearch = await apiCall('/api/people?personType=student&keyword=SV-CNTT-2026-001', {
+    role: 'staff',
+  });
+  assert.equal(stuSearch.status, 200);
+  const mainStudent = stuSearch.json.data.find((p) => p.code === 'SV-CNTT-2026-001');
+  assert.ok(mainStudent);
+
+  // Kiểm tra trạng thái tài khoản liên kết từ vai trò Chuyên viên
+  const accStatus = await apiCall(`/api/people/${mainStudent._id}/account-status`, {
+    role: 'staff',
+  });
+  assert.equal(accStatus.status, 200);
+  assert.ok(accStatus.json.data.account);
+  assert.equal(accStatus.json.data.canManagePassword, true);
+
+  // Trưởng khoa / Giảng viên / Sinh viên KHÔNG được phép gọi API đặt lại mật khẩu nhân sự (403)
+  const deanForbidden = await apiCall(`/api/people/${mainStudent._id}/reset-account-password`, {
+    method: 'POST',
+    role: 'faculty_leader',
+    body: { newPassword: 'HackerPassword123' },
+  });
+  assert.equal(deanForbidden.status, 403);
+
+  // Chuyên viên đặt lại mật khẩu mới cho Sinh viên -> Sinh viên đăng nhập ngay bằng Mã SV + mật khẩu mới
+  const staffResetStu = await apiCall(`/api/people/${mainStudent._id}/reset-account-password`, {
+    method: 'POST',
+    role: 'staff',
+    body: { newPassword: 'SvHoTro@2026' },
+  });
+  assert.equal(staffResetStu.status, 200);
+  assert.equal(staffResetStu.json.data.createdNewAccount, false);
+
+  const stuLoginNew = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'SV-CNTT-2026-001', password: 'SvHoTro@2026' },
+  });
+  assert.equal(stuLoginNew.status, 200);
+
+  // Khôi phục lại mật khẩu chuẩn Vhb@12345 và cập nhật cookie test cho sinhvien
+  await apiCall(`/api/people/${mainStudent._id}/reset-account-password`, {
+    method: 'POST',
+    role: 'admin',
+    body: { newPassword: 'Vhb@12345' },
+  });
+  const stuRelogin = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'SV-CNTT-2026-001', password: 'Vhb@12345' },
+  });
+  assert.equal(stuRelogin.status, 200);
+  cookiesByRole.student = ((stuRelogin.setCookie || [])[0] || '').split(';')[0];
+
+  // 3. Với Sinh viên trong danh sách 1.364 SV chưa từng có tài khoản User -> Chuyên viên đặt mật khẩu sẽ tự kích hoạt tài khoản mới (201)
+  const manyStudents = await apiCall('/api/people?personType=student&page=2&limit=20', {
+    role: 'staff',
+  });
+  const unprovisionedStu = manyStudents.json.data.find((p) => p.code !== 'SV-CNTT-2026-001');
+  if (unprovisionedStu) {
+    const provisionAndSetPw = await apiCall(
+      `/api/people/${unprovisionedStu._id}/reset-account-password`,
+      {
+        method: 'POST',
+        role: 'staff',
+        body: { newPassword: 'SvMoiCap@2026' },
+      }
+    );
+    assert.ok([200, 201].includes(provisionAndSetPw.status));
+    const loginNewlyActivated = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username: unprovisionedStu.code, password: 'SvMoiCap@2026' },
+    });
+    assert.equal(loginNewlyActivated.status, 200);
+    assert.equal(loginNewlyActivated.json.data.role, 'student');
+  }
+
+  // 4. Bảo vệ chống leo thang đặc quyền: Nếu một hồ sơ Person gắn với tài khoản Admin, Chuyên viên (staff) bị chặn 403 không được đổi mật khẩu Admin!
+  const adminUser = await User.findOne({ username: 'admin', deletedAt: null });
+  const tempAdminPersonRes = await apiCall('/api/people', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      personType: 'lecturer',
+      code: 'GV-ADMIN-GUARD-999',
+      fullName: 'Hồ sơ Liên kết Quản trị viên',
+      email: 'dovankhoa091@gmail.com',
+      isInternal: true,
+      isActive: true,
+    },
+  });
+  assert.equal(tempAdminPersonRes.status, 201);
+  const adminLinkedPersonId = tempAdminPersonRes.json.data._id;
+  assert.ok(adminUser);
+
+  const staffTryResetAdmin = await apiCall(
+    `/api/people/${adminLinkedPersonId}/reset-account-password`,
+    {
+      method: 'POST',
+      role: 'staff',
+      body: { newPassword: 'StaffHijack@123' },
+    }
+  );
+  assert.equal(
+    staffTryResetAdmin.status,
+    403,
+    'Chuyên viên tuyệt đối không được phép đổi mật khẩu của hồ sơ gắn với tài khoản Admin'
+  );
+});
+
+test('[Black-Box 19] Cấu hình Tên miền Chính thức vhbiris.io.vn, Định danh VHB IRIS & CORS HTTPS', async () => {
+  const healthRes = await apiCall('/api/health', {
+    headers: { Origin: 'https://vhbiris.io.vn' },
+  });
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.json.data.systemName, 'VHB IRIS');
+  assert.equal(healthRes.json.data.domain, 'vhbiris.io.vn');
+  assert.equal(healthRes.headers.get('access-control-allow-origin'), 'https://vhbiris.io.vn');
+  assert.equal(healthRes.headers.get('access-control-allow-credentials'), 'true');
+
+  const wwwHealthRes = await apiCall('/api/health', {
+    headers: { Origin: 'https://www.vhbiris.io.vn' },
+  });
+  assert.equal(wwwHealthRes.status, 200);
+  assert.equal(
+    wwwHealthRes.headers.get('access-control-allow-origin'),
+    'https://www.vhbiris.io.vn'
+  );
+
+  const pubCfg = await apiCall('/api/public-config');
+  assert.equal(pubCfg.status, 200);
+  assert.equal(pubCfg.json.data.systemName, 'VHB IRIS');
+  assert.equal(pubCfg.json.data.publicBaseUrl, 'https://vhbiris.io.vn');
+  assert.equal(pubCfg.json.data.publicDomain, 'vhbiris.io.vn');
+
+  // Kiểm tra validate định dạng URL tên miền trong PUT /api/system/settings (Zod trả 422)
+  const badUrlRes = await apiCall('/api/system/settings', {
+    method: 'PUT',
+    role: 'admin',
+    body: { publicBaseUrl: 'ftp://khong-hop-le' },
+  });
+  assert.equal(badUrlRes.status, 422);
+
+  const validSaveRes = await apiCall('/api/system/settings', {
+    method: 'PUT',
+    role: 'admin',
+    body: {
+      systemName: 'VHB IRIS',
+      publicBaseUrl: 'https://vhbiris.io.vn',
+    },
+  });
+  assert.equal(validSaveRes.status, 200);
+  assert.equal(validSaveRes.json.data.systemName, 'VHB IRIS');
+  assert.equal(validSaveRes.json.data.publicBaseUrl, 'https://vhbiris.io.vn');
+});

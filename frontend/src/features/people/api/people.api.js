@@ -10,6 +10,9 @@ export const peopleApi = {
   update: (id, payload) => httpClient.patch(`/people/${id}`, payload),
   softDelete: (id) => httpClient.delete(`/people/${id}`),
   restore: (id) => httpClient.post(`/people/${id}/restore`),
+  getAccountStatus: (id) => httpClient.get(`/people/${id}/account-status`),
+  resetAccountPassword: (id, newPassword) =>
+    httpClient.post(`/people/${id}/reset-account-password`, { newPassword }),
   buildExportUrl: (params = {}) => {
     const base = import.meta.env.VITE_API_BASE_URL || '/api';
     const qs = new URLSearchParams();

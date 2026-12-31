@@ -192,9 +192,11 @@ function buildModuleScopedMatches(user, yearOption = parseAcademicYearFilter('AL
 
 router.get('/health', (_req, res) => {
   sendSuccess(res, {
-    message: 'API Hệ thống Quản lý NCKH VHB đang hoạt động',
+    message: 'API Hệ thống VHB IRIS đang hoạt động',
     data: {
-      service: 'nckh-vhb-backend',
+      service: 'vhb-iris-backend',
+      systemName: 'VHB IRIS',
+      domain: 'vhbiris.io.vn',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       mongodb: getDbStatus(),

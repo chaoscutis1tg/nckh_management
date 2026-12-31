@@ -37,7 +37,7 @@ export default function AuthSplitLayout({ children }) {
 
           <div className="relative z-10 max-w-xl space-y-5 my-auto">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-300/85">
-              VICTORIA HÒA BÌNH · RESEARCH WORKSPACE
+              VHB IRIS · INTEGRATED RESEARCH &amp; INNOVATION SYSTEM
             </p>
 
             <h2 className="text-4xl xl:text-[44px] font-bold leading-[1.18] tracking-tight">
@@ -63,7 +63,7 @@ export default function AuthSplitLayout({ children }) {
           </div>
 
           <footer className="relative z-10 text-[11px] uppercase tracking-[0.16em] text-slate-300/70">
-            © VICTORIA HÒA BÌNH · QUẢN LÝ NGHIÊN CỨU KHOA HỌC
+            © VHB IRIS · VHBIRIS.IO.VN · ĐẠI HỌC VICTORIA HÒA BÌNH
           </footer>
         </aside>
       </div>

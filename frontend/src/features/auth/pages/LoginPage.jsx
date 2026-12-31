@@ -176,7 +176,7 @@ export default function LoginPage() {
 
         <div className="pt-1">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
-            KHÔNG GIAN LÀM VIỆC CỦA BẠN
+            VHB IRIS · KHÔNG GIAN LÀM VIỆC CỦA BẠN
           </p>
           <h1 className="text-[28px] font-bold text-heading mt-1 tracking-tight">
             Đăng nhập

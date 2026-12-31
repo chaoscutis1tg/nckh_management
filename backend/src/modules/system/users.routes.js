@@ -713,6 +713,16 @@ router.post(
 // ==================== CẤU HÌNH HỆ THỐNG ĐỘNG LƯU TRONG DATABASE ====================
 
 const updateSystemSettingsSchema = z.object({
+  systemName: z.string().trim().min(2).max(120).optional(),
+  publicBaseUrl: z
+    .string()
+    .trim()
+    .max(200)
+    .refine(
+      (v) => !v || /^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/.*)?$/.test(v),
+      'Tên miền chính thức phải bắt đầu bằng https:// hoặc http:// (VD: https://vhbiris.io.vn)'
+    )
+    .optional(),
   schoolName: z.string().trim().min(2).max(200).optional(),
   departmentName: z.string().trim().min(2).max(200).optional(),
   contactEmail: z.string().trim().max(160).optional(),
@@ -783,6 +793,8 @@ router.put(
       targetCode: 'GLOBAL_SETTINGS',
       summary: `${req.user.fullName} cập nhật Cấu hình Hệ thống trực tiếp trong Cơ sở dữ liệu`,
       changes: {
+        systemName: updated.systemName,
+        publicBaseUrl: updated.publicBaseUrl,
         currentAcademicYear: updated.currentAcademicYear,
         announcementEnabled: updated.announcementEnabled,
         maintenanceMode: updated.maintenanceMode,
@@ -813,11 +825,11 @@ router.post(
     const result = await sendSystemEmail({
       to: targetEmail,
       recipientName: req.user.fullName || 'Quản trị viên',
-      subject: '[NCKH VHB] Kiểm tra kết nối dịch vụ Email thông báo hệ thống',
-      text: 'Đây là thư kiểm tra kết nối từ bảng Cấu hình Hệ thống Quản lý NCKH VHB.',
+      subject: '[VHB IRIS] Kiểm tra kết nối dịch vụ Email thông báo hệ thống',
+      text: 'Đây là thư kiểm tra kết nối từ bảng Cấu hình Hệ thống VHB IRIS (https://vhbiris.io.vn).',
       html: `<div style="font-family:Arial,sans-serif;padding:18px;border:1px solid #CBD5E1;border-radius:12px;">
-        <h3 style="color:#1C2766;margin:0 0 8px;">Kết nối dịch vụ Email thông báo thành công</h3>
-        <p style="margin:0;color:#334155;font-size:13.5px;">Thư kiểm thử được gửi từ bảng <b>Cấu hình Hệ thống NCKH VHB</b> lúc ${new Date().toLocaleString('vi-VN')}.</p>
+        <h3 style="color:#1C2766;margin:0 0 8px;">Kết nối dịch vụ Email VHB IRIS thành công</h3>
+        <p style="margin:0;color:#334155;font-size:13.5px;">Thư kiểm thử được gửi từ bảng <b>Cấu hình Hệ thống VHB IRIS</b> (<code>${env.publicDomain}</code>) lúc ${new Date().toLocaleString('vi-VN')}.</p>
       </div>`,
       category: 'test_connection',
     });
@@ -924,6 +936,9 @@ router.get(
         healthScore: score,
         issues,
         environment: {
+          systemName: activeSettings.systemName || env.systemName,
+          publicDomain: env.publicDomain,
+          publicBaseUrl: activeSettings.publicBaseUrl || env.publicBaseUrl,
           nodeEnv: env.nodeEnv,
           nodeVersion: process.version,
           platform: `${os.type()} ${os.release()} (${os.arch()})`,

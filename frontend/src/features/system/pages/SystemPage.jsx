@@ -881,7 +881,7 @@ export default function SystemPage() {
             }}
           />
         </>
-      ) : (
+      ) : activeTab === 'storage' ? (
         <>
           {/* Khung Cronjob Sao lưu Tự động đúng 00:00 (12h đêm hằng ngày) */}
           <Card className="p-4 sm:px-5 border-primary/25 bg-gradient-to-r from-[#F4F6FE] via-white to-emerald-50/50 dark:from-[#162045] dark:via-[#121A36] dark:to-[#13292D] space-y-3">
@@ -1067,7 +1067,7 @@ export default function SystemPage() {
             }}
           />
         </>
-      )}
+      ) : null}
 
       {activeTab === 'settings' && <SystemSettingsPanel />}
 
@@ -1185,13 +1185,38 @@ export default function SystemPage() {
           </>
         }
       >
-        <PasswordInput
-          label="Mật khẩu mới"
-          required
-          value={newResetPw}
-          onChange={(e) => setNewResetPw(e.target.value)}
-          placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
-        />
+        <div className="space-y-3">
+          <PasswordInput
+            label="Mật khẩu mới"
+            required
+            value={newResetPw}
+            onChange={(e) => setNewResetPw(e.target.value)}
+            placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
+          />
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">Điền nhanh:</span>
+            {[
+              { label: 'Mặc định 123456', val: '123456' },
+              { label: 'Chuẩn Vhb@12345', val: 'Vhb@12345' },
+              ...(resetUser?.username && resetUser.username.length >= 6
+                ? [{ label: `Theo mã (${resetUser.username})`, val: resetUser.username }]
+                : []),
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => setNewResetPw(p.val)}
+                className={`px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                  newResetPw === p.val
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-card text-heading border-border hover:border-primary/40'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </Modal>
 
       {/* Xác nhận xóa mềm tài khoản */}

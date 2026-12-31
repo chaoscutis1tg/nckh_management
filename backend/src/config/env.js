@@ -25,6 +25,15 @@ export const env = {
   port: Number(process.env.PORT) || 3005,
   host: process.env.HOST || '0.0.0.0',
   nodeEnv: process.env.NODE_ENV || 'development',
+  systemName: process.env.SYSTEM_NAME || 'VHB IRIS',
+  publicDomain: process.env.PUBLIC_DOMAIN || 'vhbiris.io.vn',
+  publicBaseUrl:
+    process.env.PUBLIC_BASE_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? `https://${process.env.PUBLIC_DOMAIN || 'vhbiris.io.vn'}`
+      : String(process.env.CLIENT_URL || 'http://localhost:3005')
+          .split(',')[0]
+          .trim()),
   mongoUri:
     process.env.MONGODB_URI ||
     process.env.MONGO_URI ||
@@ -46,7 +55,7 @@ export const env = {
   smtpPass: process.env.SMTP_PASS || '',
   smtpFrom:
     process.env.SMTP_FROM ||
-    '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
+    '"VHB IRIS – Phòng QLKH & Xuất bản" <qlkh@vhbiris.io.vn>',
 };
 
 if (

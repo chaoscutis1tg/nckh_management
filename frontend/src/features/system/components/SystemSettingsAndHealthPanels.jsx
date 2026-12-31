@@ -64,6 +64,8 @@ export function SystemSettingsPanel() {
     if (settingsQuery.data?.data) {
       const d = settingsQuery.data.data;
       setForm({
+        systemName: d.systemName || 'VHB IRIS',
+        publicBaseUrl: d.publicBaseUrl || 'https://vhbiris.io.vn',
         schoolName: d.schoolName || '',
         departmentName: d.departmentName || '',
         contactEmail: d.contactEmail || '',
@@ -478,16 +480,33 @@ export function SystemSettingsPanel() {
           />
         </Card>
 
-        {/* KHỐI 3.5: THÔNG TIN ĐƠN VỊ CHỦ QUẢN & NĂM HỌC ĐIỀU HÀNH */}
+        {/* KHỐI 3.5: THÔNG TIN ĐỊNH DANH VHB IRIS, TÊN MIỀN & ĐƠN VỊ CHỦ QUẢN */}
         <Card className="p-4 sm:p-5 space-y-4">
-          <div className="flex items-center gap-2 border-b border-border pb-2.5">
-            <Building2 className="w-4 h-4 text-primary" />
-            <h3 className="text-sm font-bold text-heading">
-              Thông tin Đơn vị Chủ quản &amp; Năm học Điều hành Mặc định
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-primary" />
+              <h3 className="text-sm font-bold text-heading">
+                Định danh VHB IRIS, Tên miền &amp; Đơn vị Chủ quản
+              </h3>
+            </div>
+            <Badge variant="indigo">
+              {String(form.publicBaseUrl || 'https://vhbiris.io.vn').replace(/^https?:\/\//i, '')}
+            </Badge>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Input
+              label="Tên định danh Hệ thống"
+              value={form.systemName}
+              onChange={(e) => setForm((p) => ({ ...p, systemName: e.target.value }))}
+              placeholder="VHB IRIS"
+            />
+            <Input
+              label="Tên miền công khai chính thức (HTTPS)"
+              value={form.publicBaseUrl}
+              onChange={(e) => setForm((p) => ({ ...p, publicBaseUrl: e.target.value }))}
+              placeholder="https://vhbiris.io.vn"
+            />
             <Input
               label="Tên Cơ sở Giáo dục Đại học"
               value={form.schoolName}
@@ -668,6 +687,9 @@ export function SystemHealthMonitorPanel() {
               <h3 className="text-base font-bold text-heading">{statusMeta.label}</h3>
               <Badge variant={statusMeta.badgeVariant}>
                 Độ trễ CSDL: {dbInfo.pingMs !== null ? `${dbInfo.pingMs} ms` : '—'}
+              </Badge>
+              <Badge variant="indigo">
+                {envInfo.systemName || 'VHB IRIS'} · {envInfo.publicDomain || 'vhbiris.io.vn'}
               </Badge>
               {envInfo.maintenanceMode && (
                 <Badge variant="warning">Đang bật Chế độ Bảo trì</Badge>

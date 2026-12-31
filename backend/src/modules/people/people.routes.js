@@ -1,8 +1,14 @@
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
-import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import {
+  invalidateAuthUserCache,
+  requireAuth,
+  requirePermission,
+  requireRole,
+} from '../../shared/middlewares/auth.middleware.js';
 import {
   countAllPersonReferences,
   syncLinkedUsersWithPersonState,
@@ -18,6 +24,7 @@ import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Catalog } from '../catalogs/catalog.model.js';
 import { Unit } from '../catalogs/unit.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
+import { User } from '../system/user.model.js';
 import { Project } from '../projects/project.model.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
 import { Publication } from '../publications/publication.model.js';
@@ -794,6 +801,201 @@ router.post(
     });
 
     sendSuccess(res, { message: 'Đã khôi phục hồ sơ nhân sự.', data: restored });
+  })
+);
+
+// ================= HỖ TRỢ ADMIN & CHUYÊN VIÊN ĐẶT LẠI / CẤP MẬT KHẨU CHO SINH VIÊN & NHÂN SỰ =================
+
+async function findLinkedAccountForPerson(person) {
+  if (!person?._id) return null;
+  const safeUsername = String(person.code || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '-');
+  const safeEmail = String(person.email || '').trim().toLowerCase();
+
+  const clauses = [{ personId: person._id }];
+  if (safeUsername) clauses.push({ username: safeUsername });
+  if (safeEmail) clauses.push({ email: safeEmail });
+
+  return User.findOne({ $or: clauses });
+}
+
+router.get(
+  '/:id/account-status',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF),
+  asyncHandler(async (req, res) => {
+    const person = await personRepo.findByIdOrFail(req.params.id, {
+      populate: { path: 'unitId', select: 'code name' },
+      lean: true,
+    });
+
+    const linkedUser = await findLinkedAccountForPerson(person);
+    const activeLinked = linkedUser && !linkedUser.deletedAt ? linkedUser : null;
+    const isProtectedAdminAccount =
+      Boolean(activeLinked && activeLinked.role === ROLES.ADMIN) &&
+      req.user.role !== ROLES.ADMIN;
+
+    return sendSuccess(res, {
+      data: {
+        person: {
+          _id: person._id,
+          code: person.code,
+          fullName: person.fullName,
+          personType: person.personType,
+          email: person.email || '',
+          unitName: person.unitId?.name || person.externalOrganization || '',
+          studentClass: person.studentClass || '',
+          cohort: person.cohort || '',
+        },
+        account: activeLinked
+          ? {
+              _id: activeLinked._id,
+              username: activeLinked.username,
+              email: activeLinked.email || '',
+              role: activeLinked.role,
+              isActive: Boolean(activeLinked.isActive),
+              isLocked: Boolean(
+                activeLinked.lockedUntil && new Date(activeLinked.lockedUntil) > new Date()
+              ),
+              lastLoginAt: activeLinked.lastLoginAt || null,
+            }
+          : null,
+        canManagePassword: !isProtectedAdminAccount,
+      },
+    });
+  })
+);
+
+const staffResetPersonPasswordSchema = z.object({
+  newPassword: z
+    .string()
+    .min(6, 'Mật khẩu mới tối thiểu 6 ký tự')
+    .max(100, 'Mật khẩu tối đa 100 ký tự'),
+});
+
+router.post(
+  '/:id/reset-account-password',
+  requireAuth,
+  requireRole(ROLES.ADMIN, ROLES.STAFF),
+  validate({ body: staffResetPersonPasswordSchema }),
+  asyncHandler(async (req, res) => {
+    const person = await personRepo.findByIdOrFail(req.params.id, {
+      populate: { path: 'unitId', select: 'code name' },
+      lean: true,
+    });
+
+    if (person.deletedAt) {
+      throw new ApiError(
+        400,
+        'Hồ sơ nhân sự này đang bị xóa mềm. Vui lòng khôi phục hồ sơ trước khi cấp hoặc đặt lại mật khẩu.'
+      );
+    }
+
+    const linkedUser = await findLinkedAccountForPerson(person);
+
+    // Chặn leo thang đặc quyền: Chuyên viên (staff) tuyệt đối không được phép đổi mật khẩu của Quản trị viên (admin)
+    if (linkedUser && linkedUser.role === ROLES.ADMIN && req.user.role !== ROLES.ADMIN) {
+      throw new ApiError(
+        403,
+        'Chuyên viên chỉ được phép hỗ trợ đặt lại mật khẩu cho Sinh viên, Giảng viên và Nhân sự các Khoa — không được thay đổi tài khoản Quản trị viên.'
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    const personLabel = PERSON_TYPE_LABELS[person.personType] || 'Nhân sự';
+
+    if (linkedUser) {
+      linkedUser.passwordHash = passwordHash;
+      linkedUser.personId = linkedUser.personId || person._id;
+      linkedUser.unitId = linkedUser.unitId || person.unitId?._id || person.unitId || null;
+      linkedUser.isActive = true;
+      linkedUser.deletedAt = null;
+      linkedUser.deletedBy = null;
+      linkedUser.failedLoginAttempts = 0;
+      linkedUser.lockedUntil = null;
+      linkedUser.passwordResetOtpHash = '';
+      linkedUser.passwordResetExpiresAt = null;
+      linkedUser.passwordResetAttempts = 0;
+      linkedUser.sessionVersion = (linkedUser.sessionVersion || 1) + 1;
+      linkedUser.updatedBy = req.user.sub;
+      await linkedUser.save();
+      invalidateAuthUserCache(linkedUser._id);
+
+      await recordAudit(req, {
+        action: 'RESET_PASSWORD',
+        module: 'M03',
+        targetId: linkedUser._id,
+        targetCode: person.code,
+        summary: `${req.user.fullName} đặt lại mật khẩu & mở khóa tài khoản đăng nhập (${linkedUser.username}) cho ${personLabel} ${person.fullName} (${person.code})`,
+      });
+
+      return sendSuccess(res, {
+        message: `Đã đặt lại mật khẩu mới cho ${personLabel} "${person.fullName}" (${person.code}). Người dùng có thể đăng nhập ngay bằng Mã số hoặc Email.`,
+        data: {
+          createdNewAccount: false,
+          username: linkedUser.username,
+          personCode: person.code,
+          email: linkedUser.email || person.email || '',
+          role: linkedUser.role,
+          fullName: person.fullName,
+        },
+      });
+    }
+
+    // Nếu Sinh viên / Giảng viên chưa có tài khoản User trong M01 -> tự động khởi tạo tài khoản liên kết & gán mật khẩu ngay
+    let baseUsername = String(person.code || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '-');
+    if (!baseUsername || baseUsername.length < 3) {
+      baseUsername = `vhb-${String(person._id).slice(-8)}`;
+    }
+    if (await User.exists({ username: baseUsername })) {
+      baseUsername = `${baseUsername}-${String(person._id).slice(-4)}`;
+    }
+
+    const cleanEmail = String(person.email || '').trim().toLowerCase();
+    const emailTaken = cleanEmail ? await User.exists({ email: cleanEmail }) : true;
+    const assignedRole =
+      person.personType === 'student' ? ROLES.STUDENT : ROLES.LECTURER;
+
+    const createdUser = await User.create({
+      username: baseUsername,
+      passwordHash,
+      fullName: person.fullName,
+      email: !emailTaken ? cleanEmail : '',
+      phone: person.phone || '',
+      role: assignedRole,
+      unitId: person.unitId?._id || person.unitId || null,
+      personId: person._id,
+      isActive: true,
+      sessionVersion: 1,
+      createdBy: req.user.sub,
+      updatedBy: req.user.sub,
+    });
+
+    await recordAudit(req, {
+      action: 'RESET_PASSWORD',
+      module: 'M03',
+      targetId: createdUser._id,
+      targetCode: person.code,
+      summary: `${req.user.fullName} kích hoạt tài khoản (${createdUser.username}) và cấp mật khẩu mới cho ${personLabel} ${person.fullName} (${person.code})`,
+    });
+
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: `Đã kích hoạt tài khoản và cấp mật khẩu mới cho ${personLabel} "${person.fullName}" (${person.code}).`,
+      data: {
+        createdNewAccount: true,
+        username: createdUser.username,
+        personCode: person.code,
+        email: createdUser.email || person.email || '',
+        role: createdUser.role,
+        fullName: person.fullName,
+      },
+    });
   })
 );
 

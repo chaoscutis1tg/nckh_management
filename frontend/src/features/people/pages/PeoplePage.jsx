@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Pencil, Trash2, RotateCcw, Sparkles, ExternalLink, Printer } from 'lucide-react';
+import { Plus, Pencil, Trash2, RotateCcw, Sparkles, ExternalLink, Printer, KeyRound } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -30,6 +30,7 @@ import { useAuthStore } from '../../../stores/auth.store.js';
 import { toast } from '../../../stores/toast.store.js';
 import { catalogsApi } from '../../catalogs/api/catalogs.api.js';
 import { peopleApi } from '../api/people.api.js';
+import { PersonPasswordResetModal } from '../components/PersonPasswordResetModal.jsx';
 import { ScientificCvModal } from '../components/ScientificCvModal.jsx';
 
 const PERSON_TYPE_TABS = [
@@ -78,6 +79,8 @@ export default function PeoplePage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const isAdmin = useAuthStore((s) => s.isAdmin());
+  const isStaff = useAuthStore((s) => s.isStaff());
+  const canManageAccountPassword = isAdmin || isStaff;
   const canWrite = useAuthStore((s) => s.canWriteRecords());
   const canFilterByUnit = useAuthStore((s) => s.canFilterByUnit());
   const canExport = useAuthStore((s) => s.canExportReports());
@@ -98,6 +101,7 @@ export default function PeoplePage() {
   const [editingPerson, setEditingPerson] = useState(null);
   const [detailPerson, setDetailPerson] = useState(null);
   const [cvPersonId, setCvPersonId] = useState(null);
+  const [passwordResetPerson, setPasswordResetPerson] = useState(null);
   const [deletingPerson, setDeletingPerson] = useState(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [suggestingCode, setSuggestingCode] = useState(false);
@@ -438,9 +442,19 @@ export default function PeoplePage() {
               type="button"
               onClick={() => setCvPersonId(r._id)}
               title="Xuất Phiếu Lý lịch Khoa học & Xác nhận Giờ NCKH (PDF / Word)"
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent-soft"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent-soft cursor-pointer"
             >
               <Printer className="w-4 h-4" />
+            </button>
+          )}
+          {canManageAccountPassword && !r.deletedAt && (
+            <button
+              type="button"
+              onClick={() => setPasswordResetPerson(r)}
+              title="Cấp / Đặt lại mật khẩu đăng nhập cho Sinh viên hoặc Nhân sự này"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/15 cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
             </button>
           )}
           {canWrite &&
@@ -478,7 +492,6 @@ export default function PeoplePage() {
   return (
     <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
-        code="M03 · F07"
         title={
           isFacultyLeader
             ? `Đội ngũ Giảng viên & Sinh viên NCKH – ${user?.unit?.name || 'Khoa'}`
@@ -858,6 +871,16 @@ export default function PeoplePage() {
                 Lý lịch KH (PDF/Word)
               </Button>
             )}
+            {canManageAccountPassword && detailPerson && !detailPerson.deletedAt && (
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={KeyRound}
+                onClick={() => setPasswordResetPerson(detailPerson)}
+              >
+                Đặt lại mật khẩu
+              </Button>
+            )}
             {canWrite && detailPerson && !detailPerson.deletedAt && (
               <Button
                 variant="secondary"
@@ -1000,6 +1023,12 @@ export default function PeoplePage() {
         open={Boolean(cvPersonId)}
         personId={cvPersonId}
         onClose={() => setCvPersonId(null)}
+      />
+
+      <PersonPasswordResetModal
+        open={Boolean(passwordResetPerson)}
+        person={passwordResetPerson}
+        onClose={() => setPasswordResetPerson(null)}
       />
 
       <ExcelImportModal

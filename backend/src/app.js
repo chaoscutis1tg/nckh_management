@@ -113,10 +113,21 @@ app.use((_req, res, next) => {
   next();
 });
 
+const normalizedDomain = String(env.publicDomain || 'vhbiris.io.vn')
+  .replace(/^https?:\/\//i, '')
+  .replace(/\/+$/, '')
+  .trim();
+
 const allowedOrigins = new Set(
-  String(env.clientUrl || '')
-    .split(',')
-    .map((s) => s.trim())
+  [
+    ...String(env.clientUrl || '').split(','),
+    env.publicBaseUrl,
+    `https://${normalizedDomain}`,
+    `https://www.${normalizedDomain}`,
+    'https://vhbiris.io.vn',
+    'https://www.vhbiris.io.vn',
+  ]
+    .map((s) => String(s || '').trim().replace(/\/+$/, ''))
     .filter(Boolean)
 );
 

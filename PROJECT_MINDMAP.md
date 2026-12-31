@@ -1,6 +1,6 @@
-# Bản đồ Tư duy Kiến trúc (Project Mindmap) – Phần mềm Quản lý NCKH VHB
+# Bản đồ Tư duy Kiến trúc (Project Mindmap) – Hệ thống VHB IRIS (`vhbiris.io.vn`)
 
-> **Dành cho AI Agent**: Đọc tệp này đầu tiên để nắm toàn bộ cấu trúc dự án trong **1 lần đọc**, đi thẳng tới tệp cần sửa mà không cần quét thư mục hay đọc lặp lại các module khác.
+> **Dành cho AI Agent**: Đọc tệp này đầu tiên để nắm toàn bộ cấu trúc dự án **VHB IRIS** (*Integrated Research & Innovation System* – Tên miền chính thức: `https://vhbiris.io.vn`) trong **1 lần đọc**, đi thẳng tới tệp cần sửa mà không cần quét thư mục hay đọc lặp lại các module khác.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
 | **DASH** | Tổng quan, Đối sánh 5 Năm, Cảnh báo Định mức & Nhắc hạn Email SMTP (UC14) | `/` | `dashboard/pages/DashboardPage.jsx` | `system/system.routes.js`, `system/email.service.js` (`/dashboard/summary`, `/dashboard/analytics`, `/notifications/*`) | Tổng hợp `$facet` đa bảng | Hoàn thành |
 | **M01** | Hệ thống, Cấu hình Động (DB), Giám sát Sức khỏe (`Health Monitor`), Auth tức thì (`sessionVersion`), Cấp tài khoản hàng loạt, Hoàn tác `Ctrl+Z`, Khôi phục Backup & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx`, `system/components/SystemSettingsAndHealthPanels.jsx` | `system/auth.routes.js`, `system/users.routes.js` (`/system/settings`, `/system/health-monitor`), `system/systemSetting.service.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `systemSetting.model.js` (`systemsettings`), `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
 | **M02** | Đơn vị & Danh mục chuẩn | `/danh-muc` | `catalogs/pages/CatalogsPage.jsx` | `catalogs/catalogs.routes.js` | `unit.model.js` (`units`), `catalog.model.js` (`catalogs`) | Hoàn thành |
-| **M03** | Hồ sơ Nhân sự & Chuyên gia (**F07**) | `/ho-so-nhan-su` | `people/pages/PeoplePage.jsx` | `people/people.routes.js` | `person.model.js` (`people`: `lecturer`, `expert`, `student`) | Hoàn thành |
+| **M03** | Hồ sơ Nhân sự, Chuyên gia & Hỗ trợ Cấp/Đặt lại Mật khẩu SV/GV (**F07**) | `/ho-so-nhan-su` | `people/pages/PeoplePage.jsx`, `people/components/PersonPasswordResetModal.jsx` | `people/people.routes.js` (`/:id/account-status`, `/:id/reset-account-password`) | `person.model.js` (`people`: `lecturer`, `expert`, `student`) | Hoàn thành |
 | **M04** | Đề tài NCKH Giảng viên + Hợp đồng/Thuyết minh/Đối ứng/Gia hạn + Duyệt chi 2 phía (**F01**, UC11) | `/de-tai` | `projects/pages/ProjectsPage.jsx`, `projects/components/DisbursementWorkspace.jsx` | `projects/projects.routes.js`, `disbursements/disbursements.routes.js` | `project.model.js` (`projects`), `disbursement.model.js` (`disbursements`) | Hoàn thành |
 | **M05** | Đề tài NCKH Sinh viên + Khởi nghiệp SV + Duyệt chi 2 phía (**F02**, UC11) | `/nckh-sinh-vien` | `student-projects/pages/StudentProjectsPage.jsx` | `student-projects/studentProjects.routes.js`, `disbursements/disbursements.routes.js` | `studentProject.model.js` (`studentprojects`), `disbursements` | Hoàn thành |
 | **M06** | Công bố Khoa học (**F03**) | `/cong-bo` | `publications/pages/PublicationsPage.jsx` | `publications/publications.routes.js` | `publication.model.js` (`publications` discriminator: `journal`, `proceeding`) | Hoàn thành |
@@ -53,7 +53,7 @@ flowchart LR
 | **M10** | Văn bản Quản lý 4 cấp (**F09**) | `/van-ban` | `documents/pages/DocumentsPage.jsx` | `documents/documents.routes.js` | `document.model.js` (`officialdocuments`) | Hoàn thành |
 | **M11** | Quy đổi Điểm/Giờ & Báo cáo Excel (UC12–14) | `/quy-doi-bao-cao` | `conversions/pages/ConversionsPage.jsx` | `conversions/conversions.routes.js`, `conversion.engine.js` | `conversionRule.model.js` (`conversionrules`), `conversionResult.model.js` (`conversionresults`) | Hoàn thành |
 | **UC08** | Tệp Minh chứng & Đa phương tiện (`<=25MB`) | *(Nhúng trong Drawer M03–M10)* | `components/shared/EvidenceManager.jsx` | `attachments/attachment.routes.js` | `attachment.model.js` (`attachments`) | Hoàn thành |
-| **VERIFY** | Cổng Tra cứu & Xác thực Mã QR Công khai (Không cần đăng nhập, chuẩn NĐ 13/2023) | `/xac-thuc`, `/xac-thuc/:code` | `verification/pages/PublicVerifyPage.jsx` | `system/verification.service.js`, `system/system.routes.js` (`/public-verify/:code`) | Tra cứu liên bảng (`projects`, `studentprojects`, `publications`, `teachingmaterials`, `ipassets`, `officialdocuments`) | Hoàn thành |
+| **VERIFY** | Cổng Tra cứu Giấy khen / Giấy chứng nhận Khung Vàng Kim & Xác thực Mã QR Công khai (`Số hiệu GK-VHB/...` có Checksum chống giả mạo + `Số vào sổ SĐK`) | `/xac-thuc`, `/xac-thuc/:code` | `verification/pages/PublicVerifyPage.jsx`, `components/shared/OfficialMeritCertificateView.jsx` | `system/verification.service.js`, `shared/utils/certificateSerial.js` (`/public-verify/:code`) | Tra cứu liên bảng (`projects`, `studentprojects`, `publications`, `teachingmaterials`, `ipassets`, `officialdocuments`) | Hoàn thành |
 | **KIT** | Thư viện UI & Trình diễn Media | `/ui-kit` | `ui-kit/pages/UiKitShowcasePage.jsx` | — | — | Hoàn thành |
 
 ---

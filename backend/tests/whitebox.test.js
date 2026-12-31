@@ -78,6 +78,10 @@ import {
   loadProposalDraft,
   saveProposalDraft,
 } from '../../frontend/src/lib/proposalDraftStorage.js';
+import {
+  buildOfficialCertificateMeta,
+  parseCertificateSerialLookup,
+} from '../src/shared/utils/certificateSerial.js';
 
 // ==================== KIỂM THỬ HỘP TRẮNG (WHITE-BOX TESTING) ====================
 
@@ -929,4 +933,41 @@ test('[White-Box 14] Proposal Intelligence (5-Year Topic Similarity & Submission
 
   assert.match(formatRemainingDurationVN(3 * 24 * 3600 * 1000 + 5 * 3600 * 1000), /3 ngày 5 giờ/);
   assert.match(formatRemainingDurationVN(0), /hết thời hạn/i);
+});
+
+test('[White-Box 15] Official Merit Certificate Serial & Registry Number Generator + Anti-Forgery Checksum', () => {
+  // 1. Hồ sơ đạt Xuất sắc / Giải thưởng -> Sinh Số hiệu GIẤY KHEN (GK-VHB/YYYY/...)
+  const merit = buildOfficialCertificateMeta({
+    code: 'DT-CNTT-2026-001',
+    academicYear: '2026-2027',
+    gradeCode: 'xuat_sac',
+    gradeLabel: 'Xuất sắc',
+  });
+  assert.equal(merit.isMeritAward, true);
+  assert.equal(merit.honorHeading, 'GIẤY KHEN');
+  assert.match(merit.certificateSerial, /^GK-VHB\/2026\/DTCNTT-001-[A-Z0-9]{2}$/);
+  assert.equal(merit.registryBookNo, '001/2026/SĐK-KT&KHCN-CNTT');
+
+  // 2. Hồ sơ nghiệm thu mức Đạt / Trung bình không có giải -> Sinh Số hiệu GIẤY CHỨNG NHẬN (GCN-VHB/YYYY/...)
+  const cert = buildOfficialCertificateMeta({
+    code: 'SV-KTQT-2025-018',
+    academicYear: '2025-2026',
+    gradeCode: 'trung_binh',
+    gradeLabel: 'Đạt',
+  });
+  assert.equal(cert.isMeritAward, false);
+  assert.equal(cert.honorHeading, 'GIẤY CHỨNG NHẬN');
+  assert.match(cert.certificateSerial, /^GCN-VHB\/2025\/SVKTQT-018-[A-Z0-9]{2}$/);
+
+  // 3. Giải mã ngược từ Số hiệu Giấy khen & phát hiện sửa giả mạo 2 ký tự Checksum
+  const parsedOk = parseCertificateSerialLookup(merit.certificateSerial);
+  assert.ok(parsedOk);
+  assert.equal(parsedOk.candidateRecordCode, 'DT-CNTT-2026-001');
+  assert.equal(parsedOk.checksumValid, true);
+
+  const badChecksum = merit.checksum === 'AA' ? 'BB' : 'AA';
+  const forgedSerial = merit.certificateSerial.replace(/-[A-Z0-9]{2}$/, `-${badChecksum}`);
+  const parsedForged = parseCertificateSerialLookup(forgedSerial);
+  assert.ok(parsedForged);
+  assert.equal(parsedForged.checksumValid, false);
 });

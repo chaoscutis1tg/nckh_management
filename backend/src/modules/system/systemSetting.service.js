@@ -8,6 +8,8 @@ export const MASKED_SECRET_PLACEHOLDER = '••••••••';
 
 const DEFAULT_RUNTIME_SETTINGS = {
   key: 'global',
+  systemName: env.systemName || 'VHB IRIS',
+  publicBaseUrl: `https://${env.publicDomain || 'vhbiris.io.vn'}`,
   schoolName: 'Trường Đại học Victoria Hòa Bình',
   departmentName: 'Phòng Quản lý Khoa học và Xuất bản',
   contactEmail: 'dovankhoa091@gmail.com',
@@ -43,7 +45,7 @@ const DEFAULT_RUNTIME_SETTINGS = {
   smtpPass: env.smtpPass || '',
   smtpFrom:
     env.smtpFrom ||
-    '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
+    '"VHB IRIS – Phòng QLKH & Xuất bản" <qlkh@vhbiris.io.vn>',
 };
 
 let cachedSettings = null;
@@ -80,6 +82,13 @@ export async function getRuntimeSettings({ forceRefresh = false } = {}) {
       ...DEFAULT_RUNTIME_SETTINGS,
       ...(doc || {}),
     };
+    if (!String(merged.systemName || '').trim()) {
+      merged.systemName = DEFAULT_RUNTIME_SETTINGS.systemName;
+    }
+    if (!String(merged.publicBaseUrl || '').trim()) {
+      merged.publicBaseUrl = DEFAULT_RUNTIME_SETTINGS.publicBaseUrl;
+    }
+    merged.publicBaseUrl = String(merged.publicBaseUrl).trim().replace(/\/+$/, '');
     // Nếu trong CSDL chưa điền SMTP nhưng tệp .env có cấu hình SMTP thì tự động kế thừa từ .env
     if (!String(merged.smtpHost || '').trim() && String(env.smtpHost || '').trim()) {
       merged.smtpHost = env.smtpHost;
@@ -100,6 +109,11 @@ export async function getRuntimeSettings({ forceRefresh = false } = {}) {
 export async function getPublicSettingsView() {
   const s = await getRuntimeSettings();
   return {
+    systemName: s.systemName || DEFAULT_RUNTIME_SETTINGS.systemName,
+    publicBaseUrl: s.publicBaseUrl || DEFAULT_RUNTIME_SETTINGS.publicBaseUrl,
+    publicDomain: String(s.publicBaseUrl || DEFAULT_RUNTIME_SETTINGS.publicBaseUrl)
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, ''),
     schoolName: s.schoolName,
     departmentName: s.departmentName,
     contactEmail: s.contactEmail,

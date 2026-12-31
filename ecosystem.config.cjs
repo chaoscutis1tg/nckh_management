@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'nckh-vhb-production',
+      name: 'vhb-iris-production',
       script: './backend/src/server.js',
       instances: 1,
       exec_mode: 'fork',
@@ -12,6 +12,10 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 3005,
         HOST: '0.0.0.0',
+        SYSTEM_NAME: 'VHB IRIS',
+        PUBLIC_DOMAIN: 'vhbiris.io.vn',
+        PUBLIC_BASE_URL: 'https://vhbiris.io.vn',
+        CLIENT_URL: 'https://vhbiris.io.vn,https://www.vhbiris.io.vn',
         SERVE_STATIC: 'true',
         COOKIE_SECURE: 'auto',
         BACKUP_CRON_ENABLED: 'true',

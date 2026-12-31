@@ -1,3 +1,7 @@
+import {
+  buildOfficialCertificateMeta,
+  parseCertificateSerialLookup,
+} from '../../shared/utils/certificateSerial.js';
 import { formatPersonWithDegree } from '../../shared/utils/personFormat.js';
 import { IpAsset } from '../ip-events/ipAsset.model.js';
 import { OfficialDocument } from '../documents/document.model.js';
@@ -66,12 +70,10 @@ const AWARD_LABELS = {
 function sanitizeLookupToken(rawInput = '') {
   let text = String(rawInput || '').trim();
   if (!text) return '';
-  // Nếu người dùng dán nguyên chuỗi VHB-VERIFY|CODE|... từ máy quét QR cũ thì tự bóc đúng mã hồ sơ
   if (text.toUpperCase().startsWith('VHB-VERIFY|')) {
     const parts = text.split('|');
     if (parts[1]) text = parts[1].trim();
   }
-  // Nếu người dùng dán nguyên đường link /xac-thuc/CODE thì tự tách phần mã ở cuối
   const urlMatch = text.match(/\/xac-thuc\/([^?#\s]+)/i);
   if (urlMatch?.[1]) {
     try {
@@ -83,16 +85,55 @@ function sanitizeLookupToken(rawInput = '') {
   return text.slice(0, 80);
 }
 
+function attachCertificateFields(baseRecord, extra = {}) {
+  const certMeta = buildOfficialCertificateMeta({
+    code: baseRecord.code,
+    academicYear: baseRecord.academicYear,
+    gradeCode: extra.gradeCode || '',
+    gradeLabel: baseRecord.gradeLabel || '',
+    awardsText: baseRecord.awardsText || '',
+    awards: extra.awards || null,
+    categoryKey: baseRecord.categoryKey,
+  });
+  return {
+    ...baseRecord,
+    certificateSerial: certMeta.certificateSerial,
+    registryBookNo: certMeta.registryBookNo,
+    certificateMeta: certMeta,
+  };
+}
+
+function matchesSerialConstraint(resultRecord, parsedSerial) {
+  if (!parsedSerial) return true;
+  if (!parsedSerial.checksumValid) return false;
+  // Đảm bảo tiền tố GK-VHB / GCN-VHB khớp đúng loại văn bằng thực tế của hồ sơ
+  const actualSerial = resultRecord?.certificateMeta?.certificateSerial || '';
+  if (parsedSerial.providedChecksum) {
+    const normalizedInputSerial = `${parsedSerial.docPrefix}/${parsedSerial.year}/${parsedSerial.recPrefix}${parsedSerial.unitSegment}-${parsedSerial.seq}-${parsedSerial.providedChecksum}`;
+    return actualSerial === normalizedInputSerial;
+  }
+  return actualSerial.startsWith(
+    `${parsedSerial.docPrefix}/${parsedSerial.year}/${parsedSerial.recPrefix}${parsedSerial.unitSegment}-${parsedSerial.seq}`
+  );
+}
+
 /**
- * Tra cứu & Xác thực Công khai Hồ sơ KHCN qua Mã QR / Mã Hồ sơ / Số Quyết định / Số Hợp đồng / Số Văn bằng / DOI / ISBN.
- * Tuân thủ nghiêm Nghị định 13/2023/NĐ-CP:
- * - TUYỆT ĐỐI KHÔNG trả về kinh phí, số tiền giải ngân, email, số điện thoại, STK ngân hàng hoặc ghi chú nội bộ.
- * - Chỉ hiển thị thông tin học thuật và tình trạng pháp lý công khai phục vụ đối chiếu văn bằng/chứng nhận thật - giả.
+ * Tra cứu & Xác thực Công khai Hồ sơ KHCN qua Số hiệu Giấy khen (`GK-VHB/...`), Số hiệu GCN (`GCN-VHB/...`),
+ * Mã Hồ sơ, Số Quyết định, Số Hợp đồng, Số Văn bằng, DOI hoặc ISBN.
+ * Tuân thủ nghiêm Nghị định 13/2023/NĐ-CP: ẩn tuyệt đối kinh phí, số tiền giải ngân, SĐT, Email và STK ngân hàng.
  */
 export async function verifyPublicRecordByCode(rawCode = '') {
-  const token = sanitizeLookupToken(rawCode);
+  let token = sanitizeLookupToken(rawCode);
   if (!token || token.length < 3) {
     return null;
+  }
+
+  const parsedSerial = parseCertificateSerialLookup(token);
+  if (parsedSerial) {
+    if (!parsedSerial.checksumValid) {
+      return null;
+    }
+    token = parsedSerial.candidateRecordCode;
   }
 
   const upper = token.toUpperCase();
@@ -135,36 +176,40 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       proj.proposalWorkflow?.officialDecisionNo ||
       '';
 
-    return {
-      found: true,
-      categoryKey: 'lecturer_project',
-      recordTypeLabel:
-        proj.recordCategory === 'nhiem_vu'
-          ? 'Nhiệm vụ KH&CN Đặt hàng (Giảng viên)'
-          : 'Đề tài Nghiên cứu Khoa học Giảng viên',
-      code: proj.code,
-      title: proj.titleVi,
-      titleEn: proj.titleEn || '',
-      unitName: proj.unitId?.name || leader.unitName || issuer.schoolName,
-      academicYear: proj.academicYear || '—',
-      levelOrVenue: proj.level || 'Cấp Trường',
-      field: proj.field || '',
-      status: proj.status,
-      statusLabel: PROJECT_STATUS_LABELS[proj.status] || proj.status,
-      isOfficiallyVerified:
-        proj.status === 'da_nghiem_thu' || proj.status === 'dang_thuc_hien',
-      leaderLabel: 'Chủ nhiệm đề tài',
-      leaderName: formatPersonWithDegree(leader.academicDegree, leader.fullName) || '—',
-      coContributors: coMembers,
-      supervisors: [],
-      decisionNumber: decisionNo,
-      contractNumber: proj.contractNumber || '',
-      gradeLabel: proj.councilEvaluation?.gradeLabel || '',
-      averageScore: proj.councilEvaluation?.averageScore ?? null,
-      awardsText: '',
-      identifierExtra: '',
-      issuer,
-    };
+    const built = attachCertificateFields(
+      {
+        found: true,
+        categoryKey: 'lecturer_project',
+        recordTypeLabel:
+          proj.recordCategory === 'nhiem_vu'
+            ? 'Nhiệm vụ KH&CN Đặt hàng (Giảng viên)'
+            : 'Đề tài Nghiên cứu Khoa học Giảng viên',
+        code: proj.code,
+        title: proj.titleVi,
+        titleEn: proj.titleEn || '',
+        unitName: proj.unitId?.name || leader.unitName || issuer.schoolName,
+        academicYear: proj.academicYear || '—',
+        levelOrVenue: proj.level || 'Cấp Trường',
+        field: proj.field || '',
+        status: proj.status,
+        statusLabel: PROJECT_STATUS_LABELS[proj.status] || proj.status,
+        isOfficiallyVerified:
+          proj.status === 'da_nghiem_thu' || proj.status === 'dang_thuc_hien',
+        leaderLabel: 'Chủ nhiệm đề tài',
+        leaderName: formatPersonWithDegree(leader.academicDegree, leader.fullName) || '—',
+        coContributors: coMembers,
+        supervisors: [],
+        decisionNumber: decisionNo,
+        contractNumber: proj.contractNumber || '',
+        gradeLabel: proj.councilEvaluation?.gradeLabel || '',
+        averageScore: proj.councilEvaluation?.averageScore ?? null,
+        awardsText: '',
+        identifierExtra: '',
+        issuer,
+      },
+      { gradeCode: proj.councilEvaluation?.gradeCode || '' }
+    );
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   // 2. Đề tài NCKH & Khởi nghiệp Sinh viên (M05)
@@ -206,40 +251,49 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       .filter(Boolean)
       .join(' · ');
 
-    return {
-      found: true,
-      categoryKey: 'student_project',
-      recordTypeLabel:
-        stuProj.projectType === 'khoi_nghiep'
-          ? 'Dự án Khởi nghiệp Sinh viên'
-          : 'Đề tài Nghiên cứu Khoa học Sinh viên',
-      code: stuProj.code,
-      title: stuProj.titleVi,
-      titleEn: stuProj.titleEn || '',
-      unitName: stuProj.unitId?.name || issuer.schoolName,
-      academicYear: stuProj.academicYear || '—',
-      levelOrVenue:
-        stuProj.projectType === 'khoi_nghiep' ? 'Khởi nghiệp Đổi mới sáng tạo SV' : 'NCKH Sinh viên',
-      field: stuProj.field || '',
-      status: stuProj.status,
-      statusLabel: PROJECT_STATUS_LABELS[stuProj.status] || stuProj.status,
-      isOfficiallyVerified:
-        stuProj.status === 'da_nghiem_thu' || stuProj.status === 'dang_thuc_hien',
-      leaderLabel: 'Sinh viên Chủ nhiệm',
-      leaderName: leader.fullName || '—',
-      coContributors: coMembers,
-      supervisors: gvhds,
-      decisionNumber:
-        stuProj.councilEvaluation?.decisionNumber ||
-        stuProj.proposalWorkflow?.officialDecisionNo ||
-        '',
-      contractNumber: '',
-      gradeLabel: stuProj.councilEvaluation?.gradeLabel || '',
-      averageScore: stuProj.councilEvaluation?.averageScore ?? null,
-      awardsText: awards,
-      identifierExtra: leader.studentClass ? `Lớp: ${leader.studentClass}` : '',
-      issuer,
-    };
+    const built = attachCertificateFields(
+      {
+        found: true,
+        categoryKey: 'student_project',
+        recordTypeLabel:
+          stuProj.projectType === 'khoi_nghiep'
+            ? 'Dự án Khởi nghiệp Sinh viên'
+            : 'Đề tài Nghiên cứu Khoa học Sinh viên',
+        code: stuProj.code,
+        title: stuProj.titleVi,
+        titleEn: stuProj.titleEn || '',
+        unitName: stuProj.unitId?.name || issuer.schoolName,
+        academicYear: stuProj.academicYear || '—',
+        levelOrVenue:
+          stuProj.projectType === 'khoi_nghiep'
+            ? 'Khởi nghiệp Đổi mới sáng tạo SV'
+            : 'NCKH Sinh viên',
+        field: stuProj.field || '',
+        status: stuProj.status,
+        statusLabel: PROJECT_STATUS_LABELS[stuProj.status] || stuProj.status,
+        isOfficiallyVerified:
+          stuProj.status === 'da_nghiem_thu' || stuProj.status === 'dang_thuc_hien',
+        leaderLabel: 'Sinh viên Chủ nhiệm',
+        leaderName: leader.fullName || '—',
+        coContributors: coMembers,
+        supervisors: gvhds,
+        decisionNumber:
+          stuProj.councilEvaluation?.decisionNumber ||
+          stuProj.proposalWorkflow?.officialDecisionNo ||
+          '',
+        contractNumber: '',
+        gradeLabel: stuProj.councilEvaluation?.gradeLabel || '',
+        averageScore: stuProj.councilEvaluation?.averageScore ?? null,
+        awardsText: awards,
+        identifierExtra: leader.studentClass ? `Lớp: ${leader.studentClass}` : '',
+        issuer,
+      },
+      {
+        gradeCode: stuProj.councilEvaluation?.gradeCode || '',
+        awards: stuProj.awards || null,
+      }
+    );
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   // 3. Công bố Khoa học (M06)
@@ -262,7 +316,7 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       .filter((a) => a !== leadAuthor)
       .map((a) => formatPersonWithDegree(a.academicDegree, a.fullName));
 
-    return {
+    const built = attachCertificateFields({
       found: true,
       categoryKey: 'publication',
       recordTypeLabel:
@@ -296,7 +350,8 @@ export async function verifyPublicRecordByCode(rawCode = '') {
         .filter(Boolean)
         .join(' · '),
       issuer,
-    };
+    });
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   // 4. Tài liệu Giảng dạy & Sách (M07)
@@ -317,33 +372,37 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       .filter((m) => m !== chief)
       .map((m) => formatPersonWithDegree(m.academicDegree, m.fullName));
 
-    return {
-      found: true,
-      categoryKey: 'teaching_material',
-      recordTypeLabel: MATERIAL_TYPE_LABELS[mat.materialType] || 'Tài liệu Giảng dạy & Sách',
-      code: mat.code,
-      title: mat.title,
-      titleEn: '',
-      unitName: mat.unitId?.name || chief.unitName || issuer.schoolName,
-      academicYear: String(mat.publishYear || '—'),
-      levelOrVenue: mat.publisher || 'Trường Đại học Victoria Hòa Bình',
-      field: '',
-      status: mat.status,
-      statusLabel: MATERIAL_STATUS_LABELS[mat.status] || mat.status,
-      isOfficiallyVerified:
-        mat.status === 'da_nghiem_thu' || mat.status === 'da_xuat_ban',
-      leaderLabel: 'Chủ biên',
-      leaderName: formatPersonWithDegree(chief.academicDegree, chief.fullName) || '—',
-      coContributors: coEditors,
-      supervisors: [],
-      decisionNumber: mat.councilEvaluation?.decisionNumber || '',
-      contractNumber: '',
-      gradeLabel: mat.councilEvaluation?.gradeLabel || '',
-      averageScore: mat.councilEvaluation?.averageScore ?? null,
-      awardsText: '',
-      identifierExtra: mat.isbn ? `ISBN: ${mat.isbn}` : '',
-      issuer,
-    };
+    const built = attachCertificateFields(
+      {
+        found: true,
+        categoryKey: 'teaching_material',
+        recordTypeLabel: MATERIAL_TYPE_LABELS[mat.materialType] || 'Tài liệu Giảng dạy & Sách',
+        code: mat.code,
+        title: mat.title,
+        titleEn: '',
+        unitName: mat.unitId?.name || chief.unitName || issuer.schoolName,
+        academicYear: String(mat.publishYear || '—'),
+        levelOrVenue: mat.publisher || 'Trường Đại học Victoria Hòa Bình',
+        field: '',
+        status: mat.status,
+        statusLabel: MATERIAL_STATUS_LABELS[mat.status] || mat.status,
+        isOfficiallyVerified:
+          mat.status === 'da_nghiem_thu' || mat.status === 'da_xuat_ban',
+        leaderLabel: 'Chủ biên',
+        leaderName: formatPersonWithDegree(chief.academicDegree, chief.fullName) || '—',
+        coContributors: coEditors,
+        supervisors: [],
+        decisionNumber: mat.councilEvaluation?.decisionNumber || '',
+        contractNumber: '',
+        gradeLabel: mat.councilEvaluation?.gradeLabel || '',
+        averageScore: mat.councilEvaluation?.averageScore ?? null,
+        awardsText: '',
+        identifierExtra: mat.isbn ? `ISBN: ${mat.isbn}` : '',
+        issuer,
+      },
+      { gradeCode: mat.councilEvaluation?.gradeCode || '' }
+    );
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   // 5. Văn bằng Sở hữu Trí tuệ (M08)
@@ -367,7 +426,7 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       .slice(1)
       .map((a) => formatPersonWithDegree(a.academicDegree, a.fullName));
 
-    return {
+    const built = attachCertificateFields({
       found: true,
       categoryKey: 'ip_asset',
       recordTypeLabel: IP_TYPE_LABELS[ip.ipType] || 'Hồ sơ Sở hữu Trí tuệ',
@@ -397,7 +456,8 @@ export async function verifyPublicRecordByCode(rawCode = '') {
         .filter(Boolean)
         .join(' · '),
       issuer,
-    };
+    });
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   // 6. Văn bản Quản lý KHCN (M10)
@@ -409,7 +469,7 @@ export async function verifyPublicRecordByCode(rawCode = '') {
     .lean();
 
   if (doc) {
-    return {
+    const built = attachCertificateFields({
       found: true,
       categoryKey: 'official_document',
       recordTypeLabel: 'Văn bản Quản lý Khoa học & Công nghệ',
@@ -436,7 +496,8 @@ export async function verifyPublicRecordByCode(rawCode = '') {
       awardsText: '',
       identifierExtra: doc.replacedByNote ? `Ghi chú hiệu lực: ${doc.replacedByNote}` : '',
       issuer,
-    };
+    });
+    return matchesSerialConstraint(built, parsedSerial) ? built : null;
   }
 
   return null;
