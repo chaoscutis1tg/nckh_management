@@ -33,5 +33,5 @@ echo       Mo trinh duyet tren May tinh / Dien thoai cung mang LAN theo dia chi 
 echo.
 set NODE_ENV=production
 set PORT=3005
-node backend/src/server.js
+node backend/scripts/supervisor.js
 pause

@@ -4,26 +4,24 @@ Tài liệu hướng dẫn đóng gói và khởi chạy bản **Production** ho
 
 ---
 
-## 1. Kiến trúc Bản Production & Unified Dev (Cổng `3005`)
+## 1. Kiến trúc Bản Production & Tự Phục hồi (Cổng `3005`)
 - **Một cổng vận hành duy nhất (`Single-Port Fullstack`, mặc định `3005`)**:
-  - **Khi chạy Backend (`cd backend && npm run dev` hoặc `npm run dev`)**: Tự động khởi chạy đồng thời cả **Backend API (`/api/*`)** lẫn **Frontend Vite HMR** ngay trên cổng **`3005`** (`http://localhost:3005`).
-  - **Khi chạy Production (`npm run prod` hoặc `start-production.bat`)**: Giao diện React 19 đã nén tối ưu (`frontend/dist`) được phục vụ trực tiếp qua Express trên cổng **`3005`** kèm nén Gzip, Header bảo mật Helmet CSP và điều hướng SPA.
-- **Tương thích Đa thiết bị & Mạng LAN**: Tự động lắng nghe `0.0.0.0:3005` và hiển thị địa chỉ IP mạng nội bộ (`http://<IP_LAN>:3005`) để **Điện thoại, Máy tính bảng, Laptop và Máy tính để bàn** trong cùng mạng Trường/Phòng truy cập sử dụng ngay.
-- **Lưu trữ, Sao lưu tự động & Khôi phục thảm họa dài hạn**:
-  - Tệp minh chứng vật lý phân vùng theo `backend/uploads/YYYY/MM` kết hợp dẫn link Cloud (`0 KB` DB).
-  - Cronjob chạy tự động lúc **`00:00` hằng đêm** (`Asia/Ho_Chi_Minh`), nén Gzip vào `backups/` và xoay vòng giữ đúng **5 bản gần nhất**, đồng thời hỗ trợ **Khôi phục 1-chạm (`.json` / `.json.gz`)** ngay trên giao diện `M01 – Hệ thống` mà vẫn bảo toàn mật khẩu tài khoản hiện có.
-- **Vận hành Thực tiễn Cấp Đại học**:
-  - **Cấp phát tài khoản hàng loạt (`Bulk Provisioning`)**: Tự động tạo hàng nghìn tài khoản Giảng viên / Sinh viên từ hồ sơ `M03` theo Mã GV / MSSV kèm gắn sẵn Khoa & liên kết hồ sơ.
-  - **Thu hồi phiên đăng nhập tức thì (`sessionVersion`)**: Khóa tài khoản, đổi quyền hoặc đặt lại mật khẩu có hiệu lực ngay lập tức trên mọi thiết bị.
-  - **Hoàn tác thông minh (`Ctrl + Z`) & Tìm nhanh (`Ctrl + K`)**: Hỗ trợ hoàn tác thao tác Thêm / Sửa / Xóa mềm hoặc quay lại trang trước đó.
-  - **Quy trình đăng ký đề tài 3 cấp, Chấm điểm Hội đồng, Giấy chứng nhận QR ISO/IEC 18004, Tự khóa sau quyết toán & Gửi Email nhắc hạn SMTP**.
+  - **Khi chạy Production (`npm start`, `npm run prod` hoặc `start-production.bat`)**: Khởi chạy qua **Process Watchdog Supervisor** (`backend/scripts/supervisor.js`) tự động hồi sinh máy chủ trong `< 800ms` nếu gặp sự cố bất ngờ; giao diện React 19 đã nén tối ưu (`frontend/dist`, **0 WebSocket**) được phục vụ trực tiếp qua Express trên cổng **`3005`** kèm nén Gzip, Header bảo mật Helmet CSP và điều hướng SPA.
+  - **Khi chạy Phát triển (`npm run dev`)**: Tự động khởi chạy đồng thời cả **Backend API (`/api/*`)** lẫn **Frontend Vite HMR** trên cổng **`3005`**.
+- **Chịu lỗi Sập Server & Mất mạng trong lúc người dùng đang thao tác**:
+  - Tự động thử lại ngầm cho truy vấn đọc (`GET`), bảo toàn **100% phiên đăng nhập và dữ liệu đang nhập trên biểu mẫu/modal** khi máy chủ khởi động lại hoặc MongoDB tạm gián đoạn (`503 DB_UNAVAILABLE`), tự dò `/api/health` mỗi 3 giây và đồng bộ lại dữ liệu ngay khi kết nối khôi phục.
+- **Tương thích Đa thiết bị & Tỷ lệ Thu phóng (100% · 125% · 150%)**:
+  - Tự động lắng nghe `0.0.0.0:3005` và in địa chỉ IP mạng nội bộ (`http://<IP_LAN>:3005`) để **Điện thoại, Máy tính bảng, Laptop (kể cả scale 125%) và Máy tính để bàn** sử dụng mượt mà không tràn ngang.
+- **Quản trị Động, Sao lưu tự động & Khôi phục thảm họa dài hạn**:
+  - **Cấu hình Hệ thống Động trên CSDL & Health Monitor**: Quản trị viên cấu hình trực tiếp trên giao diện (Năm học, Ngưỡng nhắc hạn, Chế độ bảo trì, Thông báo toàn trường, Lịch Backup, SMTP) và theo dõi sức khỏe 5 dịch vụ lõi thời gian thực.
+  - **Sao lưu 00:00 & Khôi phục 1-chạm**: Cronjob chạy tự động lúc **`00:00` hằng đêm** (`Asia/Ho_Chi_Minh`), nén Gzip vào `backups/` (giữ **5 bản gần nhất**), hỗ trợ khôi phục toàn vẹn BSON `ObjectId` liên bảng mà vẫn bảo toàn mật khẩu tài khoản hiện có.
 
 ---
 
 ## 2. Ba Cách Khởi chạy Production
 
 ### Cách 1: Chạy 1 Chạm trên Máy chủ / Máy tính Windows (Nhanh nhất)
-1. Đảm bảo dịch vụ **MongoDB** đang chạy tại `mongodb://127.0.0.1:27017/nckh_vhb` (hoặc tạo tệp `.env` từ `.env.production.example`).
+1. Đảm bảo dịch vụ **MongoDB** đang chạy tại `mongodb://127.0.0.1:27017/nckh_vhb` (hoặc cấu hình tệp `backend/.env` từ `.env.production.example`).
 2. Nháy đúp tệp **`start-production.bat`** tại thư mục gốc (hoặc mở Terminal tại thư mục gốc và chạy):
    ```powershell
    npm run prod
@@ -38,7 +36,7 @@ npx pm2 save
 ```
 - Xem trạng thái & log: `npx pm2 status` · `npx pm2 logs nckh-vhb-production`
 
-### Cách 3: Triển khai Trọn gói bằng Docker Compose (Kèm sẵn MongoDB 7)
+### Cách 3: Triển khai Trọn gói bằng Docker Compose (Kèm sẵn MongoDB 7 & Healthcheck)
 ```powershell
 docker compose up -d --build
 ```
@@ -47,7 +45,7 @@ docker compose up -d --build
 ---
 
 ## 3. Kiểm tra Chất lượng trước khi Lên Production
-Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **33 kịch bản Kiểm thử Hộp trắng & Hộp đen** trên đủ 5 vai trò + ESLint + Build Production):
+Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **43 bài kiểm thử tự động Hộp trắng & Hộp đen** phủ kín vòng đời 11 phân hệ trên đủ 5 vai trò + ESLint + Xuất **89 kịch bản Excel Testcase** + Build Production):
 ```powershell
 npm test
 npm run build
@@ -55,11 +53,14 @@ npm run build
 
 ---
 
-## 4. Tài khoản Khởi tạo Mặc định (Đổi mật khẩu ngay sau khi bàn giao)
-| Vai trò | Tên đăng nhập | Mật khẩu mặc định | Phạm vi chức năng |
-| :--- | :--- | :--- | :--- |
-| **Quản trị viên** | `admin` | `Admin@123` | Toàn quyền 13 phân hệ, cấu hình quy tắc, chốt giờ, tài khoản & sao lưu |
-| **Chuyên viên QLKH&XB** | `chuyenvien` | `Vhb@12345` | Điều hành 11 phân hệ nghiệp vụ, nhập/xuất báo cáo & duyệt giải ngân |
-| **Lãnh đạo Khoa / Viện** | `truongkhoa` | `Vhb@12345` | Quản lý 10 phân hệ & xuất báo cáo hành chính trong phạm vi Khoa |
-| **Giảng viên / NCV** | `giangvien` | `Vhb@12345` | Không gian 9 phân hệ cá nhân, giờ NCKH, đề nghị & xác nhận giải ngân |
-| **Sinh viên** | `sinhvien` | `Vhb@12345` | Cổng 4 phân hệ NCKH Sinh viên, tải báo cáo & xác nhận kinh phí hỗ trợ |
+## 4. Tài khoản Khởi tạo Mặc định & Đăng nhập Đa Định danh
+Hệ thống hỗ trợ đăng nhập bằng **Tên đăng nhập, Email, Mã Giảng viên hoặc Mã Sinh viên** và tự động khởi tạo **02 tài khoản Quản trị viên** khi CSDL chưa có Admin (kèm tính năng **Quên mật khẩu OTP qua Email**):
+
+| Vai trò | Tên đăng nhập / Định danh | Email liên kết | Mật khẩu mặc định | Phạm vi chức năng |
+| :--- | :--- | :--- | :--- | :--- |
+| **Quản trị viên (Admin 1)** | `admin` | `dovankhoa091@gmail.com` | `123456` | Toàn quyền hệ thống, cấu hình CSDL, sức khỏe hệ thống, chốt giờ, tài khoản & sao lưu |
+| **Phó Quản trị (Sub-Admin)** | `subadmin` | `vankhoa020214@gmail.com` | `123456` | Toàn quyền quản trị dự phòng song song với tài khoản Admin chính |
+| **Chuyên viên QLKH&XB** | `chuyenvien` | `qlkh@vhb.edu.vn` | `Vhb@12345` | Điều hành nghiệp vụ toàn trường, nhập/xuất báo cáo & duyệt giải ngân |
+| **Lãnh đạo Khoa / Viện** | `truongkhoa` | `truongkhoa.cntt@vhb.edu.vn` | `Vhb@12345` | Quản lý hồ sơ KHCN, sơ duyệt đề xuất & báo cáo trong phạm vi Khoa |
+| **Giảng viên / NCV** | `giangvien` (`GV-CNTT-2026-001`) | `an.nv@vhb.edu.vn` | `Vhb@12345` | Đề tài, công bố, giờ NCKH, gửi thuyết minh & xác nhận giải ngân |
+| **Sinh viên** | `sinhvien` (`SV-CNTT-2026-001`) | `khoa.dv@sv.vhb.edu.vn` | `Vhb@12345` | Cổng NCKH & Khởi nghiệp Sinh viên (tối ưu điện thoại), xác nhận kinh phí |

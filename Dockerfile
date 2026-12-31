@@ -25,4 +25,7 @@ RUN mkdir -p /app/backend/uploads /app/backups
 
 EXPOSE 3005
 
-CMD ["node", "backend/src/server.js"]
+HEALTHCHECK --interval=15s --timeout=4s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3005/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+
+CMD ["node", "backend/scripts/supervisor.js"]
