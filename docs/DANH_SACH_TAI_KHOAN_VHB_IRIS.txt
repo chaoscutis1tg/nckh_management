@@ -1,0 +1,154 @@
+================================================================================
+   DANH SÁCH CÁC LOẠI TÀI KHOẢN & MẬT KHẨU ĐĂNG NHẬP – HỆ THỐNG VHB IRIS
+   Trường Đại học Victoria Hòa Bình – Phòng Quản lý Khoa học và Xuất bản
+   Tên miền chính thức: https://vhbiris.io.vn
+================================================================================
+
+HƯỚNG DẪN ĐĂNG NHẬP ĐA ĐỊNH DANH:
+Tại ô "Email / Tên đăng nhập / Mã GV – Mã SV", người dùng có thể nhập BẤT KỲ
+1 trong 4 thông tin sau đều đăng nhập được vào cùng 1 tài khoản:
+  1. Tên đăng nhập (Username)
+  2. Địa chỉ Email liên kết
+  3. Mã Giảng viên (VD: GV-CNTT-2026-001)
+  4. Mã Sinh viên  (VD: SV-CNTT-2026-001 hoặc 523CNT1001)
+
+--------------------------------------------------------------------------------
+LOẠI 1: QUẢN TRỊ VIÊN HỆ THỐNG (ROLE: admin – TOÀN QUYỀN TOÀN TRƯỜNG)
+--------------------------------------------------------------------------------
+Phạm vi & Quyền hạn (11 mục điều hướng):
+- Toàn quyền quản trị hệ thống, Cấu hình động lưu CSDL, Giám sát sức khỏe hệ thống
+- Quản lý tài khoản, cấp phát tài khoản hàng loạt, đặt lại mật khẩu mọi nhân sự/SV
+- Chốt khóa sổ giờ chuẩn NCKH chính thức cuối năm, Sao lưu & Khôi phục thảm họa CSDL
+
+[1.1] Quản trị viên chính (Tự động khởi tạo mặc định)
+  - Tên đăng nhập : admin
+  - Email         : dovankhoa091@gmail.com
+  - Mật khẩu      : 123456
+  - Đơn vị        : Phòng Quản lý Khoa học và Xuất bản
+
+[1.2] Phó Quản trị viên dự phòng (Tự động khởi tạo mặc định)
+  - Tên đăng nhập : subadmin
+  - Email         : vankhoa020214@gmail.com
+  - Mật khẩu      : 123456
+  - Đơn vị        : Phòng Quản lý Khoa học và Xuất bản
+
+--------------------------------------------------------------------------------
+LOẠI 2: CHUYÊN VIÊN PHÒNG QLKH & XUẤT BẢN (ROLE: staff – ĐIỀU HÀNH TOÀN TRƯỜNG)
+--------------------------------------------------------------------------------
+Phạm vi & Quyền hạn (10 mục điều hướng):
+- Quản lý toàn bộ hồ sơ KH&CN toàn trường (Đề tài GV/SV, Công bố, Học liệu, SHTT,
+  Nhóm nghiên cứu, Văn bản 4 cấp, Nhân sự & Chuyên gia, Danh mục chuẩn)
+- Phê duyệt đề tài cấp Trường, cấp Số Quyết định / Số Hợp đồng, duyệt chi phí &
+  xác nhận chuyển khoản giải ngân (Phía 1)
+- Chạy Tính thử (Dry-run) quy đổi giờ NCKH, xuất Báo cáo hành chính NĐ 30/2020
+- Hỗ trợ cấp / đặt lại mật khẩu trực tiếp cho Sinh viên & Giảng viên quên mật khẩu
+
+[2.1] Chuyên viên Phòng QLKH&XB
+  - Tên đăng nhập : chuyenvien
+  - Email         : qlkh@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Đơn vị        : Phòng Quản lý Khoa học và Xuất bản
+
+--------------------------------------------------------------------------------
+LOẠI 3: LÃNH ĐẠO KHOA / VIỆN (ROLE: faculty_leader – QUẢN LÝ TRONG PHẠM VI KHOA)
+--------------------------------------------------------------------------------
+Phạm vi & Quyền hạn (9 mục điều hướng):
+- Khóa phạm vi dữ liệu 100% trong Khoa/Viện mình phụ trách (không thấy Khoa khác)
+- Bộ lọc tách riêng đối tượng Giảng viên / Sinh viên trong Khoa
+- Sơ duyệt thuyết minh đề xuất đề tài của Giảng viên và Sinh viên thuộc Khoa
+- Xem thống kê, xuất Excel và Báo cáo hành chính KH&CN của Khoa
+
+[3.1] Trưởng Khoa Công nghệ Thông tin
+  - Tên đăng nhập : truongkhoa
+  - Email         : truongkhoa.cntt@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Khoa quản lý  : Khoa Công nghệ Thông tin (CNTT)
+
+[3.2] Trưởng Khoa Y – Dược (GS.TS.BS. Lê Văn Thạch)
+  - Tên đăng nhập : truongkhoa_yd
+  - Mã Giảng viên : GV-YD-2022-001
+  - Email         : van.thach.yd@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Khoa quản lý  : Khoa Y – Dược (YD)
+
+[3.3] Trưởng Khoa Kinh tế & Quản trị Kinh doanh (PGS.TS. Nguyễn Thị Minh Phương)
+  - Tên đăng nhập : truongkhoa_kt
+  - Mã Giảng viên : GV-KTQT-2022-003
+  - Email         : minh.phuong.ktqt@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Khoa quản lý  : Khoa Kinh tế & Quản trị Kinh doanh (KTQT)
+
+[3.4] Trưởng Khoa Ngoại ngữ & Truyền thông (PGS.TS. Đinh Thị Thu Hằng)
+  - Tên đăng nhập : truongkhoa_nn
+  - Mã Giảng viên : GV-NNTT-2022-001
+  - Email         : thu.hang.nntt@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Khoa quản lý  : Khoa Ngoại ngữ & Truyền thông (NNTT)
+
+[3.5] Trưởng Khoa Mỹ thuật Ứng dụng & Du lịch (PGS.TS.KTS. Phan Minh Khôi)
+  - Tên đăng nhập : truongkhoa_mt
+  - Mã Giảng viên : GV-MTUD-2022-001
+  - Email         : minh.khoi.mtud@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Khoa quản lý  : Khoa Mỹ thuật Ứng dụng & Du lịch (MTUD)
+
+--------------------------------------------------------------------------------
+LOẠI 4: GIẢNG VIÊN / NGHIÊN CỨU VIÊN (ROLE: lecturer – CỔNG CÁ NHÂN & HỌC THUẬT)
+--------------------------------------------------------------------------------
+Phạm vi & Quyền hạn (8 mục điều hướng):
+- Gửi thuyết minh đề xuất đề tài NCKH trực tuyến (tự lưu nháp + kiểm tra trùng 5 năm)
+- Lập đề nghị thanh toán theo đợt & bấm "Xác nhận đã nhận tiền" giải ngân (Phía 2)
+  trên các đề tài mình tham gia (tự động ẩn kinh phí đề tài của đồng nghiệp khác)
+- Theo dõi giờ chuẩn NCKH cá nhân, xuất Lý lịch khoa học & xem Giấy khen QR
+
+[4.1] Giảng viên Khoa Công nghệ Thông tin (TS. Nguyễn Văn An)
+  - Tên đăng nhập : giangvien
+  - Mã Giảng viên : GV-CNTT-2026-001
+  - Email         : an.nv@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Đơn vị        : Khoa Công nghệ Thông tin
+
+[4.2] Giảng viên Khoa Y – Dược (PGS.TS.DS. Nguyễn Thị Hồng Vân)
+  - Tên đăng nhập : giangvien_yd
+  - Mã Giảng viên : GV-YD-2022-002
+  - Email         : hong.van.yd@vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Đơn vị        : Khoa Y – Dược
+
+--------------------------------------------------------------------------------
+LOẠI 5: SINH VIÊN NCKH & KHỞI NGHIỆP (ROLE: student – TỐI ƯU ĐIỆN THOẠI & PC)
+--------------------------------------------------------------------------------
+Phạm vi & Quyền hạn (4 mục điều hướng + Thanh điều hướng đáy 5 mục trên Điện thoại):
+- Tự động khóa vào Cổng NCKH & Khởi nghiệp Sinh viên (chặn truy cập dữ liệu quản trị)
+- Đăng ký đề xuất Đề tài NCKH Sinh viên / Dự án Khởi nghiệp dưới sự hướng dẫn GVHD
+- Tải minh chứng sản phẩm, video demo và xác nhận thực nhận kinh phí hỗ trợ (Phía 2)
+
+[5.1] Sinh viên mẫu Khoa Công nghệ Thông tin (Đỗ Văn Khoa)
+  - Tên đăng nhập : sinhvien
+  - Mã Sinh viên  : SV-CNTT-2026-001
+  - Email         : khoa.dv@sv.vhb.edu.vn
+  - Mật khẩu      : Vhb@12345
+  - Đơn vị        : Khoa Công nghệ Thông tin
+
+[5.2] Sinh viên thực tế từ danh sách PDF Trường (Đinh Công Vinh)
+  - Tên đăng nhập : 523cnt1001
+  - Mã Sinh viên  : 523CNT1001
+  - Mật khẩu      : Vhb@12345
+  - Đơn vị        : Khoa Công nghệ Thông tin
+
+--------------------------------------------------------------------------------
+HƯỚNG DẪN CẤP TÀI KHOẢN CHO 1.364 SINH VIÊN & ĐỘI NGŨ GIẢNG VIÊN CÒN LẠI
+--------------------------------------------------------------------------------
+1. Cấp phát tự động hàng loạt 1 chạm:
+   - Đăng nhập tài khoản `admin` -> Vào mục "Quản trị Hệ thống" -> Bấm nút
+     "Cấp tài khoản hàng loạt".
+   - Chọn đối tượng (Giảng viên hoặc Sinh viên), lọc theo Khoa / Khóa nếu cần,
+     mật khẩu khởi tạo mặc định là `Vhb@12345` -> Bấm thực hiện.
+   - Sau khi cấp, từng Giảng viên / Sinh viên đăng nhập bằng chính Mã GV / Mã SV
+     hoặc Email của mình.
+
+2. Hỗ trợ Cấp mới hoặc Đặt lại mật khẩu cho từng cá nhân khi quên mật khẩu:
+   - Đăng nhập `admin` hoặc `chuyenvien` -> Vào mục "Nhân sự & Chuyên gia".
+   - Tìm tên hoặc MSSV/Mã GV -> Bấm biểu tượng "Chìa khóa" ở cột Thao tác ->
+     Đặt mật khẩu mới (hoặc bấm Sinh ngẫu nhiên) và sao chép gửi cho người dùng.
+================================================================================

@@ -107,21 +107,55 @@ export function buildOfficialCertificateMeta({
   const registryBookNo = `${parts.seq}/${parts.year}/${bookTag}-${parts.unitSegment}`;
 
   const honorHeading = isMeritAward ? 'GIẤY KHEN' : 'GIẤY CHỨNG NHẬN';
-  const honorActionVerb = isMeritAward ? 'Tặng' : 'Chứng nhận';
+  const honorActionVerb = isMeritAward ? 'TẶNG' : 'CẤP';
+
+  const cleanYear = String(academicYear || parts.year || '').trim().normalize('NFC');
+  const cleanGrade = String(gradeLabel || '').trim().normalize('NFC');
+  const cleanAwards = String(awardsText || '').trim().normalize('NFC');
+  const isYearRange = /^\d{4}\s*[-–]\s*\d{4}$/.test(cleanYear);
+  const periodPhrase = cleanYear
+    ? isYearRange
+      ? `năm học ${cleanYear.replace('-', '–')}`
+      : `năm ${cleanYear}`
+    : '';
 
   let achievementCitation = '';
-  if (awardsText) {
-    achievementCitation = `Đã đạt thành tích tiêu biểu (${awardsText}) trong hoạt động Nghiên cứu Khoa học và Đổi mới Sáng tạo`;
-  } else if (isMeritAward) {
-    achievementCitation = `Đã hoàn thành ${gradeLabel ? `với kết quả ${gradeLabel}` : 'Xuất sắc'} nhiệm vụ Nghiên cứu Khoa học và Phát triển Công nghệ`;
+  let workIntroLabel = 'Đề tài thực hiện:';
+
+  if (categoryKey === 'student_project') {
+    workIntroLabel = 'Đề tài nghiên cứu khoa học sinh viên:';
+    if (cleanAwards) {
+      achievementCitation = `Đã đạt thành tích xuất sắc (${cleanAwards}) trong phong trào Nghiên cứu Khoa học và Đổi mới Sáng tạo Sinh viên${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    } else if (isMeritAward) {
+      achievementCitation = `Đã có thành tích xuất sắc trong hoạt động Nghiên cứu Khoa học Sinh viên${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    } else {
+      achievementCitation = `Đã hoàn thành đề tài Nghiên cứu Khoa học Sinh viên theo quy định nghiệm thu của Nhà trường${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    }
   } else if (categoryKey === 'publication') {
-    achievementCitation = 'Đã công bố công trình khoa học đóng góp vào học thuật và uy tín nghiên cứu của Nhà trường';
+    workIntroLabel = 'Công trình công bố khoa học:';
+    achievementCitation = isMeritAward
+      ? `Đã có thành tích xuất sắc trong công bố công trình khoa học uy tín, đóng góp tiêu biểu cho hoạt động học thuật của Nhà trường${periodPhrase ? ` ${periodPhrase}` : ''}`
+      : `Đã công bố công trình nghiên cứu khoa học đóng góp vào hoạt động học thuật và đào tạo của Nhà trường${periodPhrase ? ` ${periodPhrase}` : ''}`;
   } else if (categoryKey === 'ip_asset') {
-    achievementCitation = 'Đã xác lập quyền Sở hữu Trí tuệ và đóng góp giải pháp sáng tạo khoa học công nghệ';
+    workIntroLabel = 'Giải pháp / Tài sản sở hữu trí tuệ:';
+    achievementCitation = `Đã có thành tích tiêu biểu trong nghiên cứu sáng tạo và xác lập quyền Sở hữu trí tuệ${periodPhrase ? ` ${periodPhrase}` : ''}`;
   } else if (categoryKey === 'teaching_material') {
-    achievementCitation = 'Đã hoàn thành biên soạn và thẩm định học liệu phục vụ đào tạo đại học chất lượng cao';
+    workIntroLabel = 'Giáo trình / Học liệu xuất bản:';
+    achievementCitation = isMeritAward
+      ? `Đã có thành tích xuất sắc trong biên soạn, thẩm định giáo trình và học liệu phục vụ đào tạo đại học${periodPhrase ? ` ${periodPhrase}` : ''}`
+      : `Đã hoàn thành biên soạn và nghiệm thu giáo trình, học liệu phục vụ đào tạo đại học${periodPhrase ? ` ${periodPhrase}` : ''}`;
   } else {
-    achievementCitation = 'Đã hoàn thành đầy đủ nội dung và yêu cầu nghiệm thu nhiệm vụ Nghiên cứu Khoa học';
+    workIntroLabel = 'Đề tài / Nhiệm vụ Khoa học và Công nghệ:';
+    if (cleanAwards) {
+      achievementCitation = `Đã đạt thành tích tiêu biểu (${cleanAwards}) trong hoạt động Nghiên cứu Khoa học và Phát triển Công nghệ${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    } else if (isMeritAward) {
+      const isExcellent = cleanGrade.toLowerCase().includes('xuất sắc');
+      achievementCitation = isExcellent
+        ? `Đã có thành tích xuất sắc trong chủ trì và thực hiện nhiệm vụ Nghiên cứu Khoa học và Phát triển Công nghệ${periodPhrase ? ` ${periodPhrase}` : ''}`
+        : `Đã hoàn thành tốt nhiệm vụ Nghiên cứu Khoa học và Phát triển Công nghệ${cleanGrade ? ` (Xếp loại nghiệm thu: ${cleanGrade})` : ''}${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    } else {
+      achievementCitation = `Đã hoàn thành đầy đủ nội dung và yêu cầu nghiệm thu nhiệm vụ Nghiên cứu Khoa học${periodPhrase ? ` ${periodPhrase}` : ''}`;
+    }
   }
 
   return {
@@ -130,6 +164,8 @@ export function buildOfficialCertificateMeta({
     honorActionVerb,
     certificateSerial,
     registryBookNo,
+    registryLabel: isMeritAward ? 'Số vào sổ khen thưởng' : 'Số vào sổ cấp',
+    workIntroLabel,
     issueYear: parts.year,
     checksum,
     achievementCitation,
