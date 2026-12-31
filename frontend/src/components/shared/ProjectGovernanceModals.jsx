@@ -1745,7 +1745,7 @@ export function CertificateAndDecisionModal({
         unitName,
         schoolName: 'Trường Đại học Victoria Hòa Bình',
         academicYear: record.academicYear || '2026-2027',
-        leaderLabel: isM05 ? 'Sinh viên Chủ nhiệm' : 'Chủ nhiệm đề tài',
+        leaderLabel: isM05 ? 'Sinh viên chủ nhiệm đề tài' : 'Chủ nhiệm đề tài',
         leaderName: formatPersonWithDegree(leader.academicDegree, leader.fullName),
         identifierExtra: [
           leader.code ? `Mã số: ${leader.code}` : '',
@@ -1976,7 +1976,7 @@ export function CertificateAndDecisionModal({
               unitName={unitName}
               schoolName="Trường Đại học Victoria Hòa Bình"
               academicYear={record.academicYear || '2026-2027'}
-              leaderLabel={isM05 ? 'Sinh viên Chủ nhiệm' : 'Chủ nhiệm đề tài'}
+              leaderLabel={isM05 ? 'Sinh viên chủ nhiệm đề tài' : 'Chủ nhiệm đề tài'}
               leaderName={formatPersonWithDegree(leader.academicDegree, leader.fullName)}
               identifierExtra={[
                 leader.code ? `Mã số: ${leader.code}` : '',

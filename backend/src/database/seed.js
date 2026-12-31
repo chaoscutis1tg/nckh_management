@@ -1024,6 +1024,37 @@ async function ensureRealisticFacultyScopedSeedData(unitMap) {
     });
   }
 
+  // 2.5. Bổ sung thành viên nhóm nghiên cứu cho đề tài mẫu DT-CNTT-2026-001 (nếu đang chỉ có 1 chủ nhiệm) để hiển thị đầy đủ tập thể nghiên cứu trên Giấy khen
+  const sampleMainProj = await Project.findOne({ code: 'DT-CNTT-2026-001', deletedAt: null })
+    .select('_id members')
+    .lean();
+  if (sampleMainProj && Array.isArray(sampleMainProj.members) && sampleMainProj.members.length === 1) {
+    await Project.collection.updateOne(
+      { _id: sampleMainProj._id },
+      {
+        $set: {
+          members: [
+            sampleMainProj.members[0],
+            {
+              fullName: 'TS. Hoàng Minh Tuấn',
+              code: 'GV-CNTT-2022-003',
+              academicDegree: 'Tiến sĩ',
+              unitName: 'Khoa Công nghệ Thông tin',
+              role: 'thanh_vien',
+            },
+            {
+              fullName: 'ThS. Đặng Thu Trang',
+              code: 'GV-CNTT-2023-004',
+              academicDegree: 'Thạc sĩ',
+              unitName: 'Khoa Công nghệ Thông tin',
+              role: 'thu_ky_khoa_hoc',
+            },
+          ],
+        },
+      }
+    );
+  }
+
   // 3. Tự động đồng bộ liên kết personId & code trên các hồ sơ mẫu đã có trong CSDL để lọc Giảng viên / Sinh viên chính xác 100%
   const allPeople = await Person.find({ deletedAt: null })
     .select('_id code fullName fullNameNormalized isInternal personType')

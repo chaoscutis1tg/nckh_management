@@ -273,7 +273,7 @@ export async function verifyPublicRecordByCode(rawCode = '') {
         statusLabel: PROJECT_STATUS_LABELS[stuProj.status] || stuProj.status,
         isOfficiallyVerified:
           stuProj.status === 'da_nghiem_thu' || stuProj.status === 'dang_thuc_hien',
-        leaderLabel: 'Sinh viên Chủ nhiệm',
+        leaderLabel: 'Sinh viên chủ nhiệm đề tài',
         leaderName: leader.fullName || '—',
         coContributors: coMembers,
         supervisors: gvhds,
