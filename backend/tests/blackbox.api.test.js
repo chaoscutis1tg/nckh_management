@@ -1557,3 +1557,114 @@ test('[Black-Box 13] Ràng buộc Vòng đời Nghiệp vụ & Bảo mật HTTP 
     'strict-origin-when-cross-origin'
   );
 });
+
+test('[Black-Box 14] Cấu hình Hệ thống Động trong CSDL, Giám sát Sức khỏe Hệ thống (Health Monitor) & Trung tâm Thông báo 3 lớp chống bỏ sót', async () => {
+  // 1. Cấu hình công khai cho màn hình Đăng nhập
+  const pubCfgRes = await apiCall('/api/public-config');
+  assert.equal(pubCfgRes.status, 200);
+  assert.equal(typeof pubCfgRes.json.data.schoolName, 'string');
+  assert.equal(typeof pubCfgRes.json.data.showDemoAccountsOnLogin, 'boolean');
+
+  // 2. Phân quyền Cấu hình Hệ thống Động: Chuyên viên bị chặn 403, Quản trị viên truy cập 200
+  const staffGetCfg = await apiCall('/api/system/settings', { role: 'staff' });
+  assert.equal(staffGetCfg.status, 403);
+
+  const adminGetCfg = await apiCall('/api/system/settings', { role: 'admin' });
+  assert.equal(adminGetCfg.status, 200);
+  assert.equal(adminGetCfg.json.data.key, 'global');
+
+  // 3. Cập nhật nóng Cấu hình Hệ thống trên CSDL (bao gồm bật Chế độ Bảo trì Hệ thống & Thông báo ghim toàn trường)
+  const enableMaintRes = await apiCall('/api/system/settings', {
+    method: 'PUT',
+    role: 'admin',
+    body: {
+      deadlineWarningDays: 45,
+      announcementEnabled: true,
+      announcementTitle: 'Thông báo Đợt kiểm thử Trung tâm Cảnh báo Toàn trường VHB',
+      announcementMessage: 'Đề nghị các đơn vị rà soát tiến độ nghiệm thu và đối soát giải ngân đúng hạn.',
+      announcementVariant: 'urgent',
+      maintenanceMode: true,
+      maintenanceMessage: 'Hệ thống đang bảo trì nâng cấp định kỳ 5 phút.',
+    },
+  });
+  assert.equal(enableMaintRes.status, 200);
+  assert.equal(enableMaintRes.json.data.maintenanceMode, true);
+  assert.equal(enableMaintRes.json.data.deadlineWarningDays, 45);
+
+  try {
+    // Khi đang bật Bảo trì: Tài khoản thường đăng nhập nhận 503, nhưng Admin vẫn đăng nhập điều hành 200
+    const staffLoginDuringMaint = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'chuyenvien', password: process.env.SEED_STAFF_PASSWORD || 'Vhb@12345' },
+    });
+    assert.equal(staffLoginDuringMaint.status, 503);
+
+    const adminLoginDuringMaint = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: process.env.SEED_ADMIN_PASSWORD || 'Admin@123' },
+    });
+    assert.equal(adminLoginDuringMaint.status, 200);
+  } finally {
+    // Khôi phục lại chế độ vận hành bình thường
+    const restoreCfgRes = await apiCall('/api/system/settings', {
+      method: 'PUT',
+      role: 'admin',
+      body: {
+        maintenanceMode: false,
+        deadlineWarningDays: 30,
+        announcementVariant: 'info',
+      },
+    });
+    assert.equal(restoreCfgRes.status, 200);
+    assert.equal(restoreCfgRes.json.data.maintenanceMode, false);
+  }
+
+  // Kiểm tra gửi Email chẩn đoán kết nối từ cấu hình CSDL
+  const testMailRes = await apiCall('/api/system/settings/test-email', {
+    method: 'POST',
+    role: 'admin',
+    body: { recipientEmail: 'admin@vhb.edu.vn' },
+  });
+  assert.equal(testMailRes.status, 200);
+
+  // 4. Bảng Giám sát Sức khỏe Hệ thống (Health Monitor) cho Quản trị viên
+  const staffHealth = await apiCall('/api/system/health-monitor', { role: 'staff' });
+  assert.equal(staffHealth.status, 403);
+
+  const adminHealth = await apiCall('/api/system/health-monitor', { role: 'admin' });
+  assert.equal(adminHealth.status, 200);
+  assert.ok(adminHealth.json.data.healthScore >= 80);
+  assert.equal(adminHealth.json.data.database.connected, true);
+  assert.equal(typeof adminHealth.json.data.database.pingMs, 'number');
+  assert.equal(adminHealth.json.data.services.length, 5);
+  assert.equal(adminHealth.json.data.storage.uploadDirWritable, true);
+  assert.equal(adminHealth.json.data.storage.backupDirWritable, true);
+
+  // 5. Trung tâm Thông báo & Cảnh báo đa kênh (Lưu vết Đã đọc / Chưa đọc & Xác nhận Thông báo ghim)
+  const summaryBefore = await apiCall('/api/dashboard/summary', { role: 'staff' });
+  assert.equal(summaryBefore.status, 200);
+  const ncBefore = summaryBefore.json.data.notificationCenter;
+  assert.ok(ncBefore, 'Phải trả về cấu trúc notificationCenter');
+  assert.ok(Array.isArray(ncBefore.items));
+  assert.ok(ncBefore.items.length > 0, 'Chuyên viên phải có thông báo nhắc việc / thông báo trường');
+  assert.ok(ncBefore.announcement && ncBefore.announcement.key);
+
+  const firstItemKey = ncBefore.items[0].alertKey;
+  const markReadRes = await apiCall('/api/notifications/mark-read', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      keys: [firstItemKey],
+      dismissAnnouncementKey: ncBefore.announcement.key,
+    },
+  });
+  assert.equal(markReadRes.status, 200);
+
+  const summaryAfter = await apiCall('/api/dashboard/summary', { role: 'staff' });
+  assert.equal(summaryAfter.status, 200);
+  const ncAfter = summaryAfter.json.data.notificationCenter;
+  const markedItem = ncAfter.items.find((it) => it.alertKey === firstItemKey);
+  assert.ok(markedItem);
+  assert.equal(markedItem.isRead, true, 'Trạng thái Đã đọc phải được lưu bền vững vào CSDL');
+  assert.equal(ncAfter.announcement.isDismissed, true, 'Thông báo ghim đã xác nhận phải ghi nhận isDismissed = true');
+});

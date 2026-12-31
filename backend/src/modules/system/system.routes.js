@@ -14,6 +14,11 @@ import { User } from './user.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
 import {
+  buildAnnouncementHash,
+  getPublicSettingsView,
+  getRuntimeSettings,
+} from './systemSetting.service.js';
+import {
   buildDeadlineReminderTemplate,
   buildDisbursementReminderTemplate,
   getEmailServiceStatus,
@@ -186,6 +191,14 @@ router.get('/health', (_req, res) => {
   });
 });
 
+router.get(
+  '/public-config',
+  asyncHandler(async (_req, res) => {
+    const publicCfg = await getPublicSettingsView();
+    sendSuccess(res, { data: publicCfg });
+  })
+);
+
 router.get('/modules', (_req, res) => {
   sendSuccess(res, {
     message: 'Danh sách phân hệ phần mềm Quản lý NCKH VHB',
@@ -197,9 +210,11 @@ router.get(
   '/dashboard/summary',
   requireAuth,
   asyncHandler(async (req, res) => {
+    const runtimeCfg = await getRuntimeSettings();
+    const warningDays = Math.max(3, Number(runtimeCfg.deadlineWarningDays) || 30);
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const in30Days = new Date(startOfToday.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const in30Days = new Date(startOfToday.getTime() + warningDays * 24 * 60 * 60 * 1000);
 
     const role = req.user?.role;
     let auditFilter;
@@ -296,6 +311,10 @@ router.get(
       dueStudentProjects,
       dueMaterials,
       pendingDisbursements,
+      actionableProjProposals,
+      actionableStuProposals,
+      midtermNeedFixProjects,
+      currentUserReadDoc,
     ] = await Promise.all([
       role === ROLES.ADMIN ? User.countDocuments({ deletedAt: null }) : Promise.resolve(0),
       Unit.countDocuments({ deletedAt: null, isActive: true }),
@@ -348,9 +367,81 @@ router.get(
             .limit(10)
             .lean(),
       Disbursement.find(disbursementScopeFilter)
-        .select('requestCode refModule projectCode projectTitle installmentLabel amount status recipientName hasRecipientIssue')
+        .select('requestCode refModule projectCode projectTitle installmentLabel amount status recipientName hasRecipientIssue recipientIssueNote updatedAt')
         .sort({ updatedAt: -1 })
-        .limit(12)
+        .limit(15)
+        .lean(),
+      role === ROLES.STUDENT
+        ? Promise.resolve([])
+        : Project.find(
+            mergeQueryWithScope(
+              {
+                deletedAt: null,
+                status: { $in: ['de_xuat', 'thuyet_minh'] },
+                'proposalWorkflow.stage': {
+                  $in:
+                    role === ROLES.ADMIN || role === ROLES.STAFF
+                      ? ['office_review', 'faculty_review']
+                      : role === ROLES.FACULTY_LEADER
+                        ? ['faculty_review', 'revision_requested']
+                        : ['revision_requested', 'faculty_review', 'office_review'],
+                },
+              },
+              buildRoleScopeFilter(req.user, {
+                personIdFields: ['members.personId'],
+                normalizedNameFields: ['leaderNameNormalized'],
+              })
+            )
+          )
+            .select('code titleVi status proposalWorkflow updatedAt')
+            .sort({ updatedAt: -1 })
+            .limit(10)
+            .lean(),
+      StudentProject.find(
+        mergeQueryWithScope(
+          {
+            deletedAt: null,
+            status: { $in: ['de_xuat', 'thuyet_minh'] },
+            'proposalWorkflow.stage': {
+              $in:
+                role === ROLES.ADMIN || role === ROLES.STAFF
+                  ? ['office_review', 'faculty_review']
+                  : role === ROLES.FACULTY_LEADER
+                    ? ['faculty_review', 'revision_requested']
+                    : ['revision_requested', 'faculty_review', 'office_review'],
+            },
+          },
+          buildRoleScopeFilter(req.user, {
+            personIdFields: ['members.personId', 'supervisors.personId'],
+            normalizedNameFields: ['leaderNameNormalized'],
+          })
+        )
+      )
+        .select('code titleVi status proposalWorkflow updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(10)
+        .lean(),
+      role === ROLES.STUDENT
+        ? Promise.resolve([])
+        : Project.find(
+            mergeQueryWithScope(
+              {
+                deletedAt: null,
+                status: { $in: ['dang_thuc_hien', 'tam_dung'] },
+                midtermReportStatus: 'can_bo_sung',
+              },
+              buildRoleScopeFilter(req.user, {
+                personIdFields: ['members.personId'],
+                normalizedNameFields: ['leaderNameNormalized'],
+              })
+            )
+          )
+            .select('code titleVi midtermReportStatus updatedAt')
+            .sort({ updatedAt: -1 })
+            .limit(6)
+            .lean(),
+      User.findById(req.user.sub)
+        .select('readNotificationKeys dismissedAnnouncementKey')
         .lean(),
     ]);
 
@@ -388,14 +479,195 @@ router.get(
       status: d.status,
       recipientName: d.recipientName,
       hasRecipientIssue: Boolean(d.hasRecipientIssue),
+      recipientIssueNote: d.recipientIssueNote || '',
+      updatedAt: d.updatedAt,
       refModule: d.refModule,
-      path: d.refModule === 'M05' ? '/nckh-sinh-vien?tab=disbursements' : '/de-tai?cat=disbursements',
+      path:
+        d.refModule === 'M05'
+          ? '/nckh-sinh-vien?type=disbursements'
+          : '/de-tai?cat=disbursements',
     }));
     const pendingDisbursementApprovalCount = disbursementAlerts.filter(
       (d) => d.status === 'cho_duyet' || d.status === 'da_duyet'
     ).length;
     const pendingDisbursementConfirmCount = disbursementAlerts.filter(
       (d) => d.status === 'cho_xac_nhan'
+    ).length;
+
+    // Xây dựng Trung tâm Thông báo & Cảnh báo Chống Bỏ Sót (Unified Multi-Channel Notification Center)
+    const readKeySet = new Set(currentUserReadDoc?.readNotificationKeys || []);
+    const announcementKey = buildAnnouncementHash(runtimeCfg);
+    const activeAnnouncement =
+      runtimeCfg.announcementEnabled && runtimeCfg.announcementMessage
+        ? {
+            key: announcementKey,
+            title: runtimeCfg.announcementTitle || 'Thông báo từ Phòng QLKH & Xuất bản',
+            message: runtimeCfg.announcementMessage,
+            variant: runtimeCfg.announcementVariant || 'info',
+            isDismissed:
+              Boolean(announcementKey) &&
+              currentUserReadDoc?.dismissedAnnouncementKey === announcementKey,
+          }
+        : null;
+
+    const unifiedNotifications = [];
+
+    // 1. Nhóm Cảnh báo Giải ngân & Đối soát 2 phía
+    for (const d of disbursementAlerts) {
+      const isWaitingConfirm = d.status === 'cho_xac_nhan';
+      const hasIssue = Boolean(d.hasRecipientIssue);
+      const alertKey = `disb:${d._id}:${d.status}:${hasIssue ? 'issue' : 'ok'}`;
+      const needsCurrentUserAction =
+        (hasIssue && (role === ROLES.ADMIN || role === ROLES.STAFF)) ||
+        (isWaitingConfirm && (role === ROLES.LECTURER || role === ROLES.STUDENT)) ||
+        (!isWaitingConfirm && (role === ROLES.ADMIN || role === ROLES.STAFF));
+
+      unifiedNotifications.push({
+        alertKey,
+        category: 'disbursement',
+        severity: hasIssue ? 'critical' : needsCurrentUserAction ? 'action' : 'warning',
+        code: d.projectCode,
+        subCode: d.requestCode,
+        title: `${d.installmentLabel} · ${Number(d.amount || 0).toLocaleString('vi-VN')} VNĐ`,
+        subtitle: hasIssue
+          ? `Phản hồi sai lệch từ ${d.recipientName}: "${d.recipientIssueNote || 'Cần kiểm tra lại số tiền'}"`
+          : isWaitingConfirm
+            ? `Đã phát hành lệnh chi · Chờ ${d.recipientName} xác nhận thực nhận (Phía 2)`
+            : `Người thụ hưởng: ${d.recipientName} · Đang chờ Phòng QLKH&XB duyệt / chi`,
+        badgeText: hasIssue
+          ? 'Sai lệch cần xử lý'
+          : isWaitingConfirm
+            ? 'Chờ xác nhận nhận tiền'
+            : d.status === 'da_duyet'
+              ? 'Đã duyệt – Chờ chi'
+              : 'Đơn mới chờ duyệt',
+        actionLabel: isWaitingConfirm
+          ? role === ROLES.LECTURER || role === ROLES.STUDENT
+            ? 'Xác nhận nhận tiền ngay'
+            : 'Theo dõi xác nhận'
+          : 'Mở duyệt chi phí',
+        path: d.path,
+        timestamp: d.updatedAt || now,
+        isRead: readKeySet.has(alertKey),
+        needsAction: needsCurrentUserAction,
+      });
+    }
+
+    // 2. Nhóm Cảnh báo Luồng Xét duyệt Thuyết minh Đề xuất 3 cấp (GV & SV)
+    const allProposals = [
+      ...(actionableProjProposals || []).map((p) => ({
+        ...p,
+        isStu: false,
+        basePath: `/de-tai?proposalStage=${p.proposalWorkflow?.stage || ''}`,
+      })),
+      ...(actionableStuProposals || []).map((p) => ({
+        ...p,
+        isStu: true,
+        basePath: `/nckh-sinh-vien?proposalStage=${p.proposalWorkflow?.stage || ''}`,
+      })),
+    ];
+
+    for (const pr of allProposals) {
+      const stage = pr.proposalWorkflow?.stage || 'faculty_review';
+      const alertKey = `prop:${pr._id}:${stage}`;
+      const isRevision = stage === 'revision_requested';
+      const isFacultyStep = stage === 'faculty_review';
+      const isOfficeStep = stage === 'office_review';
+
+      const needsMyReview =
+        (isRevision && (role === ROLES.LECTURER || role === ROLES.STUDENT)) ||
+        (isFacultyStep && role === ROLES.FACULTY_LEADER) ||
+        (isOfficeStep && (role === ROLES.ADMIN || role === ROLES.STAFF));
+
+      if (!needsMyReview && (role === ROLES.ADMIN || role === ROLES.STAFF) && isFacultyStep) {
+        // Chuyên viên chỉ cần ưu tiên các hồ sơ đã lên bước office_review
+        continue;
+      }
+
+      unifiedNotifications.push({
+        alertKey,
+        category: 'proposal',
+        severity: isRevision ? 'critical' : needsMyReview ? 'action' : 'info',
+        code: pr.code,
+        title: pr.titleVi,
+        subtitle: isRevision
+          ? `Yêu cầu chỉnh sửa thuyết minh: "${pr.proposalWorkflow?.facultyComment || pr.proposalWorkflow?.officeComment || 'Vui lòng bổ sung theo góp ý hội đồng'}"`
+          : isFacultyStep
+            ? `Đề xuất ${pr.isStu ? 'Sinh viên' : 'Giảng viên'} mới gửi từ ${pr.proposalWorkflow?.submittedByName || 'Chủ nhiệm'} · Chờ Trưởng khoa sơ duyệt`
+            : `Đã được Khoa thông qua · Chờ Phòng QLKH&XB phê duyệt Quyết định & Kinh phí`,
+        badgeText: isRevision
+          ? 'Cần chỉnh sửa thuyết minh'
+          : isFacultyStep
+            ? 'Chờ Khoa sơ duyệt'
+            : 'Chờ Trường phê duyệt',
+        actionLabel: isRevision
+          ? 'Cập nhật thuyết minh'
+          : isFacultyStep
+            ? 'Sơ duyệt cấp Khoa'
+            : 'Phê duyệt cấp Trường',
+        path: pr.basePath,
+        timestamp: pr.updatedAt || pr.proposalWorkflow?.submittedAt || now,
+        isRead: readKeySet.has(alertKey),
+        needsAction: needsMyReview,
+      });
+    }
+
+    // 3. Nhóm Cảnh báo Hạn Nghiệm thu (Quá hạn & Sắp đến hạn theo ngưỡng cấu hình động) + Báo cáo Giữa kỳ
+    for (const al of deadlineAlerts) {
+      const isOverdue = al.severity === 'overdue';
+      const alertKey = `dl:${al.moduleCode}:${al._id}:${al.severity}`;
+      unifiedNotifications.push({
+        alertKey,
+        category: 'deadline',
+        severity: isOverdue ? 'critical' : 'warning',
+        code: al.code,
+        title: al.title,
+        subtitle: `Hạn hoàn thành nghiệm thu: ${new Date(al.endDate).toLocaleDateString('vi-VN')} (Ngưỡng cảnh báo sớm ${warningDays} ngày)`,
+        badgeText: isOverdue
+          ? `Quá hạn ${Math.abs(al.daysRemaining)} ngày`
+          : al.daysRemaining === 0
+            ? 'Đến hạn hôm nay'
+            : `Còn ${al.daysRemaining} ngày`,
+        actionLabel: isOverdue ? 'Xử lý nghiệm thu / Gia hạn' : 'Kiểm tra tiến độ',
+        path: al.path,
+        timestamp: al.endDate,
+        isRead: readKeySet.has(alertKey),
+        needsAction: isOverdue || al.daysRemaining <= 7,
+      });
+    }
+
+    for (const mp of midtermNeedFixProjects || []) {
+      const alertKey = `midterm:${mp._id}:can_bo_sung`;
+      unifiedNotifications.push({
+        alertKey,
+        category: 'deadline',
+        severity: 'warning',
+        code: mp.code,
+        title: mp.titleVi,
+        subtitle: 'Báo cáo kiểm tra giữa kỳ đề tài Giảng viên đang ở trạng thái "Cần bổ sung hồ sơ".',
+        badgeText: 'Giữa kỳ cần bổ sung',
+        actionLabel: 'Bổ sung báo cáo giữa kỳ',
+        path: `/de-tai?q=${encodeURIComponent(mp.code)}`,
+        timestamp: mp.updatedAt || now,
+        isRead: readKeySet.has(alertKey),
+        needsAction: true,
+      });
+    }
+
+    const severityRank = { critical: 1, action: 2, warning: 3, info: 4 };
+    unifiedNotifications.sort((a, b) => {
+      if (a.isRead !== b.isRead) return a.isRead ? 1 : -1;
+      const rDiff = (severityRank[a.severity] || 9) - (severityRank[b.severity] || 9);
+      if (rDiff !== 0) return rDiff;
+      return new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
+    });
+
+    const unreadNotificationsCount = unifiedNotifications.filter((n) => !n.isRead).length;
+    const unreadUrgentCount = unifiedNotifications.filter(
+      (n) => !n.isRead && (n.severity === 'critical' || n.severity === 'action')
+    ).length;
+    const criticalAlertsCount = unifiedNotifications.filter(
+      (n) => n.severity === 'critical'
     ).length;
 
     const personMap = new Map(peopleByType.map((r) => [r._id, r.count]));
@@ -437,10 +709,75 @@ router.get(
           dueSoonCount,
           pendingDisbursementApprovalCount,
           pendingDisbursementConfirmCount,
+          proposalActionCount: unifiedNotifications.filter(
+            (n) => n.category === 'proposal' && n.needsAction
+          ).length,
+          unreadNotificationsCount,
+          unreadUrgentCount,
         },
         deadlineAlerts,
         disbursementAlerts,
+        notificationCenter: {
+          items: unifiedNotifications,
+          totalCount: unifiedNotifications.length,
+          unreadCount: unreadNotificationsCount,
+          unreadUrgentCount,
+          criticalCount: criticalAlertsCount,
+          deadlineWarningDays: warningDays,
+          announcement: activeAnnouncement,
+        },
+        systemBanner: {
+          maintenanceMode: Boolean(runtimeCfg.maintenanceMode),
+          maintenanceMessage: runtimeCfg.maintenanceMessage || '',
+          announcement: activeAnnouncement,
+        },
         recentLogs,
+      },
+    });
+  })
+);
+
+const markNotificationsSchema = z.object({
+  keys: z.array(z.string().trim().min(1)).max(300).optional().default([]),
+  markUnreadKeys: z.array(z.string().trim().min(1)).max(100).optional().default([]),
+  dismissAnnouncementKey: z.string().trim().max(120).optional().default(''),
+});
+
+router.post(
+  '/notifications/mark-read',
+  requireAuth,
+  validate({ body: markNotificationsSchema }),
+  asyncHandler(async (req, res) => {
+    const { keys, markUnreadKeys, dismissAnnouncementKey } = req.body;
+    const user = await User.findById(req.user.sub).select(
+      'readNotificationKeys dismissedAnnouncementKey'
+    );
+    if (!user) {
+      return sendSuccess(res, { message: 'Đã đồng bộ trạng thái thông báo.' });
+    }
+
+    const nextSet = new Set(user.readNotificationKeys || []);
+    for (const k of keys) {
+      if (k) nextSet.add(k);
+    }
+    for (const uk of markUnreadKeys) {
+      if (uk) nextSet.delete(uk);
+    }
+    // Giữ tối đa 300 khóa thông báo gần nhất trên mỗi tài khoản để nhẹ document
+    const trimmed = [...nextSet].slice(-300);
+    const updateDoc = { readNotificationKeys: trimmed };
+    if (dismissAnnouncementKey) {
+      updateDoc.dismissedAnnouncementKey = dismissAnnouncementKey;
+    }
+
+    await User.updateOne({ _id: req.user.sub }, { $set: updateDoc });
+
+    sendSuccess(res, {
+      message: 'Đã cập nhật trạng thái đọc thông báo.',
+      data: {
+        readCount: trimmed.length,
+        dismissedAnnouncementKey:
+          dismissAnnouncementKey || user.dismissedAnnouncementKey || '',
       },
     });
   })

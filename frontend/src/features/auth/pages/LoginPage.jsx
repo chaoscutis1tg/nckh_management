@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Lock, Scale } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
 import { useAuthStore } from '../../../stores/auth.store.js';
 import { useUiStore } from '../../../stores/ui.store.js';
 import { toast } from '../../../stores/toast.store.js';
+import { systemOverviewApi } from '../../dashboard/api/system.api.js';
 import { authApi } from '../api/auth.api.js';
 import { loginSchema } from '../schemas/login.schema.js';
 
@@ -29,6 +30,17 @@ export default function LoginPage() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [serverError, setServerError] = useState(null);
+
+  const publicCfgQuery = useQuery({
+    queryKey: ['public-config'],
+    queryFn: systemOverviewApi.getPublicConfig,
+    staleTime: 30_000,
+  });
+  const publicCfg = publicCfgQuery.data?.data || null;
+  const showDemoAccounts =
+    publicCfg !== null
+      ? Boolean(publicCfg.showDemoAccountsOnLogin)
+      : !import.meta.env.PROD;
 
   const {
     register,
@@ -85,6 +97,14 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {publicCfg?.maintenanceMode && (
+          <Alert variant="warning">
+            <strong>Thông báo bảo trì:</strong>{' '}
+            {publicCfg.maintenanceMessage ||
+              'Hệ thống đang tạm bảo trì nâng cấp. Hiện chỉ mở đăng nhập cho Quản trị viên hệ thống.'}
+          </Alert>
+        )}
+
         {serverError ? (
           <Alert variant="error">{serverError}</Alert>
         ) : authNotice ? (
@@ -127,28 +147,30 @@ export default function LoginPage() {
           </button>
         </div>
 
-        {/* Gợi ý nhanh 5 tài khoản mẫu để kiểm thử phân quyền RBAC */}
-        <div className="px-3 py-2.5 rounded-xl bg-surface-subtle border border-border text-[11.5px] text-muted-foreground space-y-1.5">
-          <span className="font-medium block">Tài khoản trải nghiệm 5 vai trò:</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { u: 'admin', p: 'Admin@123', label: 'admin' },
-              { u: 'chuyenvien', p: 'Vhb@12345', label: 'chuyenvien' },
-              { u: 'truongkhoa', p: 'Vhb@12345', label: 'truongkhoa' },
-              { u: 'giangvien', p: 'Vhb@12345', label: 'giangvien' },
-              { u: 'sinhvien', p: 'Vhb@12345', label: 'sinhvien' },
-            ].map((acc) => (
-              <button
-                key={acc.u}
-                type="button"
-                onClick={() => fillDemoAccount(acc.u, acc.p)}
-                className="px-2 py-0.5 rounded bg-card border border-border font-mono text-primary hover:bg-primary hover:text-white transition-colors cursor-pointer"
-              >
-                {acc.label}
-              </button>
-            ))}
+        {/* Gợi ý nhanh 5 tài khoản mẫu (Admin bật/tắt trực tiếp trong Cấu hình Hệ thống DB) */}
+        {showDemoAccounts && (
+          <div className="px-3 py-2.5 rounded-xl bg-surface-subtle border border-border text-[11.5px] text-muted-foreground space-y-1.5">
+            <span className="font-medium block">Tài khoản trải nghiệm 5 vai trò:</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { u: 'admin', p: 'Admin@123', label: 'admin' },
+                { u: 'chuyenvien', p: 'Vhb@12345', label: 'chuyenvien' },
+                { u: 'truongkhoa', p: 'Vhb@12345', label: 'truongkhoa' },
+                { u: 'giangvien', p: 'Vhb@12345', label: 'giangvien' },
+                { u: 'sinhvien', p: 'Vhb@12345', label: 'sinhvien' },
+              ].map((acc) => (
+                <button
+                  key={acc.u}
+                  type="button"
+                  onClick={() => fillDemoAccount(acc.u, acc.p)}
+                  className="px-2 py-0.5 rounded bg-card border border-border font-mono text-primary hover:bg-primary hover:text-white transition-colors cursor-pointer"
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">

@@ -20,9 +20,11 @@ import { ResearchGroup } from '../research-groups/researchGroup.model.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
 import { TeachingMaterial } from '../teaching-materials/teachingMaterial.model.js';
 import { AuditLog } from './auditLog.model.js';
+import { SystemSetting } from './systemSetting.model.js';
 import { User } from './user.model.js';
 
 const COLLECTION_REGISTRY = [
+  { key: 'systemsettings', module: 'M01', label: 'Cấu hình Hệ thống Động (DB Settings)', Model: SystemSetting, softDelete: false },
   { key: 'users', module: 'M01', label: 'Tài khoản người dùng', Model: User, softDelete: true },
   { key: 'auditlogs', module: 'M01', label: 'Nhật ký hệ thống (Audit Logs)', Model: AuditLog, softDelete: false },
   { key: 'units', module: 'M02', label: 'Đơn vị (Khoa / Viện / Phòng)', Model: Unit, softDelete: true },

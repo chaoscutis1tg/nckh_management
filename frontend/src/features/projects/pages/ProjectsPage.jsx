@@ -562,12 +562,12 @@ export default function ProjectsPage() {
   const columns = [
     {
       key: 'code',
-      header: 'Mã số / Hợp đồng',
+      header: 'Mã số / HĐ',
       render: (r) => (
         <div className="space-y-1">
-          <span className="font-mono font-bold text-primary block">{r.code}</span>
+          <span className="font-mono font-bold text-primary whitespace-nowrap block">{r.code}</span>
           {r.contractNumber ? (
-            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-muted-foreground">
+            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-muted-foreground whitespace-nowrap">
               <FileSignature className="w-3 h-3 text-primary shrink-0" />
               {r.contractNumber}
             </span>
@@ -581,7 +581,7 @@ export default function ProjectsPage() {
     },
     {
       key: 'titleVi',
-      header: 'Tên đề tài NCKH Giảng viên & Chủ nhiệm',
+      header: 'Tên đề tài & Chủ nhiệm',
       render: (r) => {
         const leader = (r.members || []).find((m) => m.role === 'chu_nhiem');
         const outFlags = [
@@ -590,7 +590,7 @@ export default function ProjectsPage() {
           r.outputs?.application?.enabled && ' III: Ứng dụng',
         ].filter(Boolean);
         return (
-          <div className="max-w-md space-y-1">
+          <div className="min-w-0 space-y-1">
             <p className="font-semibold text-heading line-clamp-2">{r.titleVi}</p>
             <p className="text-xs text-muted-foreground">
               Chủ nhiệm:{' '}
@@ -642,7 +642,7 @@ export default function ProjectsPage() {
       ? [
           {
             key: 'budgetProgress',
-            header: 'Đã chi trả / Kinh phí duyệt',
+            header: 'Kinh phí / Giải ngân',
             align: 'right',
             render: (r) => <ProjectPaymentProgressCell row={r} />,
           },
@@ -650,7 +650,7 @@ export default function ProjectsPage() {
       : []),
     {
       key: 'grade',
-      header: 'Xếp loại HĐ',
+      header: 'Xếp loại',
       align: 'center',
       render: (r) =>
         r.councilEvaluation?.gradeLabel ? (
@@ -774,7 +774,7 @@ export default function ProjectsPage() {
     .filter(Boolean);
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2 2xl:space-y-3">
       <ResearchProjectHubBar
         activeModule="M04"
         currentTotal={projectsQuery.data?.meta?.total ?? null}

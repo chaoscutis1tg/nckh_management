@@ -141,17 +141,17 @@ export function DataTable({
 
       let nextHeight;
       if (isDesktopOrLaptop) {
-        // Hỗ trợ trọn vẹn cả màn hình Laptop nhỏ (1280x720, 1366x768) lẫn Màn hình lớn (1080p, 2K, 4K) không bao giờ tràn đáy 20px
-        if (docTop < viewportH - 180 && availableH >= 250) {
-          nextHeight = availableH;
+        // Hỗ trợ trọn vẹn cả Laptop phóng đại 125%–150% (1280x720, 1366x768, 1536x864) lẫn Màn hình lớn (1080p, 2K, 4K) không tràn đáy 20px
+        if (docTop < viewportH - 140) {
+          nextHeight = Math.max(210, availableH);
         } else {
-          nextHeight = Math.max(280, Math.min(640, Math.floor(viewportH - effectiveBottomGap * 2)));
+          nextHeight = Math.max(280, Math.min(560, Math.floor(viewportH * 0.65)));
         }
       } else {
-        if (docTop < viewportH - 210 && availableH >= 270) {
+        if (docTop < viewportH - 190 && availableH >= 250) {
           nextHeight = availableH;
         } else {
-          nextHeight = Math.max(320, Math.min(560, Math.floor(viewportH * 0.68)));
+          nextHeight = Math.max(300, Math.min(540, Math.floor(viewportH * 0.68)));
         }
       }
 
@@ -170,6 +170,14 @@ export function DataTable({
       for (const child of cardRef.current.parentElement.children) {
         if (child !== cardRef.current) {
           ro.observe(child);
+        }
+      }
+      const mainContainer = cardRef.current.closest('main')?.parentElement;
+      if (mainContainer) {
+        for (const topBlock of mainContainer.children) {
+          if (topBlock.tagName !== 'MAIN') {
+            ro.observe(topBlock);
+          }
         }
       }
     }
@@ -380,25 +388,34 @@ export function DataTable({
           )}
         </div>
       ) : (
-        /* ==================== CHẾ ĐỘ 2: DẠNG BẢNG (EXECUTIVE TABLE VIEW - ĐỐI CHIẾU ĐA CỘT) ==================== */
-        <div className="flex-1 min-h-0 flex flex-col overflow-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
-          <table className="w-full min-w-[580px] sm:min-w-[680px] text-[13px] sm:text-sm text-left border-collapse">
-            <thead className="sticky top-0 z-10 bg-surface-subtle text-muted-foreground text-[11px] sm:text-xs uppercase border-b border-border shadow-[0_1px_0_var(--color-border)]">
+        /* ==================== CHẾ ĐỘ 2: DẠNG BẢNG (EXECUTIVE FLUID TABLE - CO GIÃN TỶ LỆ 100% KHÔNG TRƯỢT NGANG) ==================== */
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+          <table className="w-full min-w-[540px] lg:min-w-0 table-auto text-[12.5px] xl:text-[13px] 2xl:text-sm text-left border-collapse">
+            <thead className="sticky top-0 z-10 bg-surface-subtle text-muted-foreground text-[10.5px] xl:text-[11px] 2xl:text-xs uppercase border-b border-border shadow-[0_1px_0_var(--color-border)]">
               <tr>
-                {columns.map((col) => (
-                  <th
-                    key={col.key}
-                    scope="col"
-                    className={cn(
-                      'px-3 sm:px-4 lg:px-5 py-2.5 sm:py-3 font-semibold tracking-wider whitespace-nowrap bg-surface-subtle',
-                      col.align === 'center' && 'text-center',
-                      col.align === 'right' && 'text-right',
-                      col.className
-                    )}
-                  >
-                    {col.header}
-                  </th>
-                ))}
+                {columns.map((col) => {
+                  const isIdCol = IDENTIFIER_KEYS.has(col.key);
+                  const isStatusOrAction = col.key === 'actions' || STATUS_KEYS.has(col.key);
+                  const isHeadlineCol = HEADLINE_KEYS.has(col.key);
+                  return (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      className={cn(
+                        'px-2.5 xl:px-3 2xl:px-4 py-2 sm:py-2.5 font-semibold tracking-wider bg-surface-subtle leading-tight',
+                        isStatusOrAction || isIdCol
+                          ? 'whitespace-nowrap lg:w-[1%]'
+                          : 'whitespace-normal',
+                        isHeadlineCol && 'lg:w-[33%] xl:w-[36%]',
+                        col.align === 'center' && 'text-center',
+                        col.align === 'right' && 'text-right',
+                        col.className
+                      )}
+                    >
+                      {col.header}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
 
@@ -407,7 +424,7 @@ export function DataTable({
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <tr key={idx}>
                     {columns.map((col) => (
-                      <td key={col.key} className="px-3 sm:px-4 lg:px-5 py-3">
+                      <td key={col.key} className="px-2.5 xl:px-3 2xl:px-4 py-2.5">
                         <div className="h-4 rounded-md bg-muted animate-pulse w-3/4" />
                       </td>
                     ))}
@@ -426,19 +443,27 @@ export function DataTable({
                       onRowClick && 'cursor-pointer'
                     )}
                   >
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={cn(
-                          'px-3 sm:px-4 lg:px-5 py-2.5 sm:py-3 text-foreground',
-                          col.align === 'center' && 'text-center',
-                          col.align === 'right' && 'text-right',
-                          col.cellClassName
-                        )}
-                      >
-                        {col.render ? col.render(row, idx) : row[col.key] ?? '—'}
-                      </td>
-                    ))}
+                    {columns.map((col) => {
+                      const isIdCol = IDENTIFIER_KEYS.has(col.key);
+                      const isStatusOrAction = col.key === 'actions' || STATUS_KEYS.has(col.key);
+                      const isHeadlineCol = HEADLINE_KEYS.has(col.key);
+                      return (
+                        <td
+                          key={col.key}
+                          className={cn(
+                            'px-2.5 xl:px-3 2xl:px-4 py-2 xl:py-2.5 text-foreground',
+                            (isIdCol || isStatusOrAction) && 'whitespace-nowrap',
+                            isHeadlineCol &&
+                              'min-w-[165px] [word-break:break-word] [&_.max-w-md]:max-w-none [&_.max-w-sm]:max-w-none',
+                            col.align === 'center' && 'text-center',
+                            col.align === 'right' && 'text-right',
+                            col.cellClassName
+                          )}
+                        >
+                          {col.render ? col.render(row, idx) : row[col.key] ?? '—'}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

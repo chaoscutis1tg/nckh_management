@@ -316,6 +316,27 @@ export function stopMidnightBackupCron() {
   }
 }
 
+/**
+ * Cho phép Quản trị viên cập nhật nóng cấu hình Sao lưu tự động 00:00 & số bản lưu xoay vòng ngay trên Giao diện mà không cần khởi động lại Server.
+ */
+export function applyBackupCronRuntimeConfig({ enabled, maxFiles } = {}) {
+  if (typeof maxFiles === 'number' && maxFiles >= 1) {
+    cronState.maxFiles = Math.min(30, Math.max(1, Math.round(maxFiles)));
+    pruneExcessBackupFiles(cronState.maxFiles);
+  }
+  if (typeof enabled === 'boolean') {
+    const wasEnabled = cronState.enabled;
+    cronState.enabled = enabled;
+    if (!enabled) {
+      stopMidnightBackupCron();
+      cronState.nextRunAt = null;
+    } else if (!wasEnabled || !cronState.timer) {
+      scheduleNextTick();
+    }
+  }
+  return getBackupCronStatus();
+}
+
 export function getBackupCronStatus() {
   const info = getMidnightScheduleInfo(new Date(), cronState.timeZone);
   return {

@@ -76,10 +76,14 @@ export function ProjectPaymentProgressCell({ row }) {
   }
 
   return (
-    <div className="min-w-[164px] text-right space-y-1">
-      <div className="flex items-baseline justify-end gap-1.5 tabular-nums">
-        <span className="text-xs font-bold text-heading">{formatCurrencyVND(disbursed)}</span>
-        <span className="text-[11px] text-muted-foreground">/ {formatCurrencyVND(budget)}</span>
+    <div className="w-full min-w-[124px] max-w-[168px] ml-auto text-right space-y-1">
+      <div className="tabular-nums leading-tight">
+        <span className="text-xs font-bold text-heading whitespace-nowrap block">
+          {formatCurrencyVND(disbursed)}
+        </span>
+        <span className="text-[10.5px] text-muted-foreground whitespace-nowrap block">
+          / {formatCurrencyVND(budget)}
+        </span>
       </div>
 
       <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden flex justify-start">
@@ -95,9 +99,9 @@ export function ProjectPaymentProgressCell({ row }) {
         />
       </div>
 
-      <div className="flex items-center justify-end gap-1.5">
-        <span className="text-[10.5px] font-bold text-primary tabular-nums">{pct}%</span>
-        <Badge variant={meta.variant} className="text-[10.5px] px-2 py-0">
+      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+        <span className="text-[10px] font-bold text-primary tabular-nums">{pct}%</span>
+        <Badge variant={meta.variant} className="text-[10px] px-1.5 py-0">
           {meta.label}
         </Badge>
       </div>
@@ -1298,9 +1302,13 @@ export function DisbursementRequestsTabView({
       key: 'requestCode',
       header: 'Mã đơn / Đợt',
       render: (r) => (
-        <div>
-          <span className="font-mono font-bold text-primary text-xs">{r.requestCode}</span>
-          <p className="text-xs font-semibold text-heading mt-0.5">{r.installmentLabel}</p>
+        <div className="max-w-[175px] xl:max-w-[215px]">
+          <span className="font-mono font-bold text-primary text-xs whitespace-nowrap block">
+            {r.requestCode}
+          </span>
+          <p className="text-xs font-semibold text-heading mt-0.5 whitespace-normal line-clamp-2">
+            {r.installmentLabel}
+          </p>
         </div>
       ),
     },
@@ -1308,15 +1316,17 @@ export function DisbursementRequestsTabView({
       key: 'projectTitle',
       header: 'Đề tài thụ hưởng',
       render: (r) => (
-        <div className="max-w-sm">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-xs font-semibold text-primary">{r.projectCode}</span>
+            <span className="font-mono text-xs font-semibold text-primary whitespace-nowrap">
+              {r.projectCode}
+            </span>
             {r.unitCode && <Badge variant="neutral">{r.unitCode}</Badge>}
             <Badge variant={r.refModule === 'M05' ? 'info' : 'primary'}>
               {r.refModule === 'M05' ? 'Sinh viên' : 'Giảng viên'}
             </Badge>
           </div>
-          <p className="text-xs font-medium text-foreground line-clamp-1 mt-0.5">
+          <p className="text-xs font-medium text-foreground line-clamp-2 mt-0.5">
             {r.projectTitle}
           </p>
         </div>

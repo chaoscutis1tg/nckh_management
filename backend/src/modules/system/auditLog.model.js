@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = [
   'UNDO_ACTION',
   'RESTORE_BACKUP',
   'BULK_PROVISION_USERS',
+  'UPDATE_SYSTEM_SETTINGS',
 ];
 
 const auditLogSchema = new mongoose.Schema(

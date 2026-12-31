@@ -2,6 +2,7 @@ import httpClient from '../../../lib/httpClient.js';
 
 export const systemOverviewApi = {
   getHealth: () => httpClient.get('/health'),
+  getPublicConfig: () => httpClient.get('/public-config'),
   getModules: () => httpClient.get('/modules'),
   getDashboardSummary: (academicYear = 'ALL') =>
     httpClient.get('/dashboard/summary', {
@@ -19,4 +20,5 @@ export const systemOverviewApi = {
   getEmailStatus: () => httpClient.get('/notifications/email-status'),
   sendDeadlineReminders: () => httpClient.post('/notifications/send-deadline-reminders'),
   sendDisbursementReminders: () => httpClient.post('/notifications/send-disbursement-reminders'),
+  markNotificationsRead: (payload) => httpClient.post('/notifications/mark-read', payload),
 };

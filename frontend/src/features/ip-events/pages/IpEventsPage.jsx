@@ -541,7 +541,7 @@ export default function IpEventsPage() {
   const activeQuery = tab === 'assets' ? assetsQuery : eventsQuery;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M08 · F05 · F06"
         title={

@@ -333,15 +333,17 @@ export default function PeoplePage() {
     {
       key: 'code',
       header: 'Mã hồ sơ',
-      render: (r) => <span className="font-mono font-bold text-primary">{r.code}</span>,
+      render: (r) => (
+        <span className="font-mono font-bold text-primary whitespace-nowrap">{r.code}</span>
+      ),
     },
     {
       key: 'fullName',
       header: 'Họ và tên / Học vị',
       render: (r) => (
-        <div>
+        <div className="min-w-0">
           <p className="font-semibold text-heading">{r.fullName}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground break-words line-clamp-2">
             {[
               r.academicDegree || r.major,
               r.dateOfBirth ? `NS: ${formatDateVN(r.dateOfBirth)}` : '',
@@ -380,7 +382,7 @@ export default function PeoplePage() {
     },
     {
       key: 'academicIds',
-      header: 'Hồ sơ học thuật / Lớp & Khóa',
+      header: 'Học thuật / Lớp',
       render: (r) => {
         if (r.personType === 'student') {
           return (
@@ -393,8 +395,15 @@ export default function PeoplePage() {
           );
         }
         return r.orcid || r.hIndex !== null ? (
-          <div className="text-xs">
-            {r.orcid && <p className="font-mono text-muted-foreground">ORCID: {r.orcid}</p>}
+          <div className="text-xs min-w-0">
+            {r.orcid && (
+              <p
+                title={`ORCID: ${r.orcid}`}
+                className="font-mono text-[11.5px] text-muted-foreground truncate max-w-[185px] 2xl:max-w-none"
+              >
+                ORCID: {r.orcid}
+              </p>
+            )}
             {r.hIndex !== null && r.hIndex !== undefined && (
               <p className="text-muted-foreground">
                 h-index: <strong>{r.hIndex}</strong>
@@ -466,7 +475,7 @@ export default function PeoplePage() {
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M03 · F07"
         title={
@@ -497,7 +506,7 @@ export default function PeoplePage() {
       />
 
       {/* Tabs lọc nhanh Giảng viên / Chuyên gia / Sinh viên */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
         <div className="vhb-chip-scroll">
           {PERSON_TYPE_TABS.filter((t) => !isFacultyLeader || t.value !== 'expert').map((t) => (
             <button

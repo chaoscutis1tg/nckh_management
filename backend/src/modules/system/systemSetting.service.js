@@ -1,0 +1,140 @@
+import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import { env } from '../../config/env.js';
+import { SystemSetting } from './systemSetting.model.js';
+
+export const MASKED_SECRET_PLACEHOLDER = '••••••••';
+
+const DEFAULT_RUNTIME_SETTINGS = {
+  key: 'global',
+  schoolName: 'Trường Đại học Victoria Hòa Bình',
+  departmentName: 'Phòng Quản lý Khoa học và Xuất bản',
+  contactEmail: 'dovankhoa091@gmail.com',
+  contactPhone: '0867.094.975',
+  currentAcademicYear: '2026-2027',
+  announcementEnabled: true,
+  announcementTitle: 'Thông báo Đợt tiếp nhận Thuyết minh & Đối soát Giải ngân NCKH 2026–2027',
+  announcementMessage:
+    'Phòng QLKH&XB đề nghị Chủ nhiệm đề tài Giảng viên, nhóm Sinh viên NCKH và Lãnh đạo các Khoa theo dõi sát Trung tâm Thông báo để phê duyệt thuyết minh, nộp báo cáo nghiệm thu đúng hạn và xác nhận kinh phí giải ngân 2 phía.',
+  announcementVariant: 'info',
+  maintenanceMode: false,
+  maintenanceMessage:
+    'Hệ thống đang tạm bảo trì nâng cấp định kỳ theo kế hoạch của Phòng QLKH&XB. Vui lòng quay lại sau ít phút.',
+  showDemoAccountsOnLogin: env.nodeEnv !== 'production',
+  maxFailedLoginAttempts: 5,
+  lockoutDurationMinutes: 15,
+  sessionDurationHours: 8,
+  deadlineWarningDays: 30,
+  maxUploadMb: Number(env.maxUploadMb) || 25,
+  backupCronEnabled: env.backupCronEnabled,
+  backupMaxFiles: Number(env.backupMaxFiles) || 5,
+  smtpHost: env.smtpHost || '',
+  smtpPort: Number(env.smtpPort) || 587,
+  smtpSecure: Boolean(env.smtpSecure),
+  smtpUser: env.smtpUser || '',
+  smtpPass: env.smtpPass || '',
+  smtpFrom:
+    env.smtpFrom ||
+    '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
+};
+
+let cachedSettings = null;
+let cachedAt = 0;
+const CACHE_TTL_MS = 15 * 1000;
+
+export function buildAnnouncementHash(settings = DEFAULT_RUNTIME_SETTINGS) {
+  if (!settings.announcementEnabled || !settings.announcementMessage) return '';
+  const raw = `${settings.announcementTitle || ''}|${settings.announcementMessage || ''}|${settings.announcementVariant || 'info'}`;
+  return `ann:${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 12)}`;
+}
+
+export async function getRuntimeSettings({ forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedSettings && now - cachedAt < CACHE_TTL_MS) {
+    return cachedSettings;
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    return cachedSettings || { ...DEFAULT_RUNTIME_SETTINGS };
+  }
+
+  try {
+    let doc = await SystemSetting.findOne({ key: 'global' }).lean();
+    if (!doc) {
+      const created = await SystemSetting.findOneAndUpdate(
+        { key: 'global' },
+        { $setOnInsert: DEFAULT_RUNTIME_SETTINGS },
+        { upsert: true, new: true }
+      ).lean();
+      doc = created;
+    }
+    cachedSettings = {
+      ...DEFAULT_RUNTIME_SETTINGS,
+      ...(doc || {}),
+    };
+    cachedAt = now;
+    return cachedSettings;
+  } catch {
+    return cachedSettings || { ...DEFAULT_RUNTIME_SETTINGS };
+  }
+}
+
+export async function getPublicSettingsView() {
+  const s = await getRuntimeSettings();
+  return {
+    schoolName: s.schoolName,
+    departmentName: s.departmentName,
+    contactEmail: s.contactEmail,
+    contactPhone: s.contactPhone,
+    currentAcademicYear: s.currentAcademicYear,
+    showDemoAccountsOnLogin: Boolean(s.showDemoAccountsOnLogin),
+    maintenanceMode: Boolean(s.maintenanceMode),
+    maintenanceMessage: s.maintenanceMessage,
+    announcementEnabled: Boolean(s.announcementEnabled),
+    announcementKey: buildAnnouncementHash(s),
+    announcementTitle: s.announcementTitle,
+    announcementMessage: s.announcementMessage,
+    announcementVariant: s.announcementVariant || 'info',
+    deadlineWarningDays: Number(s.deadlineWarningDays) || 30,
+    maxUploadMb: Number(s.maxUploadMb) || 25,
+  };
+}
+
+export async function getAdminSettingsView() {
+  const s = await getRuntimeSettings({ forceRefresh: true });
+  return {
+    ...s,
+    hasSmtpPass: Boolean(s.smtpPass),
+    smtpPass: s.smtpPass ? MASKED_SECRET_PLACEHOLDER : '',
+  };
+}
+
+export async function updateRuntimeSettings(patch = {}, actorId = null) {
+  const current = await getRuntimeSettings({ forceRefresh: true });
+  const nextUpdate = { ...patch };
+
+  // Bảo toàn mật khẩu SMTP đã lưu nếu Admin không nhập mật khẩu mới (vẫn để chuỗi '••••••••')
+  if (
+    nextUpdate.smtpPass === undefined ||
+    nextUpdate.smtpPass === MASKED_SECRET_PLACEHOLDER
+  ) {
+    nextUpdate.smtpPass = current.smtpPass || '';
+  }
+
+  if (actorId) {
+    nextUpdate.updatedBy = actorId;
+  }
+
+  const saved = await SystemSetting.findOneAndUpdate(
+    { key: 'global' },
+    { $set: { ...DEFAULT_RUNTIME_SETTINGS, ...current, ...nextUpdate, key: 'global' } },
+    { upsert: true, returnDocument: 'after' }
+  ).lean();
+
+  cachedSettings = {
+    ...DEFAULT_RUNTIME_SETTINGS,
+    ...(saved || {}),
+  };
+  cachedAt = Date.now();
+  return cachedSettings;
+}

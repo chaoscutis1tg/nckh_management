@@ -4,11 +4,13 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
+  Activity,
   Plus,
   KeyRound,
   Pencil,
   Trash2,
   RotateCcw,
+  Settings2,
   ShieldCheck,
   History,
   HardDrive,
@@ -46,6 +48,10 @@ import { toast } from '../../../stores/toast.store.js';
 import { catalogsApi } from '../../catalogs/api/catalogs.api.js';
 import { peopleApi } from '../../people/api/people.api.js';
 import { systemAdminApi } from '../api/systemAdmin.api.js';
+import {
+  SystemHealthMonitorPanel,
+  SystemSettingsPanel,
+} from '../components/SystemSettingsAndHealthPanels.jsx';
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -581,11 +587,11 @@ export default function SystemPage() {
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M01"
-        title="Hệ thống: Tài khoản, Nhật ký & Quản lý Lưu trữ Dài hạn"
-        description="Quản lý phân quyền 5 vai trò, tra cứu nhật ký hoạt động, giám sát dung lượng cơ sở dữ liệu / đám mây và sao lưu khôi phục toàn diện."
+        title="Hệ thống: Cấu hình, Sức khỏe, Tài khoản & Sao lưu Dài hạn"
+        description="Cấu hình vận hành trực tiếp trong CSDL, giám sát sức khỏe máy chủ & MongoDB, quản lý phân quyền 5 vai trò, nhật ký kiểm toán và sao lưu khôi phục."
         actions={
           activeTab === 'users' ? (
             <>
@@ -671,6 +677,26 @@ export default function SystemPage() {
           >
             <HardDrive className="w-4 h-4 shrink-0" />
             <span>Lưu trữ &amp; Sao lưu Dài hạn</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              activeTab === 'settings' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
+            }`}
+          >
+            <Settings2 className="w-4 h-4 shrink-0" />
+            <span>Cấu hình Hệ thống (DB)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('health')}
+            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              activeTab === 'health' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
+            }`}
+          >
+            <Activity className="w-4 h-4 shrink-0" />
+            <span>Sức khỏe Hệ thống</span>
           </button>
         </div>
 
@@ -1023,6 +1049,10 @@ export default function SystemPage() {
           />
         </>
       )}
+
+      {activeTab === 'settings' && <SystemSettingsPanel />}
+
+      {activeTab === 'health' && <SystemHealthMonitorPanel />}
 
       {/* Modal Thêm / Sửa Tài khoản */}
       <Modal

@@ -29,4 +29,8 @@ export const systemAdminApi = {
   buildBackupDownloadUrl: () => `${API_BASE}/system/backup/export`,
   buildSavedBackupFileUrl: (fileName) =>
     `${API_BASE}/system/backup/files/${encodeURIComponent(fileName)}`,
+  getSystemSettings: () => httpClient.get('/system/settings'),
+  updateSystemSettings: (payload) => httpClient.put('/system/settings', payload),
+  sendTestSystemEmail: (to) => httpClient.post('/system/settings/test-email', { to }),
+  getHealthMonitor: () => httpClient.get('/system/health-monitor'),
 };

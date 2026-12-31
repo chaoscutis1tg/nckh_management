@@ -386,7 +386,7 @@ export default function CatalogsPage() {
   const activeQuery = tab === 'units' ? unitsQuery : itemsQuery;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M02"
         title="Danh mục & Đơn vị dùng chung"

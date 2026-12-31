@@ -28,6 +28,7 @@ import { StudentProject } from '../student-projects/studentProject.model.js';
 import { TeachingMaterial } from '../teaching-materials/teachingMaterial.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
+import { getRuntimeSettings } from './systemSetting.service.js';
 import { PROFILE_BANNER_PRESETS, User } from './user.model.js';
 
 const router = Router();
@@ -135,6 +136,12 @@ router.post(
   asyncHandler(async (req, res) => {
     const username = req.body.username.toLowerCase();
     const { password } = req.body;
+    const sysCfg = await getRuntimeSettings();
+    const maxAttempts = Math.max(3, Number(sysCfg.maxFailedLoginAttempts) || MAX_FAILED_ATTEMPTS);
+    const lockDurationMs =
+      Math.max(1, Number(sysCfg.lockoutDurationMinutes) || 15) * 60 * 1000;
+    const sessionHours = Math.max(1, Number(sysCfg.sessionDurationHours) || 8);
+    const dynamicCookieMaxAge = sessionHours * 60 * 60 * 1000;
 
     const user = await User.findOne({ username, deletedAt: null }).select('+passwordHash');
 
@@ -142,11 +149,20 @@ router.post(
       throw new ApiError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
     }
 
+    // Khi bật Chế độ Bảo trì Hệ thống, chỉ cho phép Quản trị viên đăng nhập điều hành
+    if (sysCfg.maintenanceMode && user.role !== ROLES.ADMIN) {
+      throw new ApiError(
+        503,
+        sysCfg.maintenanceMessage ||
+          'Hệ thống đang tạm bảo trì nâng cấp định kỳ. Vui lòng đăng nhập lại sau.'
+      );
+    }
+
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       const remainingMins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
       throw new ApiError(
         423,
-        `Tài khoản đang tạm khóa do nhập sai mật khẩu quá ${MAX_FAILED_ATTEMPTS} lần. Vui lòng thử lại sau ${remainingMins} phút.`
+        `Tài khoản đang tạm khóa do nhập sai mật khẩu quá ${maxAttempts} lần. Vui lòng thử lại sau ${remainingMins} phút.`
       );
     }
 
@@ -155,8 +171,8 @@ router.post(
       const nextFailures = (user.failedLoginAttempts || 0) + 1;
       user.failedLoginAttempts = nextFailures;
 
-      if (nextFailures >= MAX_FAILED_ATTEMPTS) {
-        user.lockedUntil = new Date(Date.now() + LOCK_DURATION_MS);
+      if (nextFailures >= maxAttempts) {
+        user.lockedUntil = new Date(Date.now() + lockDurationMs);
         user.failedLoginAttempts = 0;
       }
       await user.save();
@@ -173,7 +189,7 @@ router.post(
       if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
         throw new ApiError(
           423,
-          `Bạn đã nhập sai mật khẩu ${MAX_FAILED_ATTEMPTS} lần liên tiếp. Tài khoản tạm khóa trong 15 phút.`
+          `Bạn đã nhập sai mật khẩu ${maxAttempts} lần liên tiếp. Tài khoản tạm khóa trong ${Math.round(lockDurationMs / 60000)} phút.`
         );
       }
       throw new ApiError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
@@ -198,11 +214,11 @@ router.post(
       sv: user.sessionVersion || 1,
     };
 
-    const token = jwt.sign(tokenPayload, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+    const token = jwt.sign(tokenPayload, env.jwtSecret, { expiresIn: `${sessionHours}h` });
 
     res.cookie('access_token', token, {
       ...resolveCookieOptions(req),
-      maxAge: COOKIE_MAX_AGE_MS,
+      maxAge: dynamicCookieMaxAge,
     });
 
     await recordAudit(req, {

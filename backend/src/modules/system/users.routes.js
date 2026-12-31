@@ -1,9 +1,12 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import multer from 'multer';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import {
@@ -11,6 +14,7 @@ import {
   requireAuth,
   requirePermission,
 } from '../../shared/middlewares/auth.middleware.js';
+import { UPLOAD_ROOT_DIR } from '../../shared/middlewares/upload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
@@ -20,11 +24,17 @@ import { User } from './user.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
 import {
+  applyBackupCronRuntimeConfig,
   BACKUP_ROOT_DIR,
   executeDatabaseBackupToDisk,
   getBackupCronStatus,
   listSavedBackupFiles,
 } from './backup.cron.js';
+import {
+  getEmailServiceStatusAsync,
+  resetEmailTransporterCache,
+  sendSystemEmail,
+} from './email.service.js';
 import {
   buildFullDatabaseBackupPayload,
   cleanupOrphanUploadFiles,
@@ -33,6 +43,11 @@ import {
   restoreDatabaseFromBackupPayload,
   trimOldRoutineAuthLogs,
 } from './storage.service.js';
+import { ANNOUNCEMENT_VARIANTS } from './systemSetting.model.js';
+import {
+  getAdminSettingsView,
+  updateRuntimeSettings,
+} from './systemSetting.service.js';
 
 const uploadBackupMemory = multer({
   storage: multer.memoryStorage(),
@@ -649,6 +664,292 @@ router.post(
     sendSuccess(res, {
       message: `Đã thu gọn ${result.deletedCount} nhật ký đăng nhập/đăng xuất cũ hơn ${result.retentionDays} ngày (bảo toàn 100% nhật ký nghiệp vụ).`,
       data: result,
+    });
+  })
+);
+
+// ==================== CẤU HÌNH HỆ THỐNG ĐỘNG LƯU TRONG DATABASE ====================
+
+const updateSystemSettingsSchema = z.object({
+  schoolName: z.string().trim().min(2).max(200).optional(),
+  departmentName: z.string().trim().min(2).max(200).optional(),
+  contactEmail: z.string().trim().max(160).optional(),
+  contactPhone: z.string().trim().max(60).optional(),
+  currentAcademicYear: z.string().trim().min(4).max(20).optional(),
+  announcementEnabled: z.boolean().optional(),
+  announcementTitle: z.string().trim().max(240).optional(),
+  announcementMessage: z.string().trim().max(1200).optional(),
+  announcementVariant: z.enum(ANNOUNCEMENT_VARIANTS).optional(),
+  maintenanceMode: z.boolean().optional(),
+  maintenanceMessage: z.string().trim().max(600).optional(),
+  showDemoAccountsOnLogin: z.boolean().optional(),
+  maxFailedLoginAttempts: z.coerce.number().int().min(3).max(15).optional(),
+  lockoutDurationMinutes: z.coerce.number().int().min(1).max(120).optional(),
+  sessionDurationHours: z.coerce.number().int().min(1).max(72).optional(),
+  deadlineWarningDays: z.coerce.number().int().min(3).max(180).optional(),
+  maxUploadMb: z.coerce.number().int().min(1).max(50).optional(),
+  backupCronEnabled: z.boolean().optional(),
+  backupMaxFiles: z.coerce.number().int().min(1).max(30).optional(),
+  smtpHost: z.string().trim().max(200).optional(),
+  smtpPort: z.coerce.number().int().min(1).max(65535).optional(),
+  smtpSecure: z.boolean().optional(),
+  smtpUser: z.string().trim().max(200).optional(),
+  smtpPass: z.string().max(300).optional(),
+  smtpFrom: z.string().trim().max(240).optional(),
+});
+
+router.get(
+  '/settings',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  asyncHandler(async (_req, res) => {
+    const settings = await getAdminSettingsView();
+    sendSuccess(res, { data: settings });
+  })
+);
+
+router.put(
+  '/settings',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: updateSystemSettingsSchema }),
+  asyncHandler(async (req, res) => {
+    const updated = await updateRuntimeSettings(req.body, req.user.sub);
+
+    // Áp dụng nóng ngay lập tức cho tiến trình Sao lưu 00:00 & Bộ gửi Email SMTP mà không cần restart
+    applyBackupCronRuntimeConfig({
+      enabled: Boolean(updated.backupCronEnabled),
+      maxFiles: Number(updated.backupMaxFiles) || 5,
+    });
+    resetEmailTransporterCache();
+
+    await recordAudit(req, {
+      action: 'UPDATE_SYSTEM_SETTINGS',
+      module: 'M01',
+      targetCode: 'GLOBAL_SETTINGS',
+      summary: `${req.user.fullName} cập nhật Cấu hình Hệ thống trực tiếp trong Cơ sở dữ liệu`,
+      changes: {
+        currentAcademicYear: updated.currentAcademicYear,
+        announcementEnabled: updated.announcementEnabled,
+        maintenanceMode: updated.maintenanceMode,
+        showDemoAccountsOnLogin: updated.showDemoAccountsOnLogin,
+        deadlineWarningDays: updated.deadlineWarningDays,
+        backupCronEnabled: updated.backupCronEnabled,
+        backupMaxFiles: updated.backupMaxFiles,
+        smtpHost: updated.smtpHost || '(mô phỏng nội bộ)',
+      },
+    });
+
+    const view = await getAdminSettingsView();
+    sendSuccess(res, {
+      message: 'Đã lưu và áp dụng ngay Cấu hình Hệ thống mới vào Cơ sở dữ liệu.',
+      data: view,
+    });
+  })
+);
+
+router.post(
+  '/settings/test-email',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  asyncHandler(async (req, res) => {
+    const targetEmail = String(req.body?.to || '').trim() || 'qlkh@vhb.edu.vn';
+    const result = await sendSystemEmail({
+      to: targetEmail,
+      recipientName: req.user.fullName || 'Quản trị viên',
+      subject: '[NCKH VHB] Kiểm tra kết nối dịch vụ Email thông báo hệ thống',
+      text: 'Đây là thư kiểm tra kết nối từ bảng Cấu hình Hệ thống Quản lý NCKH VHB.',
+      html: `<div style="font-family:Arial,sans-serif;padding:18px;border:1px solid #CBD5E1;border-radius:12px;">
+        <h3 style="color:#1C2766;margin:0 0 8px;">Kết nối dịch vụ Email thông báo thành công</h3>
+        <p style="margin:0;color:#334155;font-size:13.5px;">Thư kiểm thử được gửi từ bảng <b>Cấu hình Hệ thống NCKH VHB</b> lúc ${new Date().toLocaleString('vi-VN')}.</p>
+      </div>`,
+      category: 'test_connection',
+    });
+
+    sendSuccess(res, {
+      message:
+        result.mode === 'smtp' && result.status === 'sent'
+          ? `Đã gửi thư kiểm thử thành công qua máy chủ SMTP tới ${targetEmail}.`
+          : `Đã kiểm thử dịch vụ thông báo (${result.mode === 'smtp' ? 'chuyển sang hộp thư dự phòng' : 'Chế độ Hộp thư Mô phỏng An toàn'}) tới ${targetEmail}.`,
+      data: result,
+    });
+  })
+);
+
+// ==================== GIÁM SÁT SỨC KHỎE HỆ THỐNG THỜI GIAN THỰC (HEALTH MONITOR) ====================
+
+function checkDirectoryWritable(dirPath) {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    fs.accessSync(dirPath, fs.constants.R_OK | fs.constants.W_OK);
+    return { ok: true, path: dirPath };
+  } catch (err) {
+    return { ok: false, path: dirPath, error: err.message };
+  }
+}
+
+router.get(
+  '/health-monitor',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  asyncHandler(async (_req, res) => {
+    const dbReady = mongoose.connection.readyState === 1;
+    let dbPingMs = null;
+    let dbStats = null;
+
+    if (dbReady && mongoose.connection.db) {
+      const t0 = performance.now();
+      try {
+        await mongoose.connection.db.admin().ping();
+        dbPingMs = Math.round((performance.now() - t0) * 100) / 100;
+      } catch {
+        dbPingMs = null;
+      }
+      try {
+        dbStats = await mongoose.connection.db.stats();
+      } catch {
+        dbStats = null;
+      }
+    }
+
+    const mem = process.memoryUsage();
+    const totalOsMem = os.totalmem();
+    const freeOsMem = os.freemem();
+    const usedOsMem = Math.max(0, totalOsMem - freeOsMem);
+    const osMemPercent = totalOsMem > 0 ? Math.round((usedOsMem / totalOsMem) * 1000) / 10 : 0;
+    const heapPercent =
+      mem.heapTotal > 0 ? Math.round((mem.heapUsed / mem.heapTotal) * 1000) / 10 : 0;
+    const cpus = os.cpus() || [];
+
+    const uploadDirCheck = checkDirectoryWritable(UPLOAD_ROOT_DIR);
+    const backupDirCheck = checkDirectoryWritable(BACKUP_ROOT_DIR);
+    const backupCron = getBackupCronStatus();
+    const savedBackups = listSavedBackupFiles();
+    const emailStatus = await getEmailServiceStatusAsync();
+    const activeSettings = await getAdminSettingsView();
+
+    // Tính điểm sức khỏe tổng thể 0 - 100
+    let score = 100;
+    const issues = [];
+    if (!dbReady) {
+      score -= 55;
+      issues.push('Cơ sở dữ liệu MongoDB đang mất kết nối.');
+    } else if (dbPingMs !== null && dbPingMs > 250) {
+      score -= 15;
+      issues.push(`Độ trễ truy vấn MongoDB cao (${dbPingMs} ms).`);
+    }
+    if (!uploadDirCheck.ok) {
+      score -= 20;
+      issues.push('Thư mục lưu trữ minh chứng (uploads/) không có quyền ghi.');
+    }
+    if (!backupDirCheck.ok) {
+      score -= 15;
+      issues.push('Thư mục sao lưu (backups/) không có quyền ghi.');
+    }
+    if (!backupCron.enabled) {
+      score -= 5;
+      issues.push('Lịch sao lưu tự động 00:00 đang được tắt thủ công.');
+    }
+    if (osMemPercent > 94) {
+      score -= 10;
+      issues.push(`Bộ nhớ RAM máy chủ đang sử dụng cao (${osMemPercent}%).`);
+    }
+    score = Math.max(0, Math.min(100, score));
+
+    const overallStatus =
+      !dbReady || score < 60 ? 'critical' : score < 88 ? 'degraded' : 'healthy';
+
+    sendSuccess(res, {
+      data: {
+        checkedAt: new Date().toISOString(),
+        overallStatus,
+        healthScore: score,
+        issues,
+        environment: {
+          nodeEnv: env.nodeEnv,
+          nodeVersion: process.version,
+          platform: `${os.type()} ${os.release()} (${os.arch()})`,
+          hostname: os.hostname(),
+          pid: process.pid,
+          port: env.port,
+          uptimeSeconds: Math.floor(process.uptime()),
+          osUptimeSeconds: Math.floor(os.uptime()),
+          maintenanceMode: Boolean(activeSettings.maintenanceMode),
+        },
+        resources: {
+          cpuModel: cpus[0]?.model || 'Server CPU',
+          cpuCores: cpus.length || 1,
+          loadAvg: os.loadavg(),
+          osTotalMemBytes: totalOsMem,
+          osUsedMemBytes: usedOsMem,
+          osFreeMemBytes: freeOsMem,
+          osMemPercent,
+          processRssBytes: mem.rss,
+          heapUsedBytes: mem.heapUsed,
+          heapTotalBytes: mem.heapTotal,
+          heapPercent,
+          externalBytes: mem.external,
+        },
+        database: {
+          connected: dbReady,
+          name: mongoose.connection.name || 'nckh_vhb',
+          host: mongoose.connection.host || '127.0.0.1',
+          pingMs: dbPingMs,
+          collectionsCount: dbStats?.collections ?? 16,
+          objectsCount: dbStats?.objects ?? 0,
+          dataSizeBytes: dbStats?.dataSize ?? 0,
+          storageSizeBytes: dbStats?.storageSize ?? 0,
+          indexSizeBytes: dbStats?.indexSize ?? 0,
+        },
+        storage: {
+          uploadDirWritable: uploadDirCheck.ok,
+          backupDirWritable: backupDirCheck.ok,
+          savedBackupCount: savedBackups.length,
+          maxUploadMb: activeSettings.maxUploadMb,
+        },
+        services: [
+          {
+            key: 'mongodb',
+            name: 'Cơ sở dữ liệu MongoDB & Chỉ mục ESR',
+            status: dbReady ? (dbPingMs !== null && dbPingMs > 250 ? 'warning' : 'healthy') : 'critical',
+            detail: dbReady
+              ? `Phản hồi Ping ${dbPingMs ?? '< 1'} ms · ${dbStats?.collections ?? 16} Collections · Index ${Math.round(((dbStats?.indexSize || 0) / 1024 / 1024) * 100) / 100} MB`
+              : 'Mất kết nối tới MongoDB Engine',
+          },
+          {
+            key: 'uploads',
+            name: 'Kho Lưu trữ Đa phương tiện (uploads/YYYY/MM)',
+            status: uploadDirCheck.ok ? 'healthy' : 'critical',
+            detail: uploadDirCheck.ok
+              ? `Sẵn sàng Đọc/Ghi · Giới hạn tối đa ${activeSettings.maxUploadMb} MB/tệp + Cloud Link 0 KB`
+              : `Lỗi quyền ghi: ${uploadDirCheck.error}`,
+          },
+          {
+            key: 'backup_cron',
+            name: 'Dịch vụ Sao lưu Tự động 00:00 & Khôi phục Thảm họa',
+            status: backupCron.enabled && backupDirCheck.ok ? 'healthy' : 'warning',
+            detail: backupCron.enabled
+              ? `Đang bật (Giữ ${backupCron.maxFiles} bản gần nhất · Hiện có ${savedBackups.length} bản sao lưu .json.gz)`
+              : 'Đang tạm tắt trong Cấu hình Hệ thống',
+          },
+          {
+            key: 'email_smtp',
+            name: 'Cổng Gửi Email Nhắc hạn & Giải ngân (SMTP)',
+            status: 'healthy',
+            detail: emailStatus.smtpConfigured
+              ? `Kết nối SMTP Thực tế (${emailStatus.smtpHost}:${emailStatus.smtpPort}) · Đã xử lý ${emailStatus.recentCount} thư`
+              : `Chế độ Hộp thư Mô phỏng An toàn (Sẵn sàng nhập SMTP trong tab Cấu hình · ${emailStatus.recentCount} thư gần đây)`,
+          },
+          {
+            key: 'security',
+            name: 'Bảo mật Phiên JWT, Helmet CSP & Rate Limiter',
+            status: 'healthy',
+            detail: `Khóa tạm sau ${activeSettings.maxFailedLoginAttempts} lần sai (${activeSettings.lockoutDurationMinutes} phút) · Phiên ${activeSettings.sessionDurationHours}h · Chống DDoS 10.000 IP`,
+          },
+        ],
+      },
     });
   })
 );

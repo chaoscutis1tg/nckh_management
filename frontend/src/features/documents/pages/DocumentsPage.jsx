@@ -307,7 +307,7 @@ export default function DocumentsPage() {
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M10 · F09"
         title={

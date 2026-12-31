@@ -1,28 +1,37 @@
 import nodemailer from 'nodemailer';
 import { env } from '../../config/env.js';
+import { getRuntimeSettings } from './systemSetting.service.js';
 
 // Lưu tối đa 100 email gần nhất trong bộ nhớ tiến trình để kiểm tra nhanh khi chạy chế độ Simulated Outbox
 const recentOutboxHistory = [];
 const MAX_OUTBOX_ITEMS = 100;
 
 let cachedTransporter = null;
+let cachedTransporterKey = '';
 
-function isRealSmtpConfigured() {
-  return Boolean(env.smtpHost && env.smtpHost.trim());
+export function resetEmailTransporterCache() {
+  cachedTransporter = null;
+  cachedTransporterKey = '';
 }
 
-function getSmtpTransporter() {
-  if (!isRealSmtpConfigured()) return null;
-  if (!cachedTransporter) {
+function isRealSmtpConfigured(cfg = env) {
+  return Boolean(cfg?.smtpHost && String(cfg.smtpHost).trim());
+}
+
+function getSmtpTransporter(cfg = env) {
+  if (!isRealSmtpConfigured(cfg)) return null;
+  const sig = `${cfg.smtpHost}|${cfg.smtpPort}|${cfg.smtpSecure}|${cfg.smtpUser}|${cfg.smtpPass}`;
+  if (!cachedTransporter || cachedTransporterKey !== sig) {
+    cachedTransporterKey = sig;
     cachedTransporter = nodemailer.createTransport({
-      host: env.smtpHost.trim(),
-      port: env.smtpPort,
-      secure: env.smtpSecure || env.smtpPort === 465,
-      ...(env.smtpUser
+      host: String(cfg.smtpHost).trim(),
+      port: Number(cfg.smtpPort) || 587,
+      secure: Boolean(cfg.smtpSecure) || Number(cfg.smtpPort) === 465,
+      ...(cfg.smtpUser
         ? {
             auth: {
-              user: env.smtpUser,
-              pass: env.smtpPass,
+              user: cfg.smtpUser,
+              pass: cfg.smtpPass,
             },
           }
         : {}),
@@ -43,13 +52,14 @@ function pushOutboxEntry(entry) {
  * hoặc tự động chuyển sang chế độ Simulated Outbox an toàn khi chạy nội bộ / kiểm thử).
  */
 export async function sendSystemEmail({ to, recipientName = '', subject, html, text, category = 'general' }) {
+  const runtimeCfg = await getRuntimeSettings();
   const normalizedTo = String(to || '').trim();
   const timestamp = new Date().toISOString();
 
   if (!normalizedTo || !normalizedTo.includes('@')) {
     const skipped = {
       status: 'skipped_no_email',
-      mode: isRealSmtpConfigured() ? 'smtp' : 'simulated_outbox',
+      mode: isRealSmtpConfigured(runtimeCfg) ? 'smtp' : 'simulated_outbox',
       to: normalizedTo,
       recipientName,
       subject,
@@ -60,11 +70,11 @@ export async function sendSystemEmail({ to, recipientName = '', subject, html, t
     return skipped;
   }
 
-  const transporter = getSmtpTransporter();
+  const transporter = getSmtpTransporter(runtimeCfg);
   if (transporter) {
     try {
       const info = await transporter.sendMail({
-        from: env.smtpFrom,
+        from: runtimeCfg.smtpFrom || env.smtpFrom,
         to: recipientName ? `"${recipientName.replace(/"/g, '')}" <${normalizedTo}>` : normalizedTo,
         subject,
         text,
@@ -110,6 +120,20 @@ export async function sendSystemEmail({ to, recipientName = '', subject, html, t
   };
   pushOutboxEntry(simulated);
   return simulated;
+}
+
+export async function getEmailServiceStatusAsync() {
+  const cfg = await getRuntimeSettings();
+  const real = isRealSmtpConfigured(cfg);
+  return {
+    smtpConfigured: real,
+    mode: real ? 'smtp' : 'simulated_outbox',
+    smtpHost: cfg.smtpHost || null,
+    smtpPort: cfg.smtpPort || 587,
+    from: cfg.smtpFrom || env.smtpFrom,
+    recentCount: recentOutboxHistory.length,
+    recentOutbox: recentOutboxHistory.slice(0, 20),
+  };
 }
 
 export function getEmailServiceStatus() {

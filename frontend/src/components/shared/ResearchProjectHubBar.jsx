@@ -92,11 +92,11 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
   ];
 
   return (
-    <div className="rounded-2xl border border-border bg-card/95 p-2 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+    <div className="rounded-2xl border border-border bg-card/95 p-1.5 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-2">
       <div
         role="tablist"
         aria-label="Chuyển đổi nhóm Đề tài Nghiên cứu Khoa học"
-        className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 flex-1 min-w-0"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -110,33 +110,33 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
               onClick={() => {
                 if (!active) navigate(tab.path);
               }}
-              className={`group relative flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all cursor-pointer border ${
+              className={`group relative flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-all cursor-pointer border min-w-0 ${
                 active
-                  ? 'bg-gradient-to-r from-[#1C2766] via-[#28388F] to-[#3447A5] text-white border-[#3447A5] shadow-[0_6px_18px_rgba(37,50,128,0.22)]'
+                  ? 'bg-gradient-to-r from-[#1C2766] via-[#28388F] to-[#3447A5] text-white border-[#3447A5] shadow-[0_4px_14px_rgba(37,50,128,0.20)]'
                   : 'bg-surface-subtle/75 hover:bg-accent-soft/60 text-foreground border-border hover:border-primary/35'
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
                     active
                       ? 'bg-white/16 text-white ring-1 ring-white/25'
                       : 'bg-card text-primary border border-border'
                   }`}
                 >
-                  <Icon className="w-4.5 h-4.5" />
+                  <Icon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span
-                      className={`text-[13px] font-bold truncate ${
+                      className={`text-[12.5px] font-bold truncate ${
                         active ? 'text-white' : 'text-heading'
                       }`}
                     >
                       {tab.title}
                     </span>
                     <span
-                      className={`hidden md:inline-block px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
+                      className={`hidden md:inline-block px-1.5 py-0.2 rounded-md font-mono text-[10px] font-bold shrink-0 ${
                         active
                           ? 'bg-white/16 text-indigo-100'
                           : 'bg-card border border-border text-primary'
@@ -146,7 +146,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
                     </span>
                   </div>
                   <p
-                    className={`text-[11px] truncate mt-0.5 ${
+                    className={`text-[10.5px] truncate ${
                       active ? 'text-indigo-100/90' : 'text-muted-foreground'
                     }`}
                   >
@@ -156,7 +156,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
               </div>
 
               <div
-                className={`px-2.5 py-1 rounded-xl font-mono text-xs font-extrabold tabular-nums shrink-0 ${
+                className={`px-2 py-0.5 rounded-lg font-mono text-xs font-extrabold tabular-nums shrink-0 ${
                   active
                     ? 'bg-white text-[#1C2766] shadow-2xs'
                     : 'bg-card border border-border text-primary'
@@ -170,7 +170,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
       </div>
 
       {/* Nhãn thông tin tổng hợp thông minh bên phải */}
-      <div className="hidden xl:flex items-center gap-2 px-2 shrink-0">
+      <div className="hidden xl:flex items-center gap-1.5 px-1.5 shrink-0">
         <div className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-border text-[11px] flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
           <span className="text-muted-foreground">Tổng đề tài:</span>

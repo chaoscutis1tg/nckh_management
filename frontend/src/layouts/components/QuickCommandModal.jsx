@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   ArrowRight,
   Command,
   FolderKanban,
@@ -9,6 +10,7 @@ import {
   LayoutGrid,
   Moon,
   Search,
+  Settings2,
   Sparkles,
   Sun,
   Table2,
@@ -66,6 +68,30 @@ export function QuickCommandModal({
     }
 
     const quickActions = [
+      ...(role === ROLES.ADMIN
+        ? [
+            {
+              id: 'act-sys-settings',
+              category: 'Quản trị Hệ thống',
+              title: 'Mở Cấu hình Hệ thống Động (Database)',
+              subtitle: 'Thông báo toàn trường, bảo trì, ngưỡng cảnh báo hạn, sao lưu 00:00 & SMTP',
+              badge: 'CẤU HÌNH',
+              icon: Settings2,
+              keywords: 'cau hinh he thong settings database thong bao bao tri smtp backup',
+              action: () => onNavigate('/he-thong?tab=settings'),
+            },
+            {
+              id: 'act-sys-health',
+              category: 'Quản trị Hệ thống',
+              title: 'Mở Giám sát Sức khỏe Hệ thống (Health Monitor)',
+              subtitle: 'Kiểm tra điểm sức khỏe, CPU/RAM, Ping MongoDB, ổ đĩa & tiến trình nền',
+              badge: 'HEALTH',
+              icon: Activity,
+              keywords: 'suc khoe he thong health monitor cpu ram ping mongodb',
+              action: () => onNavigate('/he-thong?tab=health'),
+            },
+          ]
+        : []),
       ...(role !== ROLES.STUDENT
         ? [
             {

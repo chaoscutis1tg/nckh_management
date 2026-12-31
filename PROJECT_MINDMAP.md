@@ -27,7 +27,7 @@ flowchart LR
   end
 
   subgraph DB["MongoDB (nckh_vhb)"]
-    COLL["15 Collections\nESR Compound Indexes ({deletedAt:1, ...})\n$facet Native Aggregations"]
+    COLL["16 Collections\nESR Compound Indexes ({deletedAt:1, ...})\n$facet Native Aggregations"]
   end
 
   PAGES <-->|"Axios /api (Cookie JWT)"| GW
@@ -41,7 +41,7 @@ flowchart LR
 | Mã | Phân hệ & Biểu mẫu | Route Frontend | Tệp Trang Frontend (`frontend/src/features/...`) | Tệp API Backend (`backend/src/modules/...`) | Model & Collection | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **DASH** | Tổng quan, Đối sánh 5 Năm, Cảnh báo Định mức & Nhắc hạn Email SMTP (UC14) | `/` | `dashboard/pages/DashboardPage.jsx` | `system/system.routes.js`, `system/email.service.js` (`/dashboard/summary`, `/dashboard/analytics`, `/notifications/*`) | Tổng hợp `$facet` đa bảng | Hoàn thành |
-| **M01** | Hệ thống, Auth tức thì (`sessionVersion`), Cấp tài khoản hàng loạt, Hoàn tác `Ctrl+Z`, Khôi phục Backup & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx` | `system/auth.routes.js`, `system/users.routes.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
+| **M01** | Hệ thống, Cấu hình Động (DB), Giám sát Sức khỏe (`Health Monitor`), Auth tức thì (`sessionVersion`), Cấp tài khoản hàng loạt, Hoàn tác `Ctrl+Z`, Khôi phục Backup & Cronjob 00:00 (UC01–03, UC15) | `/dang-nhap`, `/he-thong` | `auth/pages/LoginPage.jsx`, `system/pages/SystemPage.jsx`, `system/components/SystemSettingsAndHealthPanels.jsx` | `system/auth.routes.js`, `system/users.routes.js` (`/system/settings`, `/system/health-monitor`), `system/systemSetting.service.js`, `system/undo.routes.js`, `system/storage.service.js`, `system/backup.cron.js` | `systemSetting.model.js` (`systemsettings`), `user.model.js` (`users`), `auditLog.model.js` (`auditlogs`) | Hoàn thành |
 | **M02** | Đơn vị & Danh mục chuẩn | `/danh-muc` | `catalogs/pages/CatalogsPage.jsx` | `catalogs/catalogs.routes.js` | `unit.model.js` (`units`), `catalog.model.js` (`catalogs`) | Hoàn thành |
 | **M03** | Hồ sơ Nhân sự & Chuyên gia (**F07**) | `/ho-so-nhan-su` | `people/pages/PeoplePage.jsx` | `people/people.routes.js` | `person.model.js` (`people`: `lecturer`, `expert`, `student`) | Hoàn thành |
 | **M04** | Đề tài NCKH Giảng viên + Hợp đồng/Thuyết minh/Đối ứng/Gia hạn + Duyệt chi 2 phía (**F01**, UC11) | `/de-tai` | `projects/pages/ProjectsPage.jsx`, `projects/components/DisbursementWorkspace.jsx` | `projects/projects.routes.js`, `disbursements/disbursements.routes.js` | `project.model.js` (`projects`), `disbursement.model.js` (`disbursements`) | Hoàn thành |
@@ -83,7 +83,7 @@ Luôn import từ barrel `frontend/src/components/index.js`:
   - `ResearchProjectHubBar` (`src/components/shared/ResearchProjectHubBar.jsx`) + `QuickMediaStrip` (`src/components/shared/QuickMediaStrip.jsx`): Hợp nhất gọn 01 mục **Đề tài Nghiên cứu Khoa học** trên Sidebar kèm thanh chuyển đổi thông minh `[Đề tài NCKH Giảng viên <-> Đề tài NCKH Sinh viên]` hiển thị số lượng trực tiếp (Sinh viên tự khóa vào cổng SV kèm **Thanh điều hướng đáy 5 mục trên Điện thoại**), tích hợp **Xem nhanh Đa phương tiện 1 chạm** (phát Video Demo 16:9 / YouTube, phóng to Ảnh, đọc PDF / Google Drive ngay trên dòng bảng, thẻ điện thoại và đầu Drawer chi tiết).
   - `config/permissions.js` & `config/navigation.js`: Ma trận phân hóa thanh điều hướng Sidebar sạch mã kỹ thuật & khóa `ProtectedRoute` riêng biệt cho 5 vai trò (`admin`: 11 mục, `staff`: 10 mục, `faculty_leader`: 9 mục theo Khoa, `lecturer`: 8 mục cá nhân Giảng viên, `student`: 4 mục cổng NCKH Sinh viên).
   - `ui.store.js`: `sidebarOpen` (mobile drawer), `sidebarCollapsed` (thu gọn Sidebar desktop ổn định `296px <-> 80px`), `themeMode` (`light | dark` – đồng bộ 2 giao diện Sáng / Tối toàn hệ thống), lưu `localStorage`.
-  - `layouts/components/UserProfileMenu.jsx`, `UserWorkspaceDialogs.jsx` & `QuickCommandModal.jsx`: Nút Avatar + Dropdown Profile đồng bộ 2 giao diện Sáng / Tối, Hồ sơ kiểu Discord (`max-w-4xl`), và hộp thoại **Tìm nhanh chức năng `Ctrl + K`** lọc thông minh không dấu theo đúng quyền của vai trò đang đăng nhập.
+  - `layouts/components/NotificationCenter.jsx`, `UserProfileMenu.jsx`, `UserWorkspaceDialogs.jsx` & `QuickCommandModal.jsx`: Trung tâm Thông báo & Cảnh báo 3 lớp chống bỏ sót (Chuông Radar Ping + Dải Cảnh báo Khẩn cấp & Thông báo Ghim toàn trường dưới Header + Ngăn trượt Thông báo phân loại lưu trạng thái Đã đọc/Chưa đọc vào CSDL), Dropdown Profile đồng bộ 2 giao diện Sáng / Tối, Hồ sơ kiểu Discord (`max-w-4xl`), và hộp thoại **Tìm nhanh chức năng `Ctrl + K`**.
   - `undo.store.js` & `lib/httpClient.js`: Hệ thống **Hoàn tác & Quay lại thông minh (`Ctrl + Z` + Nút trên Header + Nút Hoàn tác ngay trên Toast)** — tự động bắt các thao tác Thêm / Sửa / Xóa mềm / Ngừng sử dụng trên toàn bộ phân hệ để gọi `POST /api/undo` khôi phục dữ liệu về trạng thái trước đó, hoặc tự động quay lại màn hình làm việc trước đó khi chưa có thao tác dữ liệu (tôn trọng `Ctrl + Z` gõ chữ mặc định khi đang đứng trong `input` / `textarea`).
   - `queryClient.js`: TanStack Query v5 bật `placeholderData: keepPreviousData`, `staleTime: 30s`, `gcTime: 10m`.
 

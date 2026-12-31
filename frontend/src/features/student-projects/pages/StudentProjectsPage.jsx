@@ -397,18 +397,20 @@ export default function StudentProjectsPage() {
     {
       key: 'code',
       header: 'Mã đề tài SV',
-      render: (r) => <span className="font-mono font-bold text-primary">{r.code}</span>,
+      render: (r) => (
+        <span className="font-mono font-bold text-primary whitespace-nowrap">{r.code}</span>
+      ),
     },
     {
       key: 'titleVi',
-      header: 'Tên đề tài NCKH Sinh viên',
+      header: 'Tên đề tài & Nhóm SV',
       render: (r) => {
         const leader = (r.members || []).find((m) => m.role === 'chu_nhiem');
         const gvhd = (r.supervisors || [])
           .map((s) => formatPersonWithDegree(s.academicDegree, s.fullName))
           .join(', ');
         return (
-          <div className="max-w-md">
+          <div className="min-w-0">
             <p className="font-semibold text-heading line-clamp-2">{r.titleVi}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
               SV Chủ nhiệm: <strong className="text-foreground">{leader?.fullName || '—'}</strong>
@@ -436,7 +438,7 @@ export default function StudentProjectsPage() {
       ? [
           {
             key: 'budgetProgress',
-            header: 'Đã chi trả / Kinh phí HT',
+            header: 'Kinh phí hỗ trợ',
             align: 'right',
             render: (r) => <ProjectPaymentProgressCell row={r} />,
           },
@@ -584,7 +586,7 @@ export default function StudentProjectsPage() {
   const canEditDetailEvidence = (canWrite || isDetailParticipant) && !detailItem?.deletedAt;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2 2xl:space-y-3">
       <ResearchProjectHubBar
         activeModule="M05"
         currentTotal={listQuery.data?.meta?.total ?? null}
@@ -642,7 +644,7 @@ export default function StudentProjectsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 shrink-0">
         <div role="tablist" aria-label="Phân loại NCKH Sinh viên" className="vhb-chip-scroll">
           {[
             { value: '', label: 'Tất cả hồ sơ SV', icon: GraduationCap },

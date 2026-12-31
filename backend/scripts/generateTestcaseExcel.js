@@ -78,6 +78,12 @@ const BLACK_BOX_CASES = [
   ['TC-BB-048', 'Toàn vẹn Liên kết CSDL', 'Xóa mềm & Khôi phục dây chuyền (Cascade Soft-Delete & Restore) đối với minh chứng và đơn chi phí nháp; đồng bộ tên đề tài liên bảng', 'Cao', 'Đề tài có minh chứng & đơn chi nháp', '1. Đổi tên/Chủ nhiệm đề tài -> Đơn giải ngân tự cập nhật theo\n2. Xóa mềm đề tài -> Đơn nháp ẩn theo\n3. Khôi phục đề tài -> Đơn nháp & minh chứng tự sống lại', 'Không sinh bản ghi mồ côi trên cả 15 bảng MongoDB, chặn hoàn tác đơn con khi đề tài cha đang bị xóa (409)', 'PASS', 'Black-Box 11'],
   ['TC-BB-049', 'Chống Ghi đè Đồng thời', 'Hai người dùng cùng mở và lưu 1 hồ sơ tại cùng thời điểm (Optimistic Concurrency Control)', 'Cao', '2 phiên làm việc cùng đọc 1 bản ghi', 'Người A lưu trước (200 OK) -> Người B lưu sau với expectedUpdatedAt cũ', 'Hệ thống chặn ghi đè mù, trả HTTP 409 Conflict yêu cầu tải lại bản mới nhất', 'PASS', 'Black-Box 03'],
   ['TC-BB-050', 'Ngoại lệ & Mất mạng', 'Xử lý đầu vào dị dạng (ObjectId sai, JSON hỏng, tệp > 25MB) & Banner cảnh báo khi rớt mạng Wi-Fi/LAN', 'Cao', 'Môi trường Production', '1. Gửi ID sai định dạng, JSON lỗi cú pháp\n2. Ngắt kết nối mạng trên trình duyệt', 'Trả HTTP 400/413/422 tiếng Việt sạch sẽ (tuyệt đối không crash 500 hay trắng trang), hiện thanh Offline cảnh báo tức thì', 'PASS', 'Black-Box 11 & White-Box 11'],
+
+  // 10. CẤU HÌNH HỆ THỐNG ĐỘNG TRONG CSDL, SỨC KHỎE HỆ THỐNG & TRUNG TÂM THÔNG BÁO 3 LỚP
+  ['TC-BB-051', 'Cấu hình Động (DB)', 'Quản trị viên thay đổi Cấu hình Hệ thống trực tiếp trên Giao diện & lưu vào MongoDB không cần khởi động lại Server', 'Cao', 'Đăng nhập Admin -> Hệ thống -> Cấu hình Hệ thống (DB)', '1. Chỉnh sửa Năm học điều hành, Ngưỡng cảnh báo hạn nghiệm thu, Bật/Tắt Demo Login, Lịch Backup 00:00 & SMTP\n2. Bấm Lưu cấu hình vào CSDL', 'Cập nhật tức thì vào bảng systemsettings, áp dụng nóng ngay cho Cronjob 00:00, SMTP, Trang đăng nhập & ghi Nhật ký hệ thống; chặn vai trò khác (403)', 'PASS', 'Black-Box 14'],
+  ['TC-BB-052', 'Cấu hình Động (DB)', 'Bật Chế độ Bảo trì Hệ thống (Maintenance Mode): Tạm khóa đăng nhập người dùng thường (503) nhưng vẫn cho Admin đăng nhập điều hành', 'Cao', 'Admin bật Chế độ Bảo trì trên giao diện Cấu hình', '1. Bật công tắc Chế độ Bảo trì\n2. Đăng nhập bằng tài khoản Chuyên viên/GV/SV -> Chặn 503\n3. Đăng nhập Admin -> Thành công 200', 'Trang đăng nhập hiện thông báo bảo trì trực quan; người dùng thường nhận HTTP 503, Quản trị viên vẫn vào tắt bảo trì bình thường', 'PASS', 'Black-Box 14'],
+  ['TC-BB-053', 'Sức khỏe Hệ thống', 'Giám sát Sức khỏe Hệ thống (Health Monitor) thời gian thực cho Quản trị viên với tự động làm mới 15 giây', 'Cao', 'Đăng nhập Admin -> Hệ thống -> Sức khỏe Hệ thống', '1. Mở tab Sức khỏe Hệ thống\n2. Kiểm tra Điểm sức khỏe (0-100), Độ trễ Ping MongoDB (ms), CPU/RAM/V8 Heap, Quyền ghi ổ đĩa Uploads/Backups & 5 dịch vụ lõi', 'Hiển thị chính xác 100/100 điểm khi toàn bộ 5 dịch vụ Khỏe mạnh, đo độ trễ Ping MongoDB thực tế và chặn tuyệt đối người dùng không phải Admin (403)', 'PASS', 'Black-Box 14'],
+  ['TC-BB-054', 'Thông báo 3 Lớp', 'Trung tâm Thông báo & Cảnh báo 3 lớp chống bỏ sót (Chuông Radar Ping + Dải Cảnh báo dưới Header + Ngăn trượt lưu Đã đọc/Chưa đọc)', 'Cao', 'Người dùng có đơn giải ngân chờ xác nhận / thuyết minh chờ duyệt / hạn nghiệm thu', '1. Quan sát Chuông thông báo & Dải Cảnh báo ghim dưới Header\n2. Mở Ngăn trượt Trung tâm Thông báo, lọc theo nhóm & đánh dấu Đã đọc', 'Hiển thị rõ mức Khẩn cấp / Cần xử lý của cả Giải ngân, Luồng duyệt 3 cấp, Hạn nghiệm thu, Báo cáo giữa kỳ & Thông báo toàn trường; lưu bền vững trạng thái Đã đọc vào CSDL', 'PASS', 'Black-Box 14'],
 ];
 
 const WHITE_BOX_CASES = [
@@ -98,6 +104,7 @@ const WHITE_BOX_CASES = [
   ['TC-WB-015', 'Backup Gzip Parser', 'storage.service.js :: parseBackupBuffer', 'Kiểm tra giải nén tự động Magic Bytes Gzip (0x1f 0x8b), JSON thuần và chặn tệp hỏng / thiếu cấu trúc collections', 'Đọc an toàn cả .json và .json.gz, ném ApiError 400 sạch sẽ khi tệp sai cấu trúc', 'PASS', 'White-Box 10'],
   ['TC-WB-016', 'Exception Classifier', 'error.middleware.js :: errorHandler', 'Kiểm tra phân loại 8 nhánh lỗi runtime: CastError (400), ValidationError (422), Duplicate 11000 (409), VersionError (409), Syntax JSON (400), Entity Too Large (413), Multer (400), Mongo Timeout 50 (503)', 'Che giấu stack trace ở môi trường Production, trả thông điệp tiếng Việt chuẩn xác cho từng mã lỗi', 'PASS', 'White-Box 11'],
   ['TC-WB-017', 'Lifecycle State Machine', 'lifecycle.service.js :: assertProjectEligibleForDisbursement & assertValidProjectStatusTransition & resolveOfficialDocumentStatus', 'Kiểm tra toàn bộ ràng buộc chuyển trạng thái vòng đời Đề tài, Giải ngân, Gia hạn (<= 2 lần, hạn mới >= hạn cũ) & Hiệu lực Văn bản theo ngày', 'Chặn 100% thao tác nhảy cóc hoặc lùi vòng đời trái quy chế KHCN đại học', 'PASS', 'White-Box 12'],
+  ['TC-WB-018', 'Runtime Config & Secret Mask', 'systemSetting.service.js :: updateRuntimeSettings & getAdminSettingsView & buildAnnouncementHash', 'Kiểm tra bộ đệm TTL 15s + Invalidation tức thì, che giấu mật khẩu SMTP (••••••••) không bị ghi đè khi Admin lưu các trường khác, và mã băm SHA-1 thông báo ghim', 'Bảo toàn bí mật smtpPass trong CSDL, tự động kích hoạt lại thông báo ghim cho toàn trường ngay khi Admin đổi nội dung mới', 'PASS', 'Black-Box 14'],
 ];
 
 const RESPONSIVE_PERF_LEGAL_CASES = [
@@ -382,10 +389,22 @@ async function generateWorkbook() {
     styleDataRow(r, idx, 5);
   });
 
-  await wb.xlsx.writeFile(OUTPUT_XLSX_PATH);
-  console.log(
-    `[Excel Testcases] Đã xuất thành công ${totalCases} kịch bản kiểm thử (4 Sheets) tại: ${OUTPUT_XLSX_PATH}`
-  );
+  try {
+    await wb.xlsx.writeFile(OUTPUT_XLSX_PATH);
+    console.log(
+      `[Excel Testcases] Đã xuất thành công ${totalCases} kịch bản kiểm thử (4 Sheets) tại: ${OUTPUT_XLSX_PATH}`
+    );
+  } catch (err) {
+    if (err && err.code === 'EBUSY') {
+      const fallbackPath = OUTPUT_XLSX_PATH.replace(/\.xlsx$/i, '_Cap_Nhat_Moi.xlsx');
+      await wb.xlsx.writeFile(fallbackPath);
+      console.log(
+        `[Excel Testcases] Tệp chính đang mở trong Excel nên đã xuất ${totalCases} kịch bản mới nhất tại: ${fallbackPath}`
+      );
+    } else {
+      throw err;
+    }
+  }
 }
 
 generateWorkbook();

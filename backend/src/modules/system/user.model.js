@@ -144,6 +144,16 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    // Lưu vết thông báo đã đọc & thông báo ghim đã xác nhận để không bao giờ bỏ sót cảnh báo quan trọng
+    readNotificationKeys: {
+      type: [String],
+      default: () => [],
+    },
+    dismissedAnnouncementKey: {
+      type: String,
+      trim: true,
+      default: '',
+    },
   },
   {
     timestamps: true,

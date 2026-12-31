@@ -50,11 +50,22 @@ function inferFilterLabel(filter) {
   return 'Bộ lọc';
 }
 
+const SINGLE_ROW_GRID_CLASSES = {
+  0: 'xl:grid-cols-1',
+  1: 'xl:grid-cols-[minmax(240px,2.1fr)_minmax(150px,1fr)]',
+  10: 'xl:grid-cols-[minmax(240px,2.1fr)_minmax(150px,1fr)_auto]',
+  2: 'xl:grid-cols-[minmax(230px,1.75fr)_minmax(145px,1fr)_minmax(145px,1fr)]',
+  20: 'xl:grid-cols-[minmax(230px,1.75fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto]',
+  3: 'xl:grid-cols-[minmax(220px,1.55fr)_minmax(140px,1fr)_minmax(140px,1fr)_minmax(140px,1fr)]',
+  30: 'xl:grid-cols-[minmax(220px,1.55fr)_minmax(140px,1fr)_minmax(140px,1fr)_minmax(140px,1fr)_auto]',
+};
+
 /**
- * Thanh Tìm kiếm không dấu (giữ 500ms khi gõ) + Bộ lọc & Sắp xếp thích ứng đa thiết bị:
- * - Trên Điện thoại (< 640px): Thu gọn Bộ lọc & Sắp xếp vào ngăn bấm 1 chạm kèm huy hiệu đếm số bộ lọc đang bật,
- *   giúp nhường trọn không gian màn hình cho Bảng dữ liệu.
- * - Trên Tablet, Laptop & PC (>= 640px): Hiển thị trực tiếp đầy đủ các ô lọc và sắp xếp ngay trên cùng một thanh gọn đẹp.
+ * Thanh Tìm kiếm không dấu (giữ 500ms khi gõ) + Bộ lọc & Sắp xếp co giãn tỷ lệ màn hình:
+ * - Không bao giờ ép hẹp ô Tìm kiếm hay để nút [Thẻ | Bảng] đè lên nhãn Bộ lọc ở mọi mức phóng đại (100%, 125%, 150%).
+ * - Khi có <= 3 bộ lọc/sắp xếp: Tự dàn đều 1 hàng tỷ lệ trên màn hình Laptop/PC (>= 1280px).
+ * - Khi có >= 4 bộ lọc/sắp xếp (VD: Đề tài NCKH): Tách chuẩn 2 tầng gọn đẹp — Tầng 1 Tìm kiếm + [Thẻ | Bảng],
+ *   Tầng 2 lưới Auto-Fit co giãn đều 100% chiều ngang theo đúng tỷ lệ màn hình người dùng.
  */
 export function SearchFilterBar({
   keyword = '',
@@ -85,7 +96,9 @@ export function SearchFilterBar({
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const hasControls = filters.length > 0 || hasSort;
+  const totalControls = filters.length + (hasSort ? 1 : 0);
+  const hasControls = totalControls > 0;
+  const isMultiTierDesktop = totalControls >= 4;
   const showReset =
     Boolean(onReset) && (hasActiveFilters || activeFilterCount > 0 || Boolean(keyword));
 
@@ -96,21 +109,30 @@ export function SearchFilterBar({
         ? `Phạm vi: ${user?.unit?.name || 'Trong Khoa của tôi'}`
         : null;
 
+  const singleRowGridKey = !isMultiTierDesktop
+    ? showReset && totalControls > 0
+      ? totalControls * 10
+      : totalControls
+    : 0;
+  const desktopGridClass = !isMultiTierDesktop
+    ? `xl:grid xl:items-end xl:gap-2.5 ${SINGLE_ROW_GRID_CLASSES[singleRowGridKey] || 'xl:grid-cols-1'}`
+    : '';
+
   return (
-    <Card className="p-2.5 sm:px-4 sm:py-3 shrink-0">
-      <div className="flex flex-col lg:flex-row lg:items-end gap-2.5 lg:gap-3">
-        {/* Khối Tìm kiếm từ khóa giữ 500ms + Nút mở Lọc/Sắp xếp gọn trên Mobile */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground truncate">
+    <Card className="p-2.5 sm:px-3.5 sm:py-2.5 shrink-0">
+      <div className={`flex flex-col gap-2 ${desktopGridClass}`}>
+        {/* TẦNG 1 (HOẶC CỘT TRÁI KHI <= 3 BỘ LỌC): Khối Tìm kiếm giữ 500ms + Huy hiệu Phạm vi + Nút [Thẻ | Bảng] */}
+        <div className="min-w-0 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground min-w-0 truncate">
                 <Search className="w-3 h-3 text-primary shrink-0" aria-hidden="true" />
                 <span className="hidden md:inline truncate">{searchLabel}</span>
                 <span className="md:hidden truncate">Tìm kiếm</span>
               </span>
 
               {scopeBadgeText && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent-soft text-primary text-[10px] sm:text-[10.5px] font-semibold shrink-0 max-w-[165px] sm:max-w-none truncate">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent-soft text-primary text-[10px] font-semibold shrink-0 max-w-[175px] sm:max-w-[240px] truncate">
                   {user?.role === 'faculty_leader' ? (
                     <Building2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                   ) : (
@@ -121,7 +143,20 @@ export function SearchFilterBar({
               )}
             </div>
 
-            {showViewToggle && <ViewModeToggle />}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {showReset && isMultiTierDesktop && (
+                <button
+                  type="button"
+                  onClick={onReset}
+                  title="Đặt lại toàn bộ tìm kiếm, bộ lọc và sắp xếp"
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-surface-subtle hover:bg-muted text-[11px] font-semibold text-muted-foreground hover:text-heading transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Đặt lại</span>
+                </button>
+              )}
+              {showViewToggle && <ViewModeToggle />}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -132,7 +167,7 @@ export function SearchFilterBar({
                 leftIcon={Search}
                 placeholder={searchPlaceholder}
                 aria-label={searchLabel}
-                className={keyword ? 'pr-20' : ''}
+                className={`sm:min-h-9.5 sm:py-1.5 sm:text-[13px] ${keyword ? 'pr-20' : ''}`}
               />
 
               {keyword && (
@@ -201,16 +236,20 @@ export function SearchFilterBar({
           </div>
         </div>
 
-        {/* Cụm Bộ lọc + Sắp xếp: Ẩn gọn theo toggle trên Mobile, luôn hiển thị chuẩn lưới/hàng trên Tablet, Laptop & PC */}
-        {(hasControls || showReset) && (
+        {/* TẦNG 2 (HOẶC CÁC CỘT PHẢI KHI <= 3 BỘ LỌC): Co giãn tỷ lệ 100% chiều ngang theo khung nhìn */}
+        {(hasControls || (showReset && !isMultiTierDesktop)) && (
           <div
             className={`${
               mobileFiltersOpen ? 'grid pt-2 border-t border-border/70' : 'hidden'
-            } grid-cols-1 gap-2.5 sm:pt-0 sm:border-0 sm:grid sm:grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap lg:items-end lg:gap-2.5`}
+            } grid-cols-1 gap-2 sm:pt-0 sm:border-0 sm:grid ${
+              isMultiTierDesktop
+                ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(145px,1fr))]'
+                : 'sm:grid-cols-2 md:grid-cols-3 xl:contents'
+            }`}
           >
             {filters.map((f) => (
-              <div key={f.key} className="w-full lg:w-42 xl:w-46 shrink-0">
-                <span className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
+              <div key={f.key} className="min-w-0 w-full">
+                <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
                   <Filter className="w-2.5 h-2.5 text-primary/80 shrink-0" aria-hidden="true" />
                   <span className="truncate">{inferFilterLabel(f)}</span>
                 </span>
@@ -220,13 +259,14 @@ export function SearchFilterBar({
                   options={f.options}
                   placeholder={f.placeholder}
                   aria-label={inferFilterLabel(f)}
+                  className="sm:min-h-9.5 sm:py-1.5 sm:px-3 sm:pr-8 sm:text-[13px]"
                 />
               </div>
             ))}
 
             {hasSort && (
-              <div className="w-full lg:w-46 xl:w-50 shrink-0">
-                <span className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
+              <div className="min-w-0 w-full">
+                <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
                   <ArrowUpDown className="w-2.5 h-2.5 text-primary shrink-0" aria-hidden="true" />
                   <span className="truncate">{sortLabel}</span>
                 </span>
@@ -235,21 +275,24 @@ export function SearchFilterBar({
                   onChange={(e) => onSortChange?.(e.target.value)}
                   options={sortOptions}
                   aria-label={sortLabel}
+                  className="sm:min-h-9.5 sm:py-1.5 sm:px-3 sm:pr-8 sm:text-[13px]"
                 />
               </div>
             )}
 
-            {showReset && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={onReset}
-                leftIcon={RotateCcw}
-                title="Đặt lại toàn bộ tìm kiếm, bộ lọc và sắp xếp"
-                className="hidden sm:inline-flex shrink-0 min-h-11"
-              >
-                Đặt lại
-              </Button>
+            {showReset && !isMultiTierDesktop && (
+              <div className="hidden sm:flex items-end">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onReset}
+                  leftIcon={RotateCcw}
+                  title="Đặt lại toàn bộ tìm kiếm, bộ lọc và sắp xếp"
+                  className="w-full xl:w-auto min-h-9.5 shrink-0"
+                >
+                  Đặt lại
+                </Button>
+              </div>
             )}
           </div>
         )}

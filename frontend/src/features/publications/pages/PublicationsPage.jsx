@@ -357,13 +357,13 @@ export default function PublicationsPage() {
     },
     {
       key: 'venue',
-      header: 'Nơi công bố (Tạp chí / Hội thảo)',
+      header: 'Tạp chí / Hội thảo',
       render: (r) => (
-        <div className="text-xs max-w-xs">
+        <div className="text-xs min-w-0 max-w-[240px] 2xl:max-w-xs">
           <Badge variant={r.publicationType === 'journal' ? 'indigo' : 'neutral'} className="mb-1">
             {r.publicationType === 'journal' ? 'Tạp chí' : 'Kỷ yếu'}
           </Badge>
-          <p className="font-semibold text-foreground truncate">
+          <p className="font-semibold text-foreground line-clamp-2">
             {r.journalName || r.conferenceName || '—'}
           </p>
           <p className="text-muted-foreground font-mono">
@@ -440,7 +440,7 @@ export default function PublicationsPage() {
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
         code="M06 · F03"
         title={
