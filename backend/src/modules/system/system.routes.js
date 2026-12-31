@@ -14,6 +14,12 @@ import { User } from './user.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
 import {
+  buildDashboardCacheKey,
+  getDashboardCache,
+  invalidateDashboardCache,
+  setDashboardCache,
+} from './dashboardCache.service.js';
+import {
   buildAnnouncementHash,
   getPublicSettingsView,
   getRuntimeSettings,
@@ -210,6 +216,19 @@ router.get(
   '/dashboard/summary',
   requireAuth,
   asyncHandler(async (req, res) => {
+    const yearOption = parseAcademicYearFilter(req.query.academicYear);
+    const summaryCacheKey = buildDashboardCacheKey(
+      'summary',
+      req.user,
+      yearOption.academicYear
+    );
+    if (req.query.refresh !== '1') {
+      const cachedSummary = getDashboardCache(summaryCacheKey);
+      if (cachedSummary) {
+        return sendSuccess(res, { data: cachedSummary });
+      }
+    }
+
     const runtimeCfg = await getRuntimeSettings();
     const warningDays = Math.max(3, Number(runtimeCfg.deadlineWarningDays) || 30);
     const now = new Date();
@@ -283,7 +302,6 @@ router.get(
       })
     );
 
-    const yearOption = parseAcademicYearFilter(req.query.academicYear);
     const scoped = buildModuleScopedMatches(req.user, yearOption);
     const attachmentFilter =
       role === ROLES.ADMIN || role === ROLES.STAFF
@@ -679,61 +697,62 @@ router.get(
     const journalsCount = pubMap.get('journal') || 0;
     const proceedingsCount = pubMap.get('proceeding') || 0;
 
-    sendSuccess(res, {
-      data: {
-        academicYear: yearOption.academicYear,
-        counts: {
-          users: usersCount,
-          units: unitsCount,
-          catalogs: catalogsCount,
-          lecturers: lecturersCount,
-          experts: expertsCount,
-          students: studentsCount,
-          peopleTotal: lecturersCount + expertsCount + studentsCount,
-          projects: projectsCount,
-          studentProjects: studentProjectsCount,
-          journals: journalsCount,
-          proceedings: proceedingsCount,
-          publicationsTotal: journalsCount + proceedingsCount,
-          teachingMaterials: teachingMaterialsCount,
-          ipAssets: ipAssetsCount,
-          events: eventsCount,
-          ipEventsTotal: ipAssetsCount + eventsCount,
-          researchGroups: researchGroupsCount,
-          documents: documentsCount,
-          attachments: attachmentsCount,
-          conversionRules: conversionRulesCount,
-          convertedHoursTotal: Math.round((convertedAgg?.[0]?.totalHours || 0) * 100) / 100,
-          convertedPointsTotal: Math.round((convertedAgg?.[0]?.totalPoints || 0) * 100) / 100,
-          overdueCount,
-          dueSoonCount,
-          pendingDisbursementApprovalCount,
-          pendingDisbursementConfirmCount,
-          proposalActionCount: unifiedNotifications.filter(
-            (n) => n.category === 'proposal' && n.needsAction
-          ).length,
-          unreadNotificationsCount,
-          unreadUrgentCount,
-        },
-        deadlineAlerts,
-        disbursementAlerts,
-        notificationCenter: {
-          items: unifiedNotifications,
-          totalCount: unifiedNotifications.length,
-          unreadCount: unreadNotificationsCount,
-          unreadUrgentCount,
-          criticalCount: criticalAlertsCount,
-          deadlineWarningDays: warningDays,
-          announcement: activeAnnouncement,
-        },
-        systemBanner: {
-          maintenanceMode: Boolean(runtimeCfg.maintenanceMode),
-          maintenanceMessage: runtimeCfg.maintenanceMessage || '',
-          announcement: activeAnnouncement,
-        },
-        recentLogs,
+    const summaryPayload = {
+      academicYear: yearOption.academicYear,
+      counts: {
+        users: usersCount,
+        units: unitsCount,
+        catalogs: catalogsCount,
+        lecturers: lecturersCount,
+        experts: expertsCount,
+        students: studentsCount,
+        peopleTotal: lecturersCount + expertsCount + studentsCount,
+        projects: projectsCount,
+        studentProjects: studentProjectsCount,
+        journals: journalsCount,
+        proceedings: proceedingsCount,
+        publicationsTotal: journalsCount + proceedingsCount,
+        teachingMaterials: teachingMaterialsCount,
+        ipAssets: ipAssetsCount,
+        events: eventsCount,
+        ipEventsTotal: ipAssetsCount + eventsCount,
+        researchGroups: researchGroupsCount,
+        documents: documentsCount,
+        attachments: attachmentsCount,
+        conversionRules: conversionRulesCount,
+        convertedHoursTotal: Math.round((convertedAgg?.[0]?.totalHours || 0) * 100) / 100,
+        convertedPointsTotal: Math.round((convertedAgg?.[0]?.totalPoints || 0) * 100) / 100,
+        overdueCount,
+        dueSoonCount,
+        pendingDisbursementApprovalCount,
+        pendingDisbursementConfirmCount,
+        proposalActionCount: unifiedNotifications.filter(
+          (n) => n.category === 'proposal' && n.needsAction
+        ).length,
+        unreadNotificationsCount,
+        unreadUrgentCount,
       },
-    });
+      deadlineAlerts,
+      disbursementAlerts,
+      notificationCenter: {
+        items: unifiedNotifications,
+        totalCount: unifiedNotifications.length,
+        unreadCount: unreadNotificationsCount,
+        unreadUrgentCount,
+        criticalCount: criticalAlertsCount,
+        deadlineWarningDays: warningDays,
+        announcement: activeAnnouncement,
+      },
+      systemBanner: {
+        maintenanceMode: Boolean(runtimeCfg.maintenanceMode),
+        maintenanceMessage: runtimeCfg.maintenanceMessage || '',
+        announcement: activeAnnouncement,
+      },
+      recentLogs,
+    };
+
+    setDashboardCache(summaryCacheKey, summaryPayload);
+    sendSuccess(res, { data: summaryPayload });
   })
 );
 
@@ -771,6 +790,7 @@ router.post(
     }
 
     await User.updateOne({ _id: req.user.sub }, { $set: updateDoc });
+    invalidateDashboardCache();
 
     sendSuccess(res, {
       message: 'Đã cập nhật trạng thái đọc thông báo.',
@@ -1652,8 +1672,8 @@ router.post(
     await recordAudit(req, {
       action: 'SEND_REMINDER_EMAIL',
       module: 'M01',
-      targetCode: 'EMAIL-DEADLINE-REMINDER',
-      summary: `Gửi ${deliveries.length} email nhắc hạn nghiệm thu (${rawTasks.length} hồ sơ sắp/quá hạn – chế độ ${emailStatus.mode})`,
+      targetCode: 'NHAC-HAN-NGHIEM-THU',
+      summary: `Gửi ${deliveries.length} thư nhắc hạn nghiệm thu (${rawTasks.length} hồ sơ sắp hoặc quá hạn)`,
       changes: {
         mode: emailStatus.mode,
         sentCount: deliveries.length,
@@ -1666,8 +1686,8 @@ router.post(
         deliveries.length === 0
           ? 'Hiện không có hồ sơ nào sắp hoặc quá hạn nghiệm thu cần nhắc.'
           : emailStatus.mode === 'smtp'
-            ? `Đã gửi thành công ${deliveries.length} email nhắc hạn qua máy chủ SMTP (${rawTasks.length} hồ sơ).`
-            : `Đã phát hành ${deliveries.length} email nhắc hạn cho ${rawTasks.length} hồ sơ (Chế độ Hộp thư Outbox nội bộ – cấu hình SMTP_HOST trong .env để gửi SMTP thực).`,
+            ? `Đã gửi thành công ${deliveries.length} thư nhắc hạn qua máy chủ email (${rawTasks.length} hồ sơ).`
+            : `Đã phát hành ${deliveries.length} thư nhắc hạn cho ${rawTasks.length} hồ sơ vào hộp thư thông báo nội bộ.`,
       data: {
         mode: emailStatus.mode,
         sentCount: deliveries.length,
@@ -1760,8 +1780,8 @@ router.post(
     await recordAudit(req, {
       action: 'SEND_REMINDER_EMAIL',
       module: 'M04',
-      targetCode: 'EMAIL-DISBURSEMENT-REMINDER',
-      summary: `Gửi ${deliveries.length} email nhắc xác nhận giải ngân 2 phía (${waitingItems.length} đợt chi chờ xác nhận – chế độ ${emailStatus.mode})`,
+      targetCode: 'NHAC-XAC-NHAN-KINH-PHI',
+      summary: `Gửi ${deliveries.length} thư nhắc xác nhận giải ngân 2 phía (${waitingItems.length} đợt chi chờ xác nhận)`,
       changes: {
         mode: emailStatus.mode,
         sentCount: deliveries.length,
@@ -1774,8 +1794,8 @@ router.post(
         deliveries.length === 0
           ? 'Hiện không có đợt giải ngân nào đang chờ GV/SV xác nhận.'
           : emailStatus.mode === 'smtp'
-            ? `Đã gửi thành công ${deliveries.length} email nhắc xác nhận kinh phí qua SMTP (${waitingItems.length} đợt chi).`
-            : `Đã phát hành ${deliveries.length} email nhắc xác nhận cho ${waitingItems.length} đợt chi (Chế độ Hộp thư Outbox nội bộ).`,
+            ? `Đã gửi thành công ${deliveries.length} thư nhắc xác nhận kinh phí (${waitingItems.length} đợt chi).`
+            : `Đã phát hành ${deliveries.length} thư nhắc xác nhận cho ${waitingItems.length} đợt chi vào hộp thư thông báo nội bộ.`,
       data: {
         mode: emailStatus.mode,
         sentCount: deliveries.length,

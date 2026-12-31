@@ -168,4 +168,5 @@ export const auditAndSoftDeletePlugin = (schema) => {
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   });
   schema.index({ deletedAt: 1, createdAt: -1 });
+  schema.index({ deletedAt: 1, updatedAt: -1 });
 };

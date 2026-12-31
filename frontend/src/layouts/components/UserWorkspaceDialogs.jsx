@@ -51,9 +51,12 @@ import { ScientificCvModal } from '../../features/people/components/ScientificCv
 import { disbursementsApi } from '../../features/projects/api/disbursements.api.js';
 import { DISBURSEMENT_STATUS_META } from '../../features/projects/lib/disbursementMeta.js';
 import {
+  formatAuditTargetCode,
   formatCurrencyVND,
   formatDateTimeVN,
   formatDateVN,
+  formatModuleLabel,
+  sanitizeUserFacingText,
 } from '../../lib/formatters.js';
 import { useAuthStore } from '../../stores/auth.store.js';
 import { toast } from '../../stores/toast.store.js';
@@ -1331,17 +1334,17 @@ export function UserProfileModal({ open, onClose, onNavigate }) {
                             className="px-3.5 py-2.5 flex items-start justify-between gap-3"
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-2">
-                                <Badge variant="indigo" className="font-mono">
-                                  {act.module}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="indigo">
+                                  {formatModuleLabel(act.module)}
                                 </Badge>
                                 <span className="font-semibold text-heading line-clamp-1">
-                                  {act.summary}
+                                  {sanitizeUserFacingText(act.summary)}
                                 </span>
                               </div>
                               {act.targetCode && (
-                                <p className="text-[11px] font-mono text-muted-foreground">
-                                  Mã tham chiếu: {act.targetCode}
+                                <p className="text-[11px] text-muted-foreground">
+                                  Đối tượng: <span className="font-medium">{formatAuditTargetCode(act.targetCode)}</span>
                                 </p>
                               )}
                             </div>

@@ -5,6 +5,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
+import { ensureDbReconnecting, isDbConnected } from './config/db.js';
 import { env, FRONTEND_DIST_DIR } from './config/env.js';
 import apiRoutes from './routes/index.js';
 import { compressionMiddleware } from './shared/middlewares/compression.middleware.js';
@@ -17,6 +18,55 @@ const isProd = env.nodeEnv === 'production';
 let dynamicFrontendMiddleware = null;
 export function setFrontendMiddleware(middlewareFn) {
   dynamicFrontendMiddleware = middlewareFn;
+}
+
+/**
+ * Kiểm tra đường dẫn có phải là route điều hướng SPA hợp lệ hay không.
+ * Tuyệt đối KHÔNG trả `index.html` cho `/api/*`, `/assets/*`, `/uploads/*` hoặc tệp tĩnh có phần mở rộng (`.js`, `.css`...)
+ * để tránh lỗi `MIME type text/html` khi người dùng đang mở tab cũ giữa lúc nâng cấp phiên bản mới.
+ */
+export function shouldFallbackToSpaIndex(reqPath = '') {
+  const cleanPath = String(reqPath || '/');
+  if (
+    cleanPath.startsWith('/api') ||
+    cleanPath.startsWith('/assets/') ||
+    cleanPath.startsWith('/uploads/') ||
+    cleanPath.startsWith('/@')
+  ) {
+    return false;
+  }
+  if (path.extname(cleanPath)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Middleware bảo vệ sẵn sàng CSDL:
+ * Khi MongoDB mất kết nối tạm thời, trả ngay mã `503 DB_UNAVAILABLE` trong < 2ms (thay vì treo request 10-30 giây)
+ * để giao diện giữ nguyên dữ liệu người dùng đang nhập trên form và bật thanh tự động kết nối lại.
+ */
+export function createDbReadinessGuard({
+  checkConnected = isDbConnected,
+  triggerReconnect = ensureDbReconnecting,
+} = {}) {
+  return (req, res, next) => {
+    if (req.path === '/health' || req.path === '/modules') {
+      return next();
+    }
+    if (!checkConnected()) {
+      triggerReconnect();
+      res.setHeader('Retry-After', '3');
+      return res.status(503).json({
+        success: false,
+        code: 'DB_UNAVAILABLE',
+        retryable: true,
+        message:
+          'Cơ sở dữ liệu đang tạm gián đoạn kết nối và hệ thống đang tự động khôi phục. Mọi thông tin bạn vừa nhập trên màn hình vẫn được giữ nguyên — vui lòng chờ vài giây rồi thử lại.',
+      });
+    }
+    return next();
+  };
 }
 
 // Hỗ trợ nhận diện HTTPS chính xác khi đặt sau Nginx / Cloudflare / IIS Reverse Proxy
@@ -103,8 +153,8 @@ if (env.nodeEnv !== 'test') {
   );
 }
 
-// Toàn bộ API nghiệp vụ & tệp minh chứng có kiểm soát quyền RBAC tại /api
-app.use('/api', apiRateLimiter, apiRoutes);
+// Toàn bộ API nghiệp vụ & tệp minh chứng có kiểm soát quyền RBAC + bảo vệ đứt kết nối CSDL tại /api
+app.use('/api', apiRateLimiter, createDbReadinessGuard(), apiRoutes);
 
 // Phục vụ trực tiếp Giao diện Vite HMR (Development) khi khởi chạy gộp từ Backend trên cổng 3005
 app.use((req, res, next) => {
@@ -119,6 +169,16 @@ app.use((req, res, next) => {
   return dynamicFrontendMiddleware(req, res, next);
 });
 
+// Shim chuyển tiếp an toàn cho tab trình duyệt cũ từng mở Vite Dev (`/@vite/client`) khi máy chủ chuyển sang chạy Production SPA
+app.get('/@vite/client', (_req, res, next) => {
+  if (dynamicFrontendMiddleware) return next();
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.type('application/javascript; charset=utf-8');
+  return res.send(
+    'if (typeof window !== "undefined" && !window.__VHB_VITE_MIGRATED__) { window.__VHB_VITE_MIGRATED__ = true; window.location.reload(); }\nexport {};'
+  );
+});
+
 // Phục vụ trọn gói bản dựng Production Frontend (SPA) trên cùng cổng 3005 khi đã chạy `npm run build`
 const indexHtmlPath = path.join(FRONTEND_DIST_DIR, 'index.html');
 if (env.serveStatic && env.nodeEnv !== 'test') {
@@ -129,7 +189,13 @@ if (env.serveStatic && env.nodeEnv !== 'test') {
       return express.static(path.join(FRONTEND_DIST_DIR, 'assets'), {
         maxAge: '365d',
         immutable: true,
-      })(req, res, next);
+        fallthrough: false,
+      })(req, res, (err) => {
+        if (err && err.statusCode === 404) {
+          return res.status(404).end();
+        }
+        return next(err);
+      });
     }
   );
 
@@ -141,9 +207,13 @@ if (env.serveStatic && env.nodeEnv !== 'test') {
     })(req, res, next);
   });
 
-  // Điều hướng SPA cho mọi route giao diện (không đè lên /api/*)
+  // Điều hướng SPA chỉ cho các đường dẫn trang giao diện (không đè lên /api/*, /assets/* hoặc tệp có đuôi mở rộng)
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || dynamicFrontendMiddleware || !fs.existsSync(indexHtmlPath)) {
+    if (
+      dynamicFrontendMiddleware ||
+      !shouldFallbackToSpaIndex(req.path) ||
+      !fs.existsSync(indexHtmlPath)
+    ) {
       return next();
     }
     res.setHeader('Cache-Control', 'no-cache');

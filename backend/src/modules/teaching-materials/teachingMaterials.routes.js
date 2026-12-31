@@ -7,7 +7,9 @@ import {
   detectCouncilMemberConflicts,
 } from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
+import { assertValidTeachingMaterialLifecycle } from '../../shared/services/lifecycle.service.js';
 import {
+  assertConversionLockedStatusNotRegressed,
   cascadeAfterRecordRestore,
   cascadeBeforeGenericRecordSoftDelete,
 } from '../../shared/services/relationalIntegrity.service.js';
@@ -451,6 +453,7 @@ router.post(
       unitId: req.body.unitId || null,
       councilEvaluation: normalizeTeachingCouncil(req.body.councilEvaluation),
     };
+    assertValidTeachingMaterialLifecycle(null, payload);
 
     const conflicts = detectCouncilMemberConflicts(payload.members, payload.councilEvaluation?.members);
     const created = await materialRepo.create(payload, req.user.sub);
@@ -488,6 +491,14 @@ router.patch(
       unitId: rest.unitId || null,
       councilEvaluation: normalizeTeachingCouncil(rest.councilEvaluation),
     };
+
+    const currentDoc = await materialRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertValidTeachingMaterialLifecycle(currentDoc, payload);
+    await assertConversionLockedStatusNotRegressed({
+      recordDoc: currentDoc,
+      nextStatus: payload.status,
+      eligibleStatuses: ['da_nghiem_thu', 'da_xuat_ban'],
+    });
 
     const updated = await materialRepo.updateById(req.params.id, payload, {
       actorId: req.user.sub,

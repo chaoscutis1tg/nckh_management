@@ -144,6 +144,27 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    // Lưu mã xác thực OTP đặt lại mật khẩu (băm SHA-256, tự hết hạn sau 10 phút, ẩn khỏi mọi truy vấn thông thường)
+    resetPasswordOtpHash: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    resetPasswordAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    resetPasswordSentAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     // Lưu vết thông báo đã đọc & thông báo ghim đã xác nhận để không bao giờ bỏ sót cảnh báo quan trọng
     readNotificationKeys: {
       type: [String],
@@ -161,6 +182,9 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.plugin(auditAndSoftDeletePlugin);
+userSchema.index({ deletedAt: 1, email: 1 });
+userSchema.index({ deletedAt: 1, personId: 1 });
+userSchema.index({ deletedAt: 1, role: 1, isActive: 1 });
 
 userSchema.pre('save', function preSave() {
   if (this.isModified('fullName')) {

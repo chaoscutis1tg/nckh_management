@@ -366,6 +366,7 @@ export default function PeoplePage() {
     {
       key: 'unit',
       header: 'Đơn vị / Ngành & Lớp',
+      className: 'min-w-[165px] lg:w-[20%]',
       render: (r) => (
         <div>
           <p className="text-sm font-medium text-heading">{r.unitId?.name || r.externalOrganization || '—'}</p>

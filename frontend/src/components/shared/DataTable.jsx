@@ -259,7 +259,6 @@ export function DataTable({
                   return (
                     <div
                       key={keyVal}
-                      style={{ animationDelay: `${Math.min(idx * 35, 245)}ms` }}
                       className="vhb-row-reveal"
                     >
                       {renderCard(row, idx)}
@@ -293,11 +292,10 @@ export function DataTable({
                   <article
                     key={keyVal}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    style={{ animationDelay: `${Math.min(idx * 35, 245)}ms` }}
                     className={cn(
-                      'vhb-row-reveal group relative rounded-2xl border border-border bg-card p-3.5 shadow-2xs flex flex-col justify-between gap-2.5 transition-all duration-150',
+                      'vhb-row-reveal group relative rounded-2xl border border-border bg-card p-3.5 shadow-2xs flex flex-col justify-between gap-2.5 transition-colors duration-150',
                       onRowClick &&
-                        'cursor-pointer hover:border-primary/45 hover:shadow-sm active:scale-[0.995]'
+                        'cursor-pointer hover:border-primary/45 hover:shadow-sm'
                     )}
                   >
                     <div className="space-y-2.5">
@@ -406,7 +404,7 @@ export function DataTable({
                         isStatusOrAction || isIdCol
                           ? 'whitespace-nowrap lg:w-[1%]'
                           : 'whitespace-normal',
-                        isHeadlineCol && 'lg:w-[33%] xl:w-[36%]',
+                        isHeadlineCol && 'lg:w-[27%] xl:w-[29%]',
                         col.align === 'center' && 'text-center',
                         col.align === 'right' && 'text-right',
                         col.className
@@ -437,7 +435,6 @@ export function DataTable({
                   <tr
                     key={row[rowKey] || row.code || idx}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    style={{ animationDelay: `${Math.min(idx * 35, 245)}ms` }}
                     className={cn(
                       'vhb-row-reveal transition-colors hover:bg-surface-subtle active:bg-accent-soft/50',
                       onRowClick && 'cursor-pointer'
@@ -453,6 +450,7 @@ export function DataTable({
                           className={cn(
                             'px-2.5 xl:px-3 2xl:px-4 py-2 xl:py-2.5 text-foreground',
                             (isIdCol || isStatusOrAction) && 'whitespace-nowrap',
+                            !isIdCol && !isStatusOrAction && !isHeadlineCol && 'min-w-[105px]',
                             isHeadlineCol &&
                               'min-w-[165px] [word-break:break-word] [&_.max-w-md]:max-w-none [&_.max-w-sm]:max-w-none',
                             col.align === 'center' && 'text-center',

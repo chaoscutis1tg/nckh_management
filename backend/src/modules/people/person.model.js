@@ -135,6 +135,7 @@ const personSchema = new mongoose.Schema(
 
 personSchema.plugin(auditAndSoftDeletePlugin);
 personSchema.index({ deletedAt: 1, personType: 1, unitId: 1, createdAt: -1 });
+personSchema.index({ deletedAt: 1, personType: 1, updatedAt: -1 });
 personSchema.index({ deletedAt: 1, personType: 1, fullNameNormalized: 1 });
 
 personSchema.pre('save', function preSave() {

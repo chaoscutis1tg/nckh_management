@@ -629,10 +629,11 @@ export default function ProjectsPage() {
     {
       key: 'level',
       header: 'Cấp / Thời hạn',
+      className: 'min-w-[122px]',
       render: (r) => (
         <div className="text-xs space-y-0.5">
           <p className="font-semibold text-heading">{r.level}</p>
-          <p className="text-muted-foreground tabular-nums">
+          <p className="text-muted-foreground tabular-nums whitespace-nowrap">
             {r.academicYear} · {r.durationMonths || 12} tháng
           </p>
         </div>

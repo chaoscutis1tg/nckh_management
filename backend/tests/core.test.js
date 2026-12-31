@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { createDbReadinessGuard, shouldFallbackToSpaIndex } from '../src/app.js';
+import {
+  attachStaleViteHmrUpgradeBridge,
+  buildWebSocketTextFrame,
+  computeWebSocketAcceptKey,
+} from '../src/shared/utils/viteHmrBridge.js';
+import {
+  OUTAGE_STATUS,
+  buildResilientErrorMessage,
+  classifyOutageError,
+  shouldAutoRetryRequest,
+} from '../../frontend/src/lib/connectionResilience.js';
 import { PERMISSIONS, ROLES, ROLE_SCOPE, hasPermission } from '../src/config/permissions.js';
 import {
   ROUTE_ALLOWED_ROLES,
@@ -497,4 +510,147 @@ test('Ma trận Phân quyền & Thanh điều hướng 5 Vai trò – Tách bi�
   assert.equal(ROLE_SCOPE[ROLES.LECTURER], 'self');
   assert.equal(ROLE_SCOPE[ROLES.STUDENT], 'self');
   assert.deepEqual(ROUTE_ALLOWED_ROLES['/ui-kit'], [ROLES.ADMIN]);
+});
+
+test('Chịu lỗi Sập Máy chủ, Gián đoạn CSDL & Cầu nối WebSocket Vite HMR (Zero Console Errors)', async () => {
+  // 1. Bảo vệ SPA Fallback không trả nhầm text/html cho gói JS/CSS hoặc /@vite/client
+  assert.equal(shouldFallbackToSpaIndex('/'), true);
+  assert.equal(shouldFallbackToSpaIndex('/ho-so-nhan-su'), true);
+  assert.equal(shouldFallbackToSpaIndex('/de-tai'), true);
+  assert.equal(shouldFallbackToSpaIndex('/api/dashboard/summary'), false);
+  assert.equal(shouldFallbackToSpaIndex('/assets/PeoplePage-oldhash.js'), false);
+  assert.equal(shouldFallbackToSpaIndex('/uploads/2026-12/evidence.pdf'), false);
+  assert.equal(shouldFallbackToSpaIndex('/@vite/client'), false);
+  assert.equal(shouldFallbackToSpaIndex('/favicon.svg'), false);
+
+  // 2. Cổng bảo vệ sẵn sàng MongoDB: cho phép /health đi qua, trả 503 DB_UNAVAILABLE ngay lập tức cho truy vấn nghiệp vụ khi mất DB
+  let reconnectTriggered = 0;
+  const guardWhenDown = createDbReadinessGuard({
+    checkConnected: () => false,
+    triggerReconnect: () => {
+      reconnectTriggered += 1;
+    },
+  });
+
+  let healthPassed = false;
+  guardWhenDown({ path: '/health' }, {}, () => {
+    healthPassed = true;
+  });
+  assert.equal(healthPassed, true);
+  assert.equal(reconnectTriggered, 0);
+
+  let capturedStatus = null;
+  let capturedBody = null;
+  const mockRes = {
+    headers: {},
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    status(code) {
+      capturedStatus = code;
+      return this;
+    },
+    json(payload) {
+      capturedBody = payload;
+      return this;
+    },
+  };
+  guardWhenDown({ path: '/projects' }, mockRes, () => {
+    assert.fail('Không được đi sâu vào Mongoose khi CSDL đang đứt kết nối');
+  });
+  assert.equal(capturedStatus, 503);
+  assert.equal(capturedBody?.code, 'DB_UNAVAILABLE');
+  assert.equal(capturedBody?.retryable, true);
+  assert.equal(reconnectTriggered, 1);
+
+  // 3. Phân loại lỗi sập máy chủ & chính sách chỉ tự động retry cho GET (không bao giờ tự retry POST/PUT/DELETE tránh trùng dữ liệu)
+  const netRefusedErr = { code: 'ERR_NETWORK', message: 'Network Error' };
+  const dbDownErr = {
+    response: { status: 503, data: { code: 'DB_UNAVAILABLE', message: 'Mất CSDL' } },
+  };
+  const validationErr = {
+    response: { status: 422, data: { message: 'Thiếu tên đề tài' } },
+  };
+
+  assert.equal(classifyOutageError(netRefusedErr, true), OUTAGE_STATUS.SERVER_DOWN);
+  assert.equal(classifyOutageError(netRefusedErr, false), OUTAGE_STATUS.BROWSER_OFFLINE);
+  assert.equal(classifyOutageError(dbDownErr, true), OUTAGE_STATUS.DB_UNAVAILABLE);
+  assert.equal(classifyOutageError(validationErr, true), null);
+
+  assert.equal(
+    shouldAutoRetryRequest({ method: 'get', url: '/people', __vhbRetryCount: 0 }, netRefusedErr, true),
+    true
+  );
+  assert.equal(
+    shouldAutoRetryRequest({ method: 'get', url: '/people', __vhbRetryCount: 2 }, netRefusedErr, true),
+    false
+  );
+  assert.equal(
+    shouldAutoRetryRequest({ method: 'get', url: '/health', __vhbRetryCount: 0 }, netRefusedErr, true),
+    false
+  );
+  assert.equal(
+    shouldAutoRetryRequest({ method: 'post', url: '/projects', __vhbRetryCount: 0 }, netRefusedErr, true),
+    false
+  );
+  assert.equal(
+    shouldAutoRetryRequest({ method: 'patch', url: '/disbursements/1', __vhbRetryCount: 0 }, dbDownErr, true),
+    false
+  );
+
+  const writeMsg = buildResilientErrorMessage({
+    error: netRefusedErr,
+    outageType: OUTAGE_STATUS.SERVER_DOWN,
+    method: 'post',
+  });
+  assert.match(writeMsg, /giữ nguyên trên màn hình/i);
+
+  // 4. Cầu nối RFC-6455 WebSocket Upgrade cho tab Vite HMR cũ: trả 101 Switching Protocols + khung full-reload rồi đóng sạch
+  const frame = buildWebSocketTextFrame('{"type":"full-reload","path":"*"}');
+  assert.equal(frame[0], 0x81);
+  assert.equal(
+    computeWebSocketAcceptKey('dGhlIHNhbXBsZSBub25jZQ=='),
+    's3pPLMBiTxaQ9kYGzzhZRbK+xOo='
+  );
+
+  const testServer = http.createServer((_req, res) => res.end('ok'));
+  attachStaleViteHmrUpgradeBridge(testServer, () => false);
+  await new Promise((resolve) => testServer.listen(0, '127.0.0.1', resolve));
+  const { port } = testServer.address();
+
+  try {
+    const wsPayload = await new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/',
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Version': '13',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Protocol': 'vite-hmr',
+        },
+      });
+      req.on('upgrade', (res, socket, head) => {
+        const chunks = head && head.length ? [head] : [];
+        socket.on('data', (chunk) => chunks.push(chunk));
+        socket.on('end', () => {
+          resolve({
+            statusCode: res.statusCode,
+            protocol: res.headers['sec-websocket-protocol'],
+            rawBuffer: Buffer.concat(chunks),
+          });
+        });
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+    assert.equal(wsPayload.statusCode, 101);
+    assert.equal(wsPayload.protocol, 'vite-hmr');
+    assert.match(wsPayload.rawBuffer.toString('utf8'), /"type":"full-reload"/);
+  } finally {
+    await new Promise((resolve) => testServer.close(resolve));
+  }
 });

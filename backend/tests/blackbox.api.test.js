@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import app from '../src/app.js';
 import { ensureInitialSeedData } from '../src/database/seed.js';
+import { ensureDefaultAdminAccounts } from '../src/modules/system/adminBootstrap.service.js';
+import { User } from '../src/modules/system/user.model.js';
 
 const TEST_MONGO_URI = 'mongodb://127.0.0.1:27017/nckh_vhb_blackbox_test';
 
@@ -88,7 +90,7 @@ test('[Black-Box 01] UC01–UC03: Xác thực 5 Vai trò, Chặn sai mật khẩ
 
   // 3. Đăng nhập thành công đủ 5 tài khoản mẫu & lưu HttpOnly Cookie
   const accounts = [
-    ['admin', 'admin', 'Admin@123'],
+    ['admin', 'admin', '123456'],
     ['staff', 'chuyenvien', 'Vhb@12345'],
     ['faculty_leader', 'truongkhoa', 'Vhb@12345'],
     ['lecturer', 'giangvien', 'Vhb@12345'],
@@ -1601,7 +1603,7 @@ test('[Black-Box 14] Cấu hình Hệ thống Động trong CSDL, Giám sát S�
 
     const adminLoginDuringMaint = await apiCall('/api/auth/login', {
       method: 'POST',
-      body: { username: 'admin', password: process.env.SEED_ADMIN_PASSWORD || 'Admin@123' },
+      body: { username: 'admin', password: process.env.SEED_ADMIN_PASSWORD || '123456' },
     });
     assert.equal(adminLoginDuringMaint.status, 200);
   } finally {
@@ -1667,4 +1669,460 @@ test('[Black-Box 14] Cấu hình Hệ thống Động trong CSDL, Giám sát S�
   assert.ok(markedItem);
   assert.equal(markedItem.isRead, true, 'Trạng thái Đã đọc phải được lưu bền vững vào CSDL');
   assert.equal(ncAfter.announcement.isDismissed, true, 'Thông báo ghim đã xác nhận phải ghi nhận isDismissed = true');
+});
+
+test('[Black-Box 15] Tự động Khởi tạo 02 Admin Mặc định (admin & subadmin / 123456), Đăng nhập Đa Định danh (Email / Mã GV / Mã SV) & Quên mật khẩu OTP Email', async () => {
+  // 1. Giả lập kịch bản CSDL chưa có bất kỳ tài khoản Admin nào -> ensureDefaultAdminAccounts() tự động tạo đủ 2 tài khoản admin & subadmin
+  await User.deleteMany({ role: 'admin' });
+  assert.equal(await User.countDocuments({ role: 'admin', deletedAt: null }), 0);
+
+  const bootResult = await ensureDefaultAdminAccounts();
+  assert.equal(bootResult.bootstrapped, true);
+  assert.equal(bootResult.count, 2);
+
+  // Làm mới lại cookie phiên của admin sau khi tái khởi tạo
+  const adminReLogin = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'dovankhoa091@gmail.com', password: '123456' },
+  });
+  assert.equal(adminReLogin.status, 200);
+  assert.equal(adminReLogin.json.data.username, 'admin');
+  assert.equal(adminReLogin.json.data.email, 'dovankhoa091@gmail.com');
+  cookiesByRole.admin = ((adminReLogin.setCookie || [])[0] || '').split(';')[0];
+
+  // Đăng nhập bằng Email của tài khoản subadmin
+  const subAdminEmailLogin = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'vankhoa020214@gmail.com', password: '123456' },
+  });
+  assert.equal(subAdminEmailLogin.status, 200);
+  assert.equal(subAdminEmailLogin.json.data.username, 'subadmin');
+  assert.equal(subAdminEmailLogin.json.data.role, 'admin');
+
+  // 2. Đăng nhập bằng Mã Giảng viên, Email Giảng viên, Mã Sinh viên và Email Sinh viên
+  const loginByLecturerCode = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'GV-CNTT-2026-001', password: 'Vhb@12345' },
+  });
+  assert.equal(loginByLecturerCode.status, 200);
+  assert.equal(loginByLecturerCode.json.data.role, 'lecturer');
+
+  const loginByLecturerEmail = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'an.nv@vhb.edu.vn', password: 'Vhb@12345' },
+  });
+  assert.equal(loginByLecturerEmail.status, 200);
+  assert.equal(loginByLecturerEmail.json.data.username, 'giangvien');
+
+  const loginByStudentCode = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'SV-CNTT-2026-001', password: 'Vhb@12345' },
+  });
+  assert.equal(loginByStudentCode.status, 200);
+  assert.equal(loginByStudentCode.json.data.role, 'student');
+
+  const loginByStudentEmail = await apiCall('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'khoa.dv@sv.vhb.edu.vn', password: 'Vhb@12345' },
+  });
+  assert.equal(loginByStudentEmail.status, 200);
+  assert.equal(loginByStudentEmail.json.data.username, 'sinhvien');
+
+  // 3. Luồng Quên mật khẩu & Đặt lại mật khẩu qua mã xác thực OTP 6 chữ số
+  const forgotRes = await apiCall('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { identifier: 'vankhoa020214@gmail.com' },
+  });
+  assert.equal(forgotRes.status, 200);
+  assert.equal(forgotRes.json.data.username, 'subadmin');
+  assert.match(forgotRes.json.data.maskedEmail, /@gmail\.com$/);
+  const otp = forgotRes.json.data.devOtpPreview;
+  if (otp) {
+    // Nhập sai mã OTP -> 400
+    const badOtp = otp === '000000' ? '999999' : '000000';
+    const wrongOtpRes = await apiCall('/api/auth/reset-password', {
+      method: 'POST',
+      body: {
+        identifier: 'vankhoa020214@gmail.com',
+        otp: badOtp,
+        newPassword: 'SubAdminNew@2026',
+      },
+    });
+    assert.equal(wrongOtpRes.status, 400);
+
+    // Nhập đúng mã OTP -> Đặt lại mật khẩu thành công
+    const okResetRes = await apiCall('/api/auth/reset-password', {
+      method: 'POST',
+      body: {
+        identifier: 'vankhoa020214@gmail.com',
+        otp,
+        newPassword: 'SubAdminNew@2026',
+      },
+    });
+    assert.equal(okResetRes.status, 200);
+
+    // Mật khẩu cũ không còn hiệu lực
+    const oldPwLogin = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'subadmin', password: '123456' },
+    });
+    assert.equal(oldPwLogin.status, 401);
+
+    // Đăng nhập thành công bằng mật khẩu mới
+    const newPwLogin = await apiCall('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'vankhoa020214@gmail.com', password: 'SubAdminNew@2026' },
+    });
+    assert.equal(newPwLogin.status, 200);
+  }
+});
+
+test('[Black-Box 16] Kiểm thử Vòng đời Toàn diện các Phân hệ Nghiệp vụ (M07 Sách/Giáo trình, M08 SHTT & Sự kiện, M09 Nhóm NC, M10 Văn bản & Khóa lùi vòng đời Sổ giờ M11)', async () => {
+  const unitsList = await apiCall('/api/catalogs/units?all=true', { role: 'admin' });
+  const cnttUnit = unitsList.json.data.find((u) => u.code === 'CNTT');
+  assert.ok(cnttUnit);
+
+  // 1. VÒNG ĐỜI M07 (Tài liệu giảng dạy & Sách chuyên khảo):
+  // Đang biên soạn -> Nghiệm thu HĐ -> Xuất bản (chặn thiếu ISBN/NXB 422) -> Đã xuất bản (200) -> Chặn lùi về Đang biên soạn (400)
+  const createBookRes = await apiCall('/api/teaching-materials', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      materialType: 'chuyen_khao',
+      code: 'CK-CNTT-2026-950',
+      title: 'Sách chuyên khảo Kiến trúc Hệ thống Phân tán Tự phục hồi',
+      unitId: cnttUnit._id,
+      publishYear: 2026,
+      status: 'dang_bien_soan',
+      members: [{ fullName: 'TS. Nguyễn Văn An', role: 'chu_bien' }],
+    },
+  });
+  assert.equal(createBookRes.status, 201);
+  const bookDoc = createBookRes.json.data;
+
+  // Thử chuyển sang Đã xuất bản khi chưa có ISBN hoặc Nhà xuất bản -> 422
+  const publishMissingIsbn = await apiCall(`/api/teaching-materials/${bookDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      materialType: 'chuyen_khao',
+      code: bookDoc.code,
+      title: bookDoc.title,
+      unitId: cnttUnit._id,
+      publishYear: 2026,
+      status: 'da_xuat_ban',
+      isbn: '',
+      publisher: '',
+      members: bookDoc.members,
+    },
+  });
+  assert.equal(publishMissingIsbn.status, 422);
+
+  // Cập nhật Hội đồng nghiệm thu 92 điểm + Nhà xuất bản & ISBN -> Chuyển Đã xuất bản thành công (200)
+  const publishBookOk = await apiCall(`/api/teaching-materials/${bookDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      materialType: 'chuyen_khao',
+      code: bookDoc.code,
+      title: bookDoc.title,
+      unitId: cnttUnit._id,
+      publishYear: 2026,
+      status: 'da_xuat_ban',
+      isbn: '978-604-80-8899-2',
+      publisher: 'Nhà xuất bản Khoa học và Kỹ thuật',
+      councilEvaluation: { decisionNumber: '310/QĐ-HĐGT', averageScore: 92 },
+      members: bookDoc.members,
+    },
+  });
+  assert.equal(publishBookOk.status, 200);
+  assert.equal(publishBookOk.json.data.status, 'da_xuat_ban');
+
+  // Chặn lùi ngược sách Đã xuất bản về Đang biên soạn -> 400
+  const regressBookRes = await apiCall(`/api/teaching-materials/${bookDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      materialType: 'chuyen_khao',
+      code: bookDoc.code,
+      title: bookDoc.title,
+      unitId: cnttUnit._id,
+      publishYear: 2026,
+      status: 'dang_bien_soan',
+      isbn: '978-604-80-8899-2',
+      publisher: 'Nhà xuất bản Khoa học và Kỹ thuật',
+      members: bookDoc.members,
+    },
+  });
+  assert.equal(regressBookRes.status, 400);
+
+  // 2. VÒNG ĐỜI M08 – SỞ HỮU TRÍ TUỆ (IpAsset):
+  // Đã nộp đơn -> Thẩm định nội dung -> Chặn Đã cấp bằng thiếu Số văn bằng (422) -> Đã cấp bằng (200) -> Chặn lùi về Đã nộp đơn (400)
+  const createIpRes = await apiCall('/api/ip-events/assets', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'SH-CNTT-2026-950',
+      name: 'Giải pháp tự phục hồi kết nối máy chủ thời gian thực cho nền tảng KHCN đại học',
+      ipType: 'giai_phap_huu_ich',
+      applicationNumber: '2-2026-00950',
+      filingDate: '2026-03-10',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      status: 'da_nop_don',
+      authors: [{ fullName: 'TS. Nguyễn Văn An', role: 'tac_gia_chinh' }],
+    },
+  });
+  assert.equal(createIpRes.status, 201);
+  const ipDoc = createIpRes.json.data;
+
+  const grantWithoutCert = await apiCall(`/api/ip-events/assets/${ipDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: ipDoc.code,
+      name: ipDoc.name,
+      ipType: ipDoc.ipType,
+      applicationNumber: ipDoc.applicationNumber,
+      certificateNumber: '',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      status: 'da_cap_bang',
+      authors: ipDoc.authors,
+    },
+  });
+  assert.equal(grantWithoutCert.status, 422);
+
+  const grantIpOk = await apiCall(`/api/ip-events/assets/${ipDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: ipDoc.code,
+      name: ipDoc.name,
+      ipType: ipDoc.ipType,
+      applicationNumber: ipDoc.applicationNumber,
+      certificateNumber: 'VN-2-0056789',
+      filingDate: '2026-03-10',
+      grantDate: '2026-11-20',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      status: 'da_cap_bang',
+      authors: ipDoc.authors,
+    },
+  });
+  assert.equal(grantIpOk.status, 200);
+
+  const regressIpRes = await apiCall(`/api/ip-events/assets/${ipDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: ipDoc.code,
+      name: ipDoc.name,
+      ipType: ipDoc.ipType,
+      applicationNumber: ipDoc.applicationNumber,
+      certificateNumber: 'VN-2-0056789',
+      publishYear: 2026,
+      unitId: cnttUnit._id,
+      status: 'da_nop_don',
+      authors: ipDoc.authors,
+    },
+  });
+  assert.equal(regressIpRes.status, 400);
+
+  // 3. VÒNG ĐỜI M08 – SỰ KIỆN & HỘI THẢO (Event):
+  // Chặn đặt Đã kết thúc cho sự kiện ở tương lai năm 2029 (422); Kế hoạch -> Đã kết thúc -> Chặn lùi về Kế hoạch (400)
+  const futureFinishedEvent = await apiCall('/api/ip-events/events', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'SK-CNTT-2029-950',
+      name: 'Hội nghị Trí tuệ Nhân tạo Quốc tế VHB 2029',
+      eventType: 'hoi_nghi',
+      level: 'Quốc tế',
+      unitId: cnttUnit._id,
+      eventYear: 2029,
+      startDate: '2029-10-15',
+      status: 'da_ket_thuc',
+    },
+  });
+  assert.equal(futureFinishedEvent.status, 422);
+
+  const planEventRes = await apiCall('/api/ip-events/events', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'SK-CNTT-2026-951',
+      name: 'Tọa đàm Chuyển đổi số Quản trị KHCN VHB 2026',
+      eventType: 'toa_dam',
+      level: 'Cấp Trường',
+      unitId: cnttUnit._id,
+      eventYear: 2026,
+      startDate: '2026-10-10',
+      status: 'ke_hoach',
+    },
+  });
+  assert.equal(planEventRes.status, 201);
+  const evDoc = planEventRes.json.data;
+
+  const finishEventRes = await apiCall(`/api/ip-events/events/${evDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: evDoc.code,
+      name: evDoc.name,
+      eventType: evDoc.eventType,
+      level: evDoc.level,
+      unitId: cnttUnit._id,
+      eventYear: 2026,
+      startDate: '2026-10-10',
+      status: 'da_ket_thuc',
+    },
+  });
+  assert.equal(finishEventRes.status, 200);
+
+  const regressEventRes = await apiCall(`/api/ip-events/events/${evDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: evDoc.code,
+      name: evDoc.name,
+      eventType: evDoc.eventType,
+      level: evDoc.level,
+      unitId: cnttUnit._id,
+      eventYear: 2026,
+      startDate: '2026-10-10',
+      status: 'ke_hoach',
+    },
+  });
+  assert.equal(regressEventRes.status, 400);
+
+  // 4. VÒNG ĐỜI M09 – NHÓM NGHIÊN CỨU:
+  // Nhóm tiềm năng (2 người) -> Chặn nâng lên Nhóm mạnh khi < 3 thành viên (422) -> Đủ 3 thành viên nâng Nhóm mạnh (200)
+  const createGroupRes = await apiCall('/api/research-groups', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'NC-CNTT-2026-950',
+      name: 'Nhóm Nghiên cứu Bảo mật & Chịu lỗi Hệ thống Phân tán',
+      groupType: 'nhom_tiem_nang',
+      unitId: cnttUnit._id,
+      establishedYear: 2026,
+      researchDirections: 'Hệ thống phân tán chịu lỗi, An toàn thông tin và Điện toán đám mây.',
+      status: 'dang_hoat_dong',
+      members: [
+        { fullName: 'TS. Nguyễn Văn An', role: 'truong_nhom' },
+        { fullName: 'ThS. Lê Quang Khải', role: 'thanh_vien' },
+      ],
+    },
+  });
+  assert.equal(createGroupRes.status, 201);
+  const grpDoc = createGroupRes.json.data;
+
+  const upgradeUnderSize = await apiCall(`/api/research-groups/${grpDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: grpDoc.code,
+      name: grpDoc.name,
+      groupType: 'nhom_manh',
+      unitId: cnttUnit._id,
+      establishedYear: 2026,
+      researchDirections: grpDoc.researchDirections,
+      status: 'dang_hoat_dong',
+      members: grpDoc.members,
+    },
+  });
+  assert.equal(upgradeUnderSize.status, 422);
+
+  const upgradeGroupOk = await apiCall(`/api/research-groups/${grpDoc._id}`, {
+    method: 'PATCH',
+    role: 'staff',
+    body: {
+      code: grpDoc.code,
+      name: grpDoc.name,
+      groupType: 'nhom_manh',
+      unitId: cnttUnit._id,
+      establishedYear: 2026,
+      researchDirections: grpDoc.researchDirections,
+      status: 'dang_hoat_dong',
+      members: [
+        ...grpDoc.members,
+        { fullName: 'TS. Vũ Đình Khoa', role: 'thanh_vien_chu_chot' },
+      ],
+    },
+  });
+  assert.equal(upgradeGroupOk.status, 200);
+  assert.equal(upgradeGroupOk.json.data.groupType, 'nhom_manh');
+
+  // 5. VÒNG ĐỜI M10 – VĂN BẢN QUẢN LÝ KHCN BỊ THAY THẾ:
+  // Chặn chuyển sang 'bi_thay_the' khi không ghi rõ văn bản thay thế (422) -> Ghi rõ số hiệu thay thế (200)
+  const docReplaceMissingNote = await apiCall('/api/documents', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'VB-REPLACE-2026-01',
+      documentNumber: '101/QĐ-VHB-CU',
+      title: 'Quy định tạm thời về định mức hỗ trợ công bố quốc tế (Bản cũ)',
+      issuingLevel: 'truong',
+      documentCategory: 'quyet_dinh',
+      issuedDate: '2024-05-10',
+      status: 'bi_thay_the',
+      replacedByNote: '',
+    },
+  });
+  assert.equal(docReplaceMissingNote.status, 422);
+
+  const docReplaceOk = await apiCall('/api/documents', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'VB-REPLACE-2026-01',
+      documentNumber: '101/QĐ-VHB-CU',
+      title: 'Quy định tạm thời về định mức hỗ trợ công bố quốc tế (Bản cũ)',
+      issuingLevel: 'truong',
+      documentCategory: 'quyet_dinh',
+      issuedDate: '2024-05-10',
+      status: 'bi_thay_the',
+      replacedByNote: 'Đã được thay thế bởi Quyết định số 288/QĐ-VHB ngày 15/09/2026',
+    },
+  });
+  assert.equal(docReplaceOk.status, 201);
+  assert.equal(docReplaceOk.json.data.status, 'bi_thay_the');
+
+  // 6. KHÓA LÙI TRẠNG THÁI LIÊN PHÂN HỆ KHI ĐÃ CHỐT SỔ GIỜ CHUẨN NCKH (M11):
+  // Lấy 1 đề tài Giảng viên đã nằm trong sổ chốt giờ chính thức (isLatestBatch: true) -> thử sửa lùi status về 'dang_thuc_hien' -> Chặn 409 Conflict
+  const convRes = await apiCall(
+    '/api/conversions/results?productCategory=project&page=1&limit=20',
+    { role: 'admin' }
+  );
+  assert.equal(convRes.status, 200);
+  const lockedProjRow = convRes.json.data.find((r) => r.sourceId);
+  if (lockedProjRow) {
+    const projDetail = await apiCall(`/api/projects/${lockedProjRow.sourceId}`, {
+      role: 'admin',
+    });
+    if (projDetail.status === 200 && projDetail.json.data?.status === 'da_nghiem_thu') {
+      const p = projDetail.json.data;
+      const regressLockedProj = await apiCall(`/api/projects/${p._id}`, {
+        method: 'PATCH',
+        role: 'admin',
+        body: {
+          code: p.code,
+          recordCategory: p.recordCategory || 'de_tai',
+          titleVi: p.titleVi,
+          level: p.level,
+          status: 'dang_thuc_hien',
+          academicYear: p.academicYear,
+          unitId: String(p.unitId?._id || p.unitId || ''),
+          budget: p.budget || 0,
+          members: p.members,
+        },
+      });
+      assert.equal(
+        regressLockedProj.status,
+        409,
+        'Đề tài đang khóa trong sổ chốt giờ NCKH chính thức không được phép lùi trạng thái rời khỏi Đã nghiệm thu'
+      );
+    }
+  }
 });

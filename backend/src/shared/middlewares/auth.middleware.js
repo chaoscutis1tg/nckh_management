@@ -4,9 +4,9 @@ import { hasPermission, ROLE_SCOPE } from '../../config/permissions.js';
 import { User } from '../../modules/system/user.model.js';
 import { ApiError } from '../utils/apiResponse.js';
 
-// Cache ngắn 5 giây trạng thái tài khoản để không tạo áp lực đọc DB nhưng vẫn đảm bảo thu hồi quyền / khóa tài khoản tức thì
+// Cache ngắn 30 giây trạng thái tài khoản (kết hợp invalidateAuthUserCache tức thì khi sửa/khóa/đổi mật khẩu)
 const authUserStateCache = new Map();
-const AUTH_STATE_TTL_MS = 5000;
+const AUTH_STATE_TTL_MS = 30_000;
 
 export function invalidateAuthUserCache(userId) {
   if (!userId) {

@@ -4,21 +4,24 @@ import MainLayout from '../layouts/MainLayout.jsx';
 import { Spinner } from '../components/index.js';
 import { ROUTE_ALLOWED_ROLES } from '../config/permissions.js';
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute.jsx';
+import { preloadRouteChunk, ROUTE_LOADERS } from './routePreloader.js';
 
-const LoginPage = lazy(() => import('../features/auth/pages/LoginPage.jsx'));
-const DashboardPage = lazy(() => import('../features/dashboard/pages/DashboardPage.jsx'));
-const UiKitShowcasePage = lazy(() => import('../features/ui-kit/pages/UiKitShowcasePage.jsx'));
-const SystemPage = lazy(() => import('../features/system/pages/SystemPage.jsx'));
-const CatalogsPage = lazy(() => import('../features/catalogs/pages/CatalogsPage.jsx'));
-const PeoplePage = lazy(() => import('../features/people/pages/PeoplePage.jsx'));
-const ProjectsPage = lazy(() => import('../features/projects/pages/ProjectsPage.jsx'));
-const StudentProjectsPage = lazy(() => import('../features/student-projects/pages/StudentProjectsPage.jsx'));
-const PublicationsPage = lazy(() => import('../features/publications/pages/PublicationsPage.jsx'));
-const TeachingMaterialsPage = lazy(() => import('../features/teaching-materials/pages/TeachingMaterialsPage.jsx'));
-const IpEventsPage = lazy(() => import('../features/ip-events/pages/IpEventsPage.jsx'));
-const ResearchGroupsPage = lazy(() => import('../features/research-groups/pages/ResearchGroupsPage.jsx'));
-const DocumentsPage = lazy(() => import('../features/documents/pages/DocumentsPage.jsx'));
-const ConversionsPage = lazy(() => import('../features/conversions/pages/ConversionsPage.jsx'));
+const LoginPage = lazy(ROUTE_LOADERS['/dang-nhap']);
+const DashboardPage = lazy(ROUTE_LOADERS['/']);
+const UiKitShowcasePage = lazy(ROUTE_LOADERS['/ui-kit']);
+const SystemPage = lazy(ROUTE_LOADERS['/he-thong']);
+const CatalogsPage = lazy(ROUTE_LOADERS['/danh-muc']);
+const PeoplePage = lazy(ROUTE_LOADERS['/ho-so-nhan-su']);
+const ProjectsPage = lazy(ROUTE_LOADERS['/de-tai']);
+const StudentProjectsPage = lazy(ROUTE_LOADERS['/nckh-sinh-vien']);
+const PublicationsPage = lazy(ROUTE_LOADERS['/cong-bo']);
+const TeachingMaterialsPage = lazy(ROUTE_LOADERS['/tai-lieu-giang-day']);
+const IpEventsPage = lazy(ROUTE_LOADERS['/shtt-trien-lam']);
+const ResearchGroupsPage = lazy(ROUTE_LOADERS['/nhom-nghien-cuu']);
+const DocumentsPage = lazy(ROUTE_LOADERS['/van-ban']);
+const ConversionsPage = lazy(ROUTE_LOADERS['/quy-doi-bao-cao']);
+
+void preloadRouteChunk;
 
 function AuthLoader() {
   return (

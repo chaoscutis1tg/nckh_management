@@ -9,7 +9,6 @@ import {
   Wallet,
   Search,
   Undo2,
-  WifiOff,
   Scale,
   LayoutDashboard,
   GraduationCap,
@@ -20,11 +19,17 @@ import {
   getNavigationGroupsForRole,
   resolveNavInfoForRole,
 } from '../config/navigation.js';
+import {
+  preloadRouteChunk,
+  preloadWorkspaceRoutesForPaths,
+} from '../app/routePreloader.js';
 import { ROLE_LABELS, ROLE_WORKSPACE_LABELS } from '../config/permissions.js';
 import { VhbBrandLogo } from '../assets/VhbBrandLogo.jsx';
 import { useUiStore } from '../stores/ui.store.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { executeUndoApi } from '../lib/httpClient.js';
+import { OUTAGE_STATUS } from '../lib/connectionResilience.js';
+import { useConnectionStore } from '../stores/connection.store.js';
 import { toast } from '../stores/toast.store.js';
 import { useUndoStore } from '../stores/undo.store.js';
 import { authApi } from '../features/auth/api/auth.api.js';
@@ -36,6 +41,7 @@ import {
   NotificationCenterDrawer,
   WorkspaceAlertStrip,
 } from './components/NotificationCenter.jsx';
+import { ServerStatusBanner } from './components/ServerStatusBanner.jsx';
 import { UserProfileMenu } from './components/UserProfileMenu.jsx';
 import { QuickCommandModal } from './components/QuickCommandModal.jsx';
 import {
@@ -67,30 +73,17 @@ export default function MainLayout() {
   const [quickCmdOpen, setQuickCmdOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [hoveredTooltip, setHoveredTooltip] = useState(null);
-  const [isOffline, setIsOffline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine === false : false
-  );
+  const connectionStatus = useConnectionStore((s) => s.status);
   const sidebarNavRef = useRef(null);
 
+  // Tự động đồng bộ lại toàn bộ dữ liệu trên màn hình (không làm mất form đang mở) ngay khi máy chủ sống dậy sau sự cố
   useEffect(() => {
-    const handleOffline = () => {
-      setIsOffline(true);
-      toast.warning('Thiết bị vừa mất kết nối mạng. Vui lòng kiểm tra Wi-Fi/LAN trước khi lưu hồ sơ.', {
-        title: 'Mất kết nối mạng',
-      });
-    };
-    const handleOnline = () => {
-      setIsOffline(false);
+    const handleServerRecovered = () => {
       queryClient.invalidateQueries();
-      toast.success('Đã kết nối mạng trở lại. Dữ liệu đang được tự động đồng bộ.', {
-        title: 'Trực tuyến trở lại',
-      });
     };
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('online', handleOnline);
+    window.addEventListener('vhb:server-recovered', handleServerRecovered);
     return () => {
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('vhb:server-recovered', handleServerRecovered);
     };
   }, [queryClient]);
 
@@ -140,7 +133,7 @@ export default function MainLayout() {
   const summaryQuery = useQuery({
     queryKey: ['system', 'dashboard', user?._id || 'anon', 'ALL'],
     queryFn: () => systemOverviewApi.getDashboardSummary('ALL'),
-    refetchInterval: 45_000,
+    refetchInterval: connectionStatus === OUTAGE_STATUS.CONNECTED ? 45_000 : false,
   });
   const counts = summaryQuery.data?.data?.counts || {};
   const recentLogs = summaryQuery.data?.data?.recentLogs || [];
@@ -196,7 +189,7 @@ export default function MainLayout() {
         sessionStorage.setItem(warnKey, '1');
         if (confirmWaiting > 0 && (user.role === 'lecturer' || user.role === 'student')) {
           toast.warning(
-            `Bạn có ${confirmWaiting} đợt giải ngân kinh phí đề tài đang chờ xác nhận đã nhận tiền (Confirm 2 phía).`,
+            `Bạn có ${confirmWaiting} đợt giải ngân kinh phí đề tài đang chờ xác nhận đã nhận tiền (Đối soát 2 phía).`,
             {
               title: 'Chờ xác nhận nhận kinh phí',
               actionLabel: 'Mở thông báo',
@@ -259,6 +252,15 @@ export default function MainLayout() {
     }
   }, [sidebarCollapsed]);
 
+  // Tải trước ngầm các trang trong phạm vi quyền khi trình duyệt rảnh để chuyển trang tức thì 0ms
+  useEffect(() => {
+    const allowedPaths = roleNavGroups.flatMap((g) => g.items.map((it) => it.path));
+    if (allowedPaths.includes('/de-tai')) {
+      allowedPaths.push('/nckh-sinh-vien');
+    }
+    preloadWorkspaceRoutesForPaths(allowedPaths);
+  }, [roleNavGroups]);
+
   const handleLogout = async () => {
     try {
       await authApi.logout();
@@ -273,6 +275,7 @@ export default function MainLayout() {
   };
 
   const handleNavMouseEnter = (e, item) => {
+    preloadRouteChunk(item.path);
     if (!sidebarCollapsed || window.innerWidth < 1024) return;
     const rect = e.currentTarget.getBoundingClientRect();
     setHoveredTooltip({
@@ -516,7 +519,7 @@ export default function MainLayout() {
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-[236px] xl:pl-[252px] 2xl:pl-[276px]'
         }`}
       >
-        <header className="h-13.5 sm:h-14 2xl:h-15.5 bg-card/95 backdrop-blur-md border-b border-border/80 px-3 sm:px-4 lg:px-5 2xl:px-7 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 lg:static">
+        <header className="h-13.5 sm:h-14 2xl:h-15.5 bg-card border-b border-border/80 px-3 sm:px-4 lg:px-5 2xl:px-7 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 lg:static">
           {/* CỤM TRÁI: Breadcrumb Phân hệ đang mở (Mobile mở rộng trọn dòng tiêu đề, ẩn phụ đề dài) */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
@@ -596,7 +599,6 @@ export default function MainLayout() {
 
             <HeaderNotificationBell
               notificationCenter={notificationCenter}
-              recentLogsCount={recentLogs.length}
               onClick={() => setNotifOpen(true)}
             />
 
@@ -618,24 +620,16 @@ export default function MainLayout() {
           </div>
         </header>
 
-        {isOffline && (
-          <div
-            role="status"
-            className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
-          >
-            <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Đang ngoại tuyến (Offline) — Vui lòng kiểm tra kết nối mạng trước khi thực hiện lưu hoặc duyệt hồ sơ.
-            </span>
-          </div>
-        )}
+        <ServerStatusBanner />
 
-        <WorkspaceAlertStrip
-          notificationCenter={notificationCenter}
-          userId={user?._id}
-          onOpenCenter={() => setNotifOpen(true)}
-          onNavigate={(targetPath) => navigate(targetPath)}
-        />
+        {pathname === '/' && (
+          <WorkspaceAlertStrip
+            notificationCenter={notificationCenter}
+            userId={user?._id}
+            onOpenCenter={() => setNotifOpen(true)}
+            onNavigate={(targetPath) => navigate(targetPath)}
+          />
+        )}
 
         <main
           className={`flex-1 flex flex-col w-full min-w-0 pt-2.5 px-2.5 sm:pt-3 sm:px-4 lg:px-5 2xl:pt-4 2xl:px-7 ${

@@ -8,6 +8,7 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react';
+import { preloadRouteChunk } from '../../app/routePreloader.js';
 import { systemOverviewApi } from '../../features/dashboard/api/system.api.js';
 import { useAuthStore } from '../../stores/auth.store.js';
 
@@ -107,6 +108,8 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
               type="button"
               role="tab"
               aria-selected={active}
+              onMouseEnter={() => preloadRouteChunk(tab.path)}
+              onFocus={() => preloadRouteChunk(tab.path)}
               onClick={() => {
                 if (!active) navigate(tab.path);
               }}

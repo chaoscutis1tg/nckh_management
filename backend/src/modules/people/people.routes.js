@@ -252,7 +252,7 @@ router.post(
         if (raw.unitCode) {
           const foundUnit = unitByCode.get(raw.unitCode.toUpperCase());
           if (!foundUnit) {
-            reasons.push(`Mã đơn vị "${raw.unitCode}" không tồn tại trong danh mục M02`);
+            reasons.push(`Mã đơn vị "${raw.unitCode}" không tồn tại trong danh mục đơn vị`);
           } else {
             unitId = foundUnit._id;
             unitName = foundUnit.name;

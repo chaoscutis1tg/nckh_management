@@ -51,7 +51,11 @@ import {
   Pagination,
   Spinner,
 } from '../../../components/index.js';
-import { formatDateTimeVN, formatDateVN } from '../../../lib/formatters.js';
+import {
+  formatDateTimeVN,
+  formatDateVN,
+  sanitizeUserFacingText,
+} from '../../../lib/formatters.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
 import { toast } from '../../../stores/toast.store.js';
 import { useUiStore } from '../../../stores/ui.store.js';
@@ -475,7 +479,7 @@ export default function DashboardPage() {
                     </span>
                   ) : (
                     <span>
-                      MongoDB <strong className="text-white">{health?.mongodb?.state || 'connected'}</strong> ·{' '}
+                      Trạng thái: <strong className="text-white">{health?.mongodb?.state === 'connected' ? 'Trực tuyến ổn định' : 'Đang kết nối'}</strong> ·{' '}
                       <strong className="text-white">{counts.units ?? 0}</strong> đơn vị ·{' '}
                       <strong className="text-white">{counts.catalogs ?? 0}</strong> danh mục chuẩn
                     </span>
@@ -1408,7 +1412,9 @@ export default function DashboardPage() {
                                 {formatDateTimeVN(log.createdAt)}
                               </span>
                             </div>
-                            <p className="text-muted-foreground line-clamp-2">{log.summary}</p>
+                            <p className="text-muted-foreground line-clamp-2">
+                              {sanitizeUserFacingText(log.summary)}
+                            </p>
                           </div>
                         </li>
                       ))}

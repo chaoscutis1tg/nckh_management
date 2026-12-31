@@ -3,7 +3,16 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Scale } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  Scale,
+  UserCheck,
+} from 'lucide-react';
 import AuthSplitLayout from '../../../layouts/AuthSplitLayout.jsx';
 import { VhbBrandLogo } from '../../../assets/VhbBrandLogo.jsx';
 import {
@@ -27,9 +36,19 @@ export default function LoginPage() {
   const queryClient = useQueryClient();
   const { isAuthenticated, authNotice, setSession, clearNotice } = useAuthStore();
   const themeMode = useUiStore((s) => s.themeMode);
-  const [forgotOpen, setForgotOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [serverError, setServerError] = useState(null);
+
+  // State cho luồng Quên mật khẩu & Đặt lại mật khẩu bằng OTP Email (2 bước)
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState('request'); // 'request' | 'verify'
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [resetInfo, setResetInfo] = useState(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   const publicCfgQuery = useQuery({
     queryKey: ['public-config'],
@@ -46,6 +65,7 @@ export default function LoginPage() {
     register,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
@@ -74,10 +94,79 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemoAccount = (username, password) => {
+  const fillDemoAccount = (identifier, password) => {
     setServerError(null);
-    setValue('username', username, { shouldValidate: true });
+    setValue('username', identifier, { shouldValidate: true });
     setValue('password', password, { shouldValidate: true });
+  };
+
+  const openForgotModal = () => {
+    const typed = String(getValues('username') || '').trim();
+    setForgotIdentifier(typed);
+    setForgotStep('request');
+    setResetInfo(null);
+    setOtpCode('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setForgotError('');
+    setForgotOpen(true);
+  };
+
+  const handleRequestOtp = async (e) => {
+    e?.preventDefault();
+    const idVal = forgotIdentifier.trim();
+    if (!idVal) {
+      setForgotError('Vui lòng nhập Email, tên đăng nhập, mã giảng viên hoặc mã sinh viên.');
+      return;
+    }
+    setForgotError('');
+    setForgotLoading(true);
+    try {
+      const res = await authApi.requestPasswordReset({ identifier: idVal });
+      setResetInfo(res.data);
+      setOtpCode('');
+      setForgotStep('verify');
+      toast.success(res.message);
+    } catch (err) {
+      setForgotError(err.message);
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleConfirmResetPassword = async (e) => {
+    e?.preventDefault();
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setForgotError('Vui lòng nhập đúng mã xác thực OTP gồm 6 chữ số.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setForgotError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setForgotError('Mật khẩu xác nhận không trùng khớp.');
+      return;
+    }
+
+    setForgotError('');
+    setForgotLoading(true);
+    try {
+      const res = await authApi.resetPasswordWithOtp({
+        identifier: forgotIdentifier.trim(),
+        otp: cleanOtp,
+        newPassword,
+      });
+      toast.success(res.message);
+      setValue('username', forgotIdentifier.trim(), { shouldValidate: true });
+      setValue('password', '', { shouldValidate: false });
+      setForgotOpen(false);
+    } catch (err) {
+      setForgotError(err.message);
+    } finally {
+      setForgotLoading(false);
+    }
   };
 
   return (
@@ -93,7 +182,8 @@ export default function LoginPage() {
             Đăng nhập
           </h1>
           <p className="text-[13.5px] text-muted-foreground mt-1.5 leading-relaxed">
-            Truy cập dữ liệu nghiên cứu được phân quyền theo tài khoản của nhà trường.
+            Đăng nhập bằng <strong>Email</strong>, <strong>Tên đăng nhập</strong>,{' '}
+            <strong>Mã giảng viên</strong> hoặc <strong>Mã sinh viên</strong> của bạn.
           </p>
         </div>
 
@@ -115,8 +205,9 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <Input
-            label="Tên đăng nhập"
-            placeholder="Nhập tên đăng nhập"
+            label="Email / Tên đăng nhập / Mã GV – Mã SV"
+            leftIcon={UserCheck}
+            placeholder="Nhập Email, tên đăng nhập, mã giảng viên hoặc mã SV"
             autoComplete="username"
             error={errors.username?.message}
             {...register('username')}
@@ -140,24 +231,25 @@ export default function LoginPage() {
         <div className="text-center">
           <button
             type="button"
-            onClick={() => setForgotOpen(true)}
-            className="text-[13px] font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary rounded px-1"
+            onClick={openForgotModal}
+            className="text-[13px] font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary rounded px-1 cursor-pointer"
           >
             Quên mật khẩu?
           </button>
         </div>
 
-        {/* Gợi ý nhanh 5 tài khoản mẫu (Admin bật/tắt trực tiếp trong Cấu hình Hệ thống DB) */}
+        {/* Gợi ý nhanh tài khoản mẫu (Admin bật/tắt trực tiếp trong Cấu hình Hệ thống) */}
         {showDemoAccounts && (
           <div className="px-3 py-2.5 rounded-xl bg-surface-subtle border border-border text-[11.5px] text-muted-foreground space-y-1.5">
-            <span className="font-medium block">Tài khoản trải nghiệm 5 vai trò:</span>
+            <span className="font-medium block">Điền nhanh tài khoản trải nghiệm:</span>
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { u: 'admin', p: 'Admin@123', label: 'admin' },
+                { u: 'admin', p: '123456', label: 'admin' },
+                { u: 'subadmin', p: '123456', label: 'subadmin' },
                 { u: 'chuyenvien', p: 'Vhb@12345', label: 'chuyenvien' },
                 { u: 'truongkhoa', p: 'Vhb@12345', label: 'truongkhoa' },
-                { u: 'giangvien', p: 'Vhb@12345', label: 'giangvien' },
-                { u: 'sinhvien', p: 'Vhb@12345', label: 'sinhvien' },
+                { u: 'GV-CNTT-2026-001', p: 'Vhb@12345', label: 'Mã GV' },
+                { u: 'SV-CNTT-2026-001', p: 'Vhb@12345', label: 'Mã SV' },
               ].map((acc) => (
                 <button
                   key={acc.u}
@@ -190,20 +282,148 @@ export default function LoginPage() {
 
       <LegalComplianceModal open={legalOpen} onClose={() => setLegalOpen(false)} />
 
+      {/* Hộp thoại Quên mật khẩu & Đặt lại mật khẩu qua Email OTP (2 bước) */}
       <Modal
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
-        title="Hỗ trợ cấp lại mật khẩu"
-        size="sm"
+        title={
+          forgotStep === 'request'
+            ? 'Khôi phục mật khẩu tài khoản'
+            : 'Xác thực OTP & Đặt mật khẩu mới'
+        }
+        description={
+          forgotStep === 'request'
+            ? 'Nhập Email, Tên đăng nhập, Mã giảng viên hoặc Mã sinh viên để nhận mã xác thực 6 chữ số qua Email.'
+            : `Mã xác thực đã được gửi tới hộp thư ${resetInfo?.maskedEmail || ''} (tài khoản: ${resetInfo?.username || ''}).`
+        }
+        size="md"
         footer={
-          <Button size="sm" onClick={() => setForgotOpen(false)}>
-            Đã hiểu
-          </Button>
+          forgotStep === 'request' ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setForgotOpen(false)}>
+                Hủy
+              </Button>
+              <Button
+                size="sm"
+                leftIcon={Mail}
+                loading={forgotLoading}
+                onClick={handleRequestOtp}
+              >
+                Gửi mã xác thực
+              </Button>
+            </>
+          ) : (
+            <div className="w-full flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={ArrowLeft}
+                  disabled={forgotLoading}
+                  onClick={() => {
+                    setForgotStep('request');
+                    setForgotError('');
+                  }}
+                >
+                  Đổi tài khoản
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={RefreshCw}
+                  loading={forgotLoading}
+                  onClick={handleRequestOtp}
+                >
+                  Gửi lại mã
+                </Button>
+              </div>
+              <Button
+                size="sm"
+                leftIcon={CheckCircle2}
+                loading={forgotLoading}
+                onClick={handleConfirmResetPassword}
+              >
+                Đặt lại mật khẩu
+              </Button>
+            </div>
+          )
         }
       >
-        <p className="text-sm text-muted-foreground leading-relaxed">
-          Theo quy định bảo mật của <strong>Phòng Quản lý Khoa học và Xuất bản (QLKH&amp;XB)</strong>, tài khoản chuyên viên được quản lý tập trung. Vui lòng liên hệ Quản trị viên hệ thống để được đặt lại mật khẩu và mở khóa tài khoản.
-        </p>
+        {forgotStep === 'request' ? (
+          <form onSubmit={handleRequestOtp} className="space-y-4">
+            {forgotError && <Alert variant="error">{forgotError}</Alert>}
+
+            <Input
+              label="Email / Tên đăng nhập / Mã giảng viên / Mã sinh viên"
+              required
+              leftIcon={Mail}
+              value={forgotIdentifier}
+              onChange={(e) => setForgotIdentifier(e.target.value)}
+              placeholder="VD: dovankhoa091@gmail.com hoặc mã GV / mã SV"
+              autoFocus
+            />
+
+            <Alert variant="info">
+              Hệ thống sẽ gửi mã xác thực <strong>OTP gồm 6 chữ số</strong> (hiệu lực trong 10 phút)
+              tới địa chỉ Email gắn với tài khoản hoặc hồ sơ nhân sự/sinh viên của bạn.
+            </Alert>
+          </form>
+        ) : (
+          <form onSubmit={handleConfirmResetPassword} className="space-y-3.5">
+            {forgotError && <Alert variant="error">{forgotError}</Alert>}
+
+            {resetInfo?.devOtpPreview && (
+              <Alert variant="info">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Hộp thư nội bộ (môi trường phát triển): Mã xác thực của bạn là{' '}
+                    <strong className="font-mono text-primary text-sm tracking-widest">
+                      {resetInfo.devOtpPreview}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtpCode(String(resetInfo.devOtpPreview))}
+                    className="px-2 py-0.5 rounded bg-primary text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Điền mã
+                  </button>
+                </div>
+              </Alert>
+            )}
+
+            <Input
+              label="Mã xác thực OTP (6 chữ số trong Email)"
+              required
+              leftIcon={KeyRound}
+              inputMode="numeric"
+              maxLength={6}
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Nhập 6 chữ số (VD: 482915)"
+              className="font-mono tracking-[0.25em] font-bold"
+              autoFocus
+            />
+
+            <PasswordInput
+              label="Mật khẩu mới"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Tối thiểu 6 ký tự"
+              autoComplete="new-password"
+            />
+
+            <PasswordInput
+              label="Xác nhận mật khẩu mới"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Nhập lại mật khẩu mới"
+              autoComplete="new-password"
+            />
+          </form>
+        )}
       </Modal>
     </AuthSplitLayout>
   );

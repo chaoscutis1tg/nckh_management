@@ -4,6 +4,11 @@ import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import {
+  assertValidEventLifecycle,
+  assertValidIpAssetLifecycle,
+} from '../../shared/services/lifecycle.service.js';
+import {
+  assertConversionLockedStatusNotRegressed,
   cascadeAfterRecordRestore,
   cascadeBeforeGenericRecordSoftDelete,
 } from '../../shared/services/relationalIntegrity.service.js';
@@ -352,6 +357,7 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   validate({ body: ipBodySchema }),
   asyncHandler(async (req, res) => {
+    assertValidIpAssetLifecycle(null, req.body);
     const created = await ipRepo.create(
       { ...req.body, code: req.body.code.toUpperCase(), unitId: req.body.unitId || null },
       req.user.sub
@@ -374,6 +380,13 @@ router.patch(
   validate({ body: ipBodySchema }),
   asyncHandler(async (req, res) => {
     const { expectedUpdatedAt, ...rest } = req.body;
+    const currentDoc = await ipRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertValidIpAssetLifecycle(currentDoc, rest);
+    await assertConversionLockedStatusNotRegressed({
+      recordDoc: currentDoc,
+      nextStatus: rest.status,
+      eligibleStatuses: ['da_cap_bang'],
+    });
     const updated = await ipRepo.updateById(
       req.params.id,
       { ...rest, code: rest.code.toUpperCase(), unitId: rest.unitId || null },
@@ -705,6 +718,7 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   validate({ body: eventBodySchema }),
   asyncHandler(async (req, res) => {
+    assertValidEventLifecycle(null, req.body);
     const created = await eventRepo.create(
       { ...req.body, code: req.body.code.toUpperCase(), unitId: req.body.unitId || null },
       req.user.sub
@@ -727,6 +741,8 @@ router.patch(
   validate({ body: eventBodySchema }),
   asyncHandler(async (req, res) => {
     const { expectedUpdatedAt, ...rest } = req.body;
+    const currentDoc = await eventRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertValidEventLifecycle(currentDoc, rest);
     const updated = await eventRepo.updateById(
       req.params.id,
       { ...rest, code: rest.code.toUpperCase(), unitId: rest.unitId || null },

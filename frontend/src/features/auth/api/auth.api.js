@@ -14,4 +14,6 @@ export const authApi = {
     });
   },
   changePassword: (payload) => httpClient.patch('/auth/change-password', payload),
+  requestPasswordReset: (payload) => httpClient.post('/auth/forgot-password', payload),
+  resetPasswordWithOtp: (payload) => httpClient.post('/auth/reset-password', payload),
 };

@@ -54,7 +54,7 @@ const VHB_INFOGRAPHIC_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(`
   <text x="72" y="190" fill="#FFFFFF" font-family="Inter,Segoe UI,sans-serif" font-size="46" font-weight="800">Hệ sinh thái Quản lý NCKH &amp; Xuất bản</text>
   <text x="72" y="242" fill="#A5B4FC" font-family="Inter,Segoe UI,sans-serif" font-size="24" font-weight="500">11 Phân hệ chuẩn hóa · Minh chứng đa phương tiện · Báo cáo thời gian thực</text>
   <rect x="72" y="310" width="320" height="260" rx="22" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.18)"/>
-  <text x="104" y="375" fill="#6EE7B7" font-family="Inter,Segoe UI,sans-serif" font-size="54" font-weight="800">M01–M11</text>
+  <text x="104" y="375" fill="#6EE7B7" font-family="Inter,Segoe UI,sans-serif" font-size="54" font-weight="800">11 PHÂN HỆ</text>
   <text x="104" y="425" fill="#FFFFFF" font-family="Inter,Segoe UI,sans-serif" font-size="22" font-weight="700">Kiến trúc Phân hệ Đồng bộ</text>
   <text x="104" y="465" fill="#CBD5E1" font-family="Inter,Segoe UI,sans-serif" font-size="17">Đề tài, NCKH SV, Công bố, Giáo trình,</text>
   <text x="104" y="492" fill="#CBD5E1" font-family="Inter,Segoe UI,sans-serif" font-size="17">SHTT, Nhóm NC, Văn bản &amp; Quy đổi.</text>
@@ -201,9 +201,8 @@ export default function UiKitShowcasePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        code="UI KIT"
-        title="Thư viện Shared Components & Đa phương tiện (M01–M11)"
-        description="Toàn bộ thành phần UI, hiệu ứng chuyển động và trình xem đa phương tiện co dãn đa thiết bị dùng chung xuyên suốt 11 phân hệ."
+        title="Thư viện Thành phần Giao diện & Đa phương tiện"
+        description="Toàn bộ thành phần giao diện, hiệu ứng chuyển động và trình xem đa phương tiện co dãn đa thiết bị dùng chung toàn hệ thống."
         actions={
           <>
             <ExcelActionBar
@@ -308,8 +307,7 @@ export default function UiKitShowcasePage() {
                 Chuẩn hóa Hiển thị &amp; Thông báo Tương tác
               </h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Mọi tệp đính kèm minh chứng ở các phân hệ <strong>M03 → M10</strong> đều tích hợp sẵn{' '}
-                <code className="text-primary font-semibold">MediaPreviewModal</code> giúp xem trực tiếp ảnh nghiên cứu, video triển lãm (M08), âm thanh hội thảo và tài liệu PDF không cần rời trang.
+                Mọi tệp đính kèm minh chứng trên toàn bộ phân hệ đều tích hợp sẵn trình xem trực tiếp ảnh nghiên cứu, video triển lãm, âm thanh hội thảo và tài liệu PDF không cần rời trang.
               </p>
             </div>
 
@@ -390,7 +388,7 @@ export default function UiKitShowcasePage() {
               Bạn đã đăng xuất. (Tone màu Rose Notice #FDEFEC chuẩn ảnh mẫu VHB)
             </Alert>
             <Alert variant="info">
-              Quy tắc quy đổi đã dùng chốt số liệu sẽ tự tạo phiên bản mới khi chỉnh sửa (UC12).
+              Quy tắc quy đổi đã dùng chốt số liệu sẽ tự tạo phiên bản mới khi chỉnh sửa.
             </Alert>
           </CardBody>
         </Card>
@@ -409,7 +407,7 @@ export default function UiKitShowcasePage() {
               </Button>
               <Button variant="outline">Outline</Button>
               <Button variant="danger" onClick={() => setConfirmOpen(true)}>
-                Xóa mềm (UC07)
+                Xóa hồ sơ
               </Button>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -428,7 +426,7 @@ export default function UiKitShowcasePage() {
       <Card>
         <CardHeader>
           <h2 className="text-sm font-bold text-heading">
-            Ô nhập liệu dùng chung: Gợi ý mã tự động + Đính kèm Minh chứng &amp; Media ≤ 25 MB (UC08)
+            Ô nhập liệu dùng chung: Gợi ý mã tự động + Đính kèm Minh chứng &amp; Đa phương tiện ≤ 25 MB
           </h2>
         </CardHeader>
         <CardBody className="space-y-5">
@@ -509,7 +507,7 @@ export default function UiKitShowcasePage() {
         open={Boolean(selectedRow)}
         onClose={() => setSelectedRow(null)}
         title={selectedRow?.code || 'Chi tiết hồ sơ'}
-        subtitle="Xem thông tin chi tiết và danh mục tệp minh chứng (UC04)"
+        subtitle="Xem thông tin chi tiết và danh mục tệp minh chứng"
         footer={
           <Button variant="outline" size="sm" onClick={() => setSelectedRow(null)}>
             Đóng
@@ -550,7 +548,7 @@ export default function UiKitShowcasePage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Biểu mẫu thêm mới hồ sơ mẫu (UC05)"
+        title="Biểu mẫu thêm mới hồ sơ mẫu"
         description="Sử dụng chung Modal, Input, Select, Textarea và FileUploadBox"
         size="lg"
         footer={
@@ -602,7 +600,7 @@ export default function UiKitShowcasePage() {
           setConfirmOpen(false);
           toast.warning('Đã đánh dấu xóa mềm hồ sơ mẫu.');
         }}
-        title="Xác nhận xóa mềm hồ sơ (UC07)"
+        title="Xác nhận xóa hồ sơ"
         description="Hồ sơ sẽ được đánh dấu ẩn khỏi danh sách tra cứu nhưng vẫn bảo toàn tệp minh chứng. Quản trị viên có thể khôi phục lại bất cứ lúc nào."
         confirmText="Đánh dấu xóa"
       />

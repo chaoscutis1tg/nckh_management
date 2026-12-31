@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { ROLES } from '../config/permissions.js';
+import { ensureDefaultAdminAccounts } from '../modules/system/adminBootstrap.service.js';
 import { User } from '../modules/system/user.model.js';
 import { Unit } from '../modules/catalogs/unit.model.js';
 import { Catalog } from '../modules/catalogs/catalog.model.js';
@@ -123,33 +124,23 @@ export async function ensureInitialSeedData() {
     console.log(`[Seed] Đã bổ sung ${addedCatalogs} danh mục lĩnh vực & phân loại KHCN chuẩn.`);
   }
 
-  const userCount = await User.countDocuments();
-  if (userCount === 0) {
-    const [adminHash, staffHash] = await Promise.all([
-      bcrypt.hash('Admin@123', 10),
-      bcrypt.hash('Vhb@12345', 10),
-    ]);
+  // Tự động khởi tạo 02 tài khoản Quản trị viên mặc định (admin & subadmin, mật khẩu 123456) nếu chưa có Admin
+  await ensureDefaultAdminAccounts({ syncLegacySeedAdmins: true });
 
+  const hasStaffAccount = await User.exists({ username: 'chuyenvien' });
+  if (!hasStaffAccount) {
+    const staffHash = await bcrypt.hash('Vhb@12345', 10);
     const qlkhId = unitMap.get('QLKH') || null;
-    await User.create([
-      {
-        username: 'admin',
-        passwordHash: adminHash,
-        fullName: 'Quản trị viên Hệ thống VHB',
-        role: ROLES.ADMIN,
-        unitId: qlkhId,
-        isActive: true,
-      },
-      {
-        username: 'chuyenvien',
-        passwordHash: staffHash,
-        fullName: 'Chuyên viên Phòng QLKH&XB',
-        role: ROLES.STAFF,
-        unitId: qlkhId,
-        isActive: true,
-      },
-    ]);
-    console.log('[Seed] Đã tạo tài khoản mặc định: admin (Admin@123) và chuyenvien (Vhb@12345).');
+    await User.create({
+      username: 'chuyenvien',
+      passwordHash: staffHash,
+      fullName: 'Chuyên viên Phòng QLKH&XB',
+      email: 'qlkh@vhb.edu.vn',
+      role: ROLES.STAFF,
+      unitId: qlkhId,
+      isActive: true,
+    });
+    console.log('[Seed] Đã tạo tài khoản chuyên viên mặc định: chuyenvien (Vhb@12345).');
   }
 
   const cnttId = unitMap.get('CNTT') || null;
@@ -258,7 +249,7 @@ export async function ensureInitialSeedData() {
         urgencyAndOverview:
           'Chuẩn hóa và số hóa toàn diện quy trình quản lý đề tài giảng viên, đề tài sinh viên, công bố khoa học, giáo trình, giải ngân 2 phía và quy đổi giờ NCKH tại Trường ĐH Victoria Hòa Bình.',
         objectives:
-          'Xây dựng hệ thống phần mềm Web tập trung đáp ứng 11 phân hệ nghiệp vụ (M01–M11) với khả năng truy xuất tức thì và xuất báo cáo chuẩn Nghị định 30/2020/NĐ-CP.',
+          'Xây dựng hệ thống phần mềm Web tập trung đáp ứng toàn diện nghiệp vụ quản lý KHCN đại học với khả năng truy xuất tức thì và xuất báo cáo chuẩn Nghị định 30/2020/NĐ-CP.',
         scopeAndSubjects:
           'Áp dụng cho Phòng QLKH&XB, các Khoa chuyên môn, đội ngũ giảng viên và sinh viên nghiên cứu khoa học toàn trường.',
         methodology:
@@ -868,8 +859,8 @@ export async function ensureInitialSeedData() {
   if (existingUsernames.size < demoReadOnlyUsers.length) {
     const cnttUnitId = unitMap.get('CNTT') || null;
     const [gvAn, svKhoa, defaultHash] = await Promise.all([
-      Person.findOne({ code: 'GV-CNTT-2026-001' }).select('_id fullName').lean(),
-      Person.findOne({ code: 'SV-CNTT-2026-001' }).select('_id fullName').lean(),
+      Person.findOne({ code: 'GV-CNTT-2026-001' }).select('_id fullName email').lean(),
+      Person.findOne({ code: 'SV-CNTT-2026-001' }).select('_id fullName email').lean(),
       bcrypt.hash('Vhb@12345', 10),
     ]);
 
@@ -879,6 +870,7 @@ export async function ensureInitialSeedData() {
         username: 'truongkhoa',
         passwordHash: defaultHash,
         fullName: 'Trưởng Khoa Công nghệ Thông tin',
+        email: 'truongkhoa.cntt@vhb.edu.vn',
         role: ROLES.FACULTY_LEADER,
         unitId: cnttUnitId,
         isActive: true,
@@ -889,6 +881,7 @@ export async function ensureInitialSeedData() {
         username: 'giangvien',
         passwordHash: defaultHash,
         fullName: gvAn?.fullName || 'TS. Nguyễn Văn An',
+        email: gvAn?.email || 'an.nv@vhb.edu.vn',
         role: ROLES.LECTURER,
         unitId: cnttUnitId,
         personId: gvAn?._id || null,
@@ -900,6 +893,7 @@ export async function ensureInitialSeedData() {
         username: 'sinhvien',
         passwordHash: defaultHash,
         fullName: svKhoa?.fullName || 'Đỗ Văn Khoa',
+        email: svKhoa?.email || 'khoa.dv@sv.vhb.edu.vn',
         role: ROLES.STUDENT,
         unitId: cnttUnitId,
         personId: svKhoa?._id || null,

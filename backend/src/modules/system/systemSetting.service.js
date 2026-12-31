@@ -64,14 +64,24 @@ export async function getRuntimeSettings({ forceRefresh = false } = {}) {
       const created = await SystemSetting.findOneAndUpdate(
         { key: 'global' },
         { $setOnInsert: DEFAULT_RUNTIME_SETTINGS },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       ).lean();
       doc = created;
     }
-    cachedSettings = {
+    const merged = {
       ...DEFAULT_RUNTIME_SETTINGS,
       ...(doc || {}),
     };
+    // Nếu trong CSDL chưa điền SMTP nhưng tệp .env có cấu hình SMTP thì tự động kế thừa từ .env
+    if (!String(merged.smtpHost || '').trim() && String(env.smtpHost || '').trim()) {
+      merged.smtpHost = env.smtpHost;
+      merged.smtpPort = Number(env.smtpPort) || 587;
+      merged.smtpSecure = Boolean(env.smtpSecure);
+      merged.smtpUser = env.smtpUser || '';
+      merged.smtpPass = env.smtpPass || '';
+      if (env.smtpFrom) merged.smtpFrom = env.smtpFrom;
+    }
+    cachedSettings = merged;
     cachedAt = now;
     return cachedSettings;
   } catch {

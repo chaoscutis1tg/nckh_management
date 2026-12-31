@@ -271,3 +271,45 @@ export function buildDisbursementReminderTemplate({ recipientName, items = [] })
 
   return { subject, text, html };
 }
+
+export function buildPasswordResetOtpTemplate({
+  recipientName,
+  username,
+  otpCode,
+  expiresInMinutes = 10,
+}) {
+  const subject = `[NCKH VHB] Mã xác thực đặt lại mật khẩu: ${otpCode}`;
+  const text = [
+    `Kính gửi ${recipientName || username || 'Quý Thầy/Cô / Anh/Chị'},`,
+    '',
+    `Hệ thống Quản lý Khoa học Công nghệ – Trường Đại học Victoria Hòa Bình nhận được yêu cầu đặt lại mật khẩu cho tài khoản "${username}".`,
+    `Mã xác thực OTP (6 chữ số) của bạn là: ${otpCode}`,
+    `Thời hạn hiệu lực: ${expiresInMinutes} phút kể từ thời điểm gửi thư.`,
+    '',
+    'Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này; tài khoản của bạn vẫn được bảo vệ an toàn.',
+    'Trân trọng,',
+    'Phòng Quản lý Khoa học và Xuất bản – Trường Đại học Victoria Hòa Bình',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #CBD5E1;border-radius:14px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#141B45,#1C2766,#3447A5);color:#FFFFFF;padding:18px 22px;">
+        <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.88;">Trường Đại học Victoria Hòa Bình · Hệ thống Quản lý NCKH</div>
+        <h2 style="margin:6px 0 0;font-size:18px;">Xác thực Đặt lại Mật khẩu Tài khoản</h2>
+      </div>
+      <div style="padding:22px;color:#1E293B;font-size:14px;line-height:1.6;">
+        <p>Xin chào <strong>${recipientName || username}</strong>,</p>
+        <p>Hệ thống vừa nhận được yêu cầu khôi phục mật khẩu cho tài khoản <strong style="color:#1C2766;">${username}</strong>. Vui lòng nhập mã xác thực 6 chữ số dưới đây trên màn hình đặt lại mật khẩu:</p>
+        <div style="margin:18px 0;padding:16px;border-radius:12px;background:#EEF1FB;border:1px dashed #3447A5;text-align:center;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#3447A5;font-weight:700;">Mã xác thực OTP của bạn</div>
+          <div style="margin-top:6px;font-family:monospace;font-size:30px;font-weight:800;letter-spacing:8px;color:#141B45;">${otpCode}</div>
+          <div style="margin-top:6px;font-size:12px;color:#64748B;">Hiệu lực trong vòng <strong>${expiresInMinutes} phút</strong></div>
+        </div>
+        <p style="font-size:12.5px;color:#64748B;">Lưu ý bảo mật: Tuyệt đối không chia sẻ mã OTP này cho bất kỳ ai. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua thư này.</p>
+        <p style="margin-top:18px;font-size:12px;color:#64748B;">Trân trọng,<br/><strong>Phòng Quản lý Khoa học và Xuất bản – Trường Đại học Victoria Hòa Bình</strong></p>
+      </div>
+    </div>
+  `;
+
+  return { subject, text, html };
+}

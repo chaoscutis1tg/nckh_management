@@ -224,11 +224,11 @@ html.dark .vhb-btn-primary:hover {
   box-shadow: 0 8px 22px -2px rgba(72, 96, 232, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
-/* ==================== ANIMATIONS & STAGGERED ELEMENT REVEAL ==================== */
+/* ==================== ANIMATIONS & STAGGERED ELEMENT REVEAL (TỐC ĐỘ CAO, MƯỢT 120FPS) ==================== */
 @keyframes vhbElementReveal {
   0% {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -238,12 +238,10 @@ html.dark .vhb-btn-primary:hover {
 
 @keyframes vhbRowReveal {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0.92;
   }
   100% {
     opacity: 1;
-    transform: none;
   }
 }
 
@@ -309,52 +307,51 @@ html.dark .vhb-btn-primary:hover {
 
 .vhb-stagger-root > div > *:not(.vhb-stagger-passthrough) {
   opacity: 0;
-  animation: vhbElementReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vhbElementReveal 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .vhb-stagger-root > div > *:nth-child(1):not(.vhb-stagger-passthrough) {
-  animation-delay: 20ms;
+  animation-delay: 0ms;
 }
 .vhb-stagger-root > div > *:nth-child(2):not(.vhb-stagger-passthrough) {
-  animation-delay: 105ms;
+  animation-delay: 18ms;
 }
 .vhb-stagger-root > div > *:nth-child(3):not(.vhb-stagger-passthrough) {
-  animation-delay: 190ms;
+  animation-delay: 36ms;
 }
 .vhb-stagger-root > div > *:nth-child(4):not(.vhb-stagger-passthrough) {
-  animation-delay: 275ms;
+  animation-delay: 52ms;
 }
 .vhb-stagger-root > div > *:nth-child(5):not(.vhb-stagger-passthrough) {
-  animation-delay: 355ms;
+  animation-delay: 68ms;
 }
 .vhb-stagger-root > div > *:nth-child(n + 6):not(.vhb-stagger-passthrough) {
-  animation-delay: 425ms;
+  animation-delay: 80ms;
 }
 
 .vhb-stagger-grid > * {
   opacity: 0;
-  animation: vhbElementReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vhbElementReveal 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .vhb-stagger-grid > *:nth-child(1) {
-  animation-delay: var(--stagger-base, 90ms);
+  animation-delay: var(--stagger-base, 15ms);
 }
 .vhb-stagger-grid > *:nth-child(2) {
-  animation-delay: calc(var(--stagger-base, 90ms) + 70ms);
+  animation-delay: calc(var(--stagger-base, 15ms) + 20ms);
 }
 .vhb-stagger-grid > *:nth-child(3) {
-  animation-delay: calc(var(--stagger-base, 90ms) + 140ms);
+  animation-delay: calc(var(--stagger-base, 15ms) + 40ms);
 }
 .vhb-stagger-grid > *:nth-child(4) {
-  animation-delay: calc(var(--stagger-base, 90ms) + 210ms);
+  animation-delay: calc(var(--stagger-base, 15ms) + 60ms);
 }
 .vhb-stagger-grid > *:nth-child(n + 5) {
-  animation-delay: calc(var(--stagger-base, 90ms) + 275ms);
+  animation-delay: calc(var(--stagger-base, 15ms) + 75ms);
 }
 
 .vhb-row-reveal {
-  opacity: 0;
-  animation: vhbRowReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  opacity: 1;
 }
 
 .vhb-backdrop-enter {

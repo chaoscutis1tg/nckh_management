@@ -56,7 +56,7 @@ const uploadBackupMemory = multer({
 
 const router = Router();
 const userRepo = new BaseRepository(User, {
-  defaultSearchFields: ['fullNameNormalized', 'username'],
+  defaultSearchFields: ['fullNameNormalized', 'username', 'email'],
 });
 const auditRepo = new BaseRepository(AuditLog, {
   defaultSearchFields: ['actorUsername', 'targetCode', 'summary'],
@@ -102,6 +102,13 @@ const createUserSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Tên đăng nhập chỉ gồm chữ không dấu, số và dấu . _ -'),
   password: z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự'),
   fullName: z.string().trim().min(2, 'Vui lòng nhập họ và tên'),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Email không hợp lệ')
+    .optional()
+    .default(''),
   role: z.enum(Object.values(ROLES)).default(ROLES.STAFF),
   unitId: z.string().nullable().optional(),
   personId: z.string().nullable().optional(),
@@ -114,7 +121,17 @@ router.post(
   requirePermission(PERMISSIONS.USERS_MANAGE),
   validate({ body: createUserSchema }),
   asyncHandler(async (req, res) => {
-    const { username, password, fullName, role, unitId, personId, isActive } = req.body;
+    const { username, password, fullName, email, role, unitId, personId, isActive } = req.body;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (normalizedEmail) {
+      const dupEmail = await User.exists({ email: normalizedEmail, deletedAt: null });
+      if (dupEmail) {
+        throw new ApiError(
+          409,
+          `Địa chỉ Email "${normalizedEmail}" đã được gắn với một tài khoản khác.`
+        );
+      }
+    }
     const passwordHash = await bcrypt.hash(password, 10);
 
     const created = await userRepo.create(
@@ -122,6 +139,7 @@ router.post(
         username: username.toLowerCase(),
         passwordHash,
         fullName,
+        email: normalizedEmail,
         role,
         unitId: unitId || null,
         personId: personId || null,
@@ -151,6 +169,12 @@ router.post(
 
 const updateUserSchema = z.object({
   fullName: z.string().trim().min(2, 'Vui lòng nhập họ và tên').optional(),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Email không hợp lệ')
+    .optional(),
   role: z.enum(Object.values(ROLES)).optional(),
   unitId: z.string().nullable().optional(),
   personId: z.string().nullable().optional(),
@@ -167,7 +191,25 @@ router.patch(
       throw new ApiError(400, 'Bạn không thể tự khóa tài khoản đang đăng nhập của chính mình.');
     }
 
-    const updated = await userRepo.updateById(req.params.id, req.body, { actorId: req.user.sub });
+    const patchBody = { ...req.body };
+    if (patchBody.email !== undefined) {
+      patchBody.email = String(patchBody.email || '').trim().toLowerCase();
+      if (patchBody.email) {
+        const dupEmail = await User.exists({
+          _id: { $ne: req.params.id },
+          email: patchBody.email,
+          deletedAt: null,
+        });
+        if (dupEmail) {
+          throw new ApiError(
+            409,
+            `Địa chỉ Email "${patchBody.email}" đã được gắn với một tài khoản khác.`
+          );
+        }
+      }
+    }
+
+    const updated = await userRepo.updateById(req.params.id, patchBody, { actorId: req.user.sub });
     invalidateAuthUserCache(updated._id);
 
     await recordAudit(req, {
@@ -397,7 +439,7 @@ router.post(
       targetCode: `PROVISION-${personType.toUpperCase()}`,
       summary: `Cấp phát tự động hàng loạt ${inserted.length} tài khoản ${
         personType === 'lecturer' ? 'Giảng viên' : 'Sinh viên'
-      } từ hồ sơ M03 (bỏ qua ${alreadyHaveAccountCount} tài khoản đã tồn tại)`,
+      } từ hồ sơ nhân sự (bỏ qua ${alreadyHaveAccountCount} tài khoản đã tồn tại)`,
       changes: {
         personType,
         unitId: unitId || 'ALL',
@@ -912,41 +954,41 @@ router.get(
         services: [
           {
             key: 'mongodb',
-            name: 'Cơ sở dữ liệu MongoDB & Chỉ mục ESR',
+            name: 'Hệ quản trị Cơ sở dữ liệu Trung tâm',
             status: dbReady ? (dbPingMs !== null && dbPingMs > 250 ? 'warning' : 'healthy') : 'critical',
             detail: dbReady
-              ? `Phản hồi Ping ${dbPingMs ?? '< 1'} ms · ${dbStats?.collections ?? 16} Collections · Index ${Math.round(((dbStats?.indexSize || 0) / 1024 / 1024) * 100) / 100} MB`
-              : 'Mất kết nối tới MongoDB Engine',
+              ? `Độ trễ phản hồi ${dbPingMs ?? '< 1'} ms · ${dbStats?.collections ?? 16} bảng dữ liệu · Chỉ mục ${Math.round(((dbStats?.indexSize || 0) / 1024 / 1024) * 100) / 100} MB`
+              : 'Mất kết nối tới cơ sở dữ liệu trung tâm',
           },
           {
             key: 'uploads',
-            name: 'Kho Lưu trữ Đa phương tiện (uploads/YYYY/MM)',
+            name: 'Kho Lưu trữ Tư liệu & Đa phương tiện',
             status: uploadDirCheck.ok ? 'healthy' : 'critical',
             detail: uploadDirCheck.ok
-              ? `Sẵn sàng Đọc/Ghi · Giới hạn tối đa ${activeSettings.maxUploadMb} MB/tệp + Cloud Link 0 KB`
+              ? `Sẵn sàng Đọc/Ghi · Giới hạn tối đa ${activeSettings.maxUploadMb} MB/tệp + Liên kết đám mây`
               : `Lỗi quyền ghi: ${uploadDirCheck.error}`,
           },
           {
             key: 'backup_cron',
-            name: 'Dịch vụ Sao lưu Tự động 00:00 & Khôi phục Thảm họa',
+            name: 'Dịch vụ Sao lưu Tự động 00:00 & Khôi phục Dữ liệu',
             status: backupCron.enabled && backupDirCheck.ok ? 'healthy' : 'warning',
             detail: backupCron.enabled
-              ? `Đang bật (Giữ ${backupCron.maxFiles} bản gần nhất · Hiện có ${savedBackups.length} bản sao lưu .json.gz)`
+              ? `Đang bật (Giữ ${backupCron.maxFiles} bản gần nhất · Hiện có ${savedBackups.length} bản sao lưu nén)`
               : 'Đang tạm tắt trong Cấu hình Hệ thống',
           },
           {
             key: 'email_smtp',
-            name: 'Cổng Gửi Email Nhắc hạn & Giải ngân (SMTP)',
+            name: 'Dịch vụ Gửi Thư Nhắc hạn & Giải ngân',
             status: 'healthy',
             detail: emailStatus.smtpConfigured
-              ? `Kết nối SMTP Thực tế (${emailStatus.smtpHost}:${emailStatus.smtpPort}) · Đã xử lý ${emailStatus.recentCount} thư`
-              : `Chế độ Hộp thư Mô phỏng An toàn (Sẵn sàng nhập SMTP trong tab Cấu hình · ${emailStatus.recentCount} thư gần đây)`,
+              ? `Kết nối máy chủ gửi thư (${emailStatus.smtpHost}:${emailStatus.smtpPort}) · Đã xử lý ${emailStatus.recentCount} thư`
+              : `Chế độ hộp thư nội bộ an toàn (Sẵn sàng kết nối máy chủ gửi thư trong tab Cấu hình · ${emailStatus.recentCount} thư gần đây)`,
           },
           {
             key: 'security',
-            name: 'Bảo mật Phiên JWT, Helmet CSP & Rate Limiter',
+            name: 'Bảo mật Phiên Đăng nhập & Chống Quá tải Truy cập',
             status: 'healthy',
-            detail: `Khóa tạm sau ${activeSettings.maxFailedLoginAttempts} lần sai (${activeSettings.lockoutDurationMinutes} phút) · Phiên ${activeSettings.sessionDurationHours}h · Chống DDoS 10.000 IP`,
+            detail: `Khóa tạm sau ${activeSettings.maxFailedLoginAttempts} lần nhập sai (${activeSettings.lockoutDurationMinutes} phút) · Thời hạn phiên ${activeSettings.sessionDurationHours} giờ`,
           },
         ],
       },

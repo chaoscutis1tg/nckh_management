@@ -5,13 +5,17 @@ import { ErrorBoundary, ToastContainer } from '../components/index.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { authApi } from '../features/auth/api/auth.api.js';
 
+let initialAuthBootPromise = null;
+
 function AuthBootstrap({ children }) {
   const { setSession, setInitialized } = useAuthStore();
 
   useEffect(() => {
     let mounted = true;
-    authApi
-      .getMe()
+    if (!initialAuthBootPromise) {
+      initialAuthBootPromise = authApi.getMe();
+    }
+    initialAuthBootPromise
       .then((res) => {
         if (mounted && res?.data) {
           setSession(res.data);

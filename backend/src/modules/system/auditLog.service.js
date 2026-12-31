@@ -1,6 +1,8 @@
 import { AuditLog } from './auditLog.model.js';
+import { invalidateDashboardCache } from './dashboardCache.service.js';
 
 export async function recordAudit(req, { action, module, targetId = null, targetCode = '', summary, changes = null, actorOverride = null }) {
+  invalidateDashboardCache();
   try {
     const actor = actorOverride || req?.user || null;
     const ip =

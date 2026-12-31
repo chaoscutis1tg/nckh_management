@@ -963,7 +963,7 @@ export function ProjectDisbursementPanel({
           <Alert variant="info">
             Sau khi xác nhận, hệ thống sẽ thông báo để{' '}
             <strong>{disburseTarget?.recipientName}</strong> lên xác nhận đã nhận đủ{' '}
-            <strong>{formatCurrencyVND(disburseTarget?.amount || 0)}</strong> (Confirm Phía 2).
+            <strong>{formatCurrencyVND(disburseTarget?.amount || 0)}</strong> (Xác nhận Phía 2).
           </Alert>
           <Select
             label="Hình thức chi trả"
@@ -991,7 +991,7 @@ export function ProjectDisbursementPanel({
         open={Boolean(confirmTarget)}
         onClose={() => setConfirmTarget(null)}
         size="md"
-        title="Xác nhận Đã nhận kinh phí đề tài (Confirm Phía 2)"
+        title="Xác nhận Đã nhận kinh phí đề tài (Xác nhận Phía 2)"
         description={
           confirmTarget
             ? `${confirmTarget.projectCode} · ${confirmTarget.installmentLabel}`

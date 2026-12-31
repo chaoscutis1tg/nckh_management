@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -8,7 +9,10 @@ import multer from 'multer';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { ROLES } from '../../config/permissions.js';
-import { requireAuth } from '../../shared/middlewares/auth.middleware.js';
+import {
+  invalidateAuthUserCache,
+  requireAuth,
+} from '../../shared/middlewares/auth.middleware.js';
 import { authLoginRateLimiter } from '../../shared/middlewares/rateLimit.middleware.js';
 import {
   resolveCurrentUploadSubdir,
@@ -28,6 +32,10 @@ import { StudentProject } from '../student-projects/studentProject.model.js';
 import { TeachingMaterial } from '../teaching-materials/teachingMaterial.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { recordAudit } from './auditLog.service.js';
+import {
+  buildPasswordResetOtpTemplate,
+  sendSystemEmail,
+} from './email.service.js';
 import { getRuntimeSettings } from './systemSetting.service.js';
 import { PROFILE_BANNER_PRESETS, User } from './user.model.js';
 
@@ -124,17 +132,137 @@ function serializeUserProfile(user) {
   };
 }
 
-const loginBodySchema = z.object({
-  username: z.string().trim().min(1, 'Vui lòng nhập tên đăng nhập'),
-  password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
-});
+const loginBodySchema = z
+  .object({
+    username: z.string().trim().optional(),
+    identifier: z.string().trim().optional(),
+    password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
+  })
+  .refine((val) => Boolean((val.username || val.identifier || '').trim()), {
+    message: 'Vui lòng nhập tên đăng nhập, Email, Mã giảng viên hoặc Mã sinh viên',
+    path: ['username'],
+  });
+
+const RESET_OTP_TTL_MINUTES = 10;
+const MAX_RESET_OTP_ATTEMPTS = 5;
+const RESET_RESEND_COOLDOWN_MS = 30 * 1000;
+
+function hashResetOtp(userId, otpCode) {
+  return crypto
+    .createHash('sha256')
+    .update(`${env.jwtSecret}:pwd-reset:${String(userId)}:${String(otpCode).trim()}`)
+    .digest('hex');
+}
+
+function maskEmailAddress(email = '') {
+  const raw = String(email || '').trim();
+  const atIdx = raw.indexOf('@');
+  if (atIdx <= 0) return raw;
+  const local = raw.slice(0, atIdx);
+  const domain = raw.slice(atIdx + 1);
+  if (local.length <= 2) {
+    return `${local[0] || '*'}***@${domain}`;
+  }
+  if (local.length <= 4) {
+    return `${local.slice(0, 1)}***${local.slice(-1)}@${domain}`;
+  }
+  return `${local.slice(0, 2)}***${local.slice(-2)}@${domain}`;
+}
+
+/**
+ * Tra cứu tài khoản người dùng đa định danh:
+ * Hỗ trợ đăng nhập & khôi phục mật khẩu bằng:
+ * 1) Tên đăng nhập (username)
+ * 2) Địa chỉ Email (email trên User hoặc hồ sơ Person)
+ * 3) Mã giảng viên / Mã cán bộ (Person.code)
+ * 4) Mã sinh viên / MSSV (Person.code)
+ */
+async function resolveUserByLoginIdentifier(rawInput, { extraSelect = '' } = {}) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) return { user: null, linkedPerson: null };
+
+  const lower = trimmed.toLowerCase();
+  const upper = trimmed.toUpperCase();
+  const isEmailLike = lower.includes('@');
+  const safeCodeUsername = lower.replace(/[^a-z0-9._-]+/g, '').slice(0, 48);
+
+  const applySelect = (q) => (extraSelect ? q.select(extraSelect) : q);
+
+  // 1. Khớp trực tiếp theo Tên đăng nhập
+  let user = await applySelect(User.findOne({ deletedAt: null, username: lower }));
+  if (user) {
+    const linkedPerson = user.personId
+      ? await Person.findOne({ _id: user.personId, deletedAt: null })
+          .select('_id code email fullName personType')
+          .lean()
+      : null;
+    return { user, linkedPerson };
+  }
+
+  // 2. Khớp trực tiếp theo Email trên bảng User
+  if (isEmailLike) {
+    user = await applySelect(User.findOne({ deletedAt: null, email: lower }));
+    if (user) {
+      const linkedPerson = user.personId
+        ? await Person.findOne({ _id: user.personId, deletedAt: null })
+            .select('_id code email fullName personType')
+            .lean()
+        : null;
+      return { user, linkedPerson };
+    }
+  }
+
+  // 3. Khớp qua Hồ sơ Nhân sự / Giảng viên / Sinh viên (Mã GV, Mã SV/MSSV hoặc Email học thuật)
+  const personOrClauses = [{ code: upper }];
+  if (isEmailLike) {
+    personOrClauses.push({ email: lower });
+  }
+  const personDoc = await Person.findOne({
+    deletedAt: null,
+    $or: personOrClauses,
+  })
+    .select('_id code email fullName personType')
+    .lean();
+
+  if (personDoc) {
+    const userOrClauses = [{ personId: personDoc._id }];
+    if (safeCodeUsername && safeCodeUsername.length >= 3) {
+      userOrClauses.push({ username: safeCodeUsername });
+    }
+    if (personDoc.code) {
+      userOrClauses.push({ username: personDoc.code.toLowerCase() });
+    }
+    if (personDoc.email) {
+      userOrClauses.push({ email: personDoc.email.toLowerCase() });
+    }
+    user = await applySelect(
+      User.findOne({
+        deletedAt: null,
+        $or: userOrClauses,
+      })
+    );
+    if (user) {
+      return { user, linkedPerson: personDoc };
+    }
+  }
+
+  // 4. Dự phòng khớp mã nhân sự viết liền thành username (khi gõ có dấu gạch ngang nhưng username lưu dạng gộp)
+  if (safeCodeUsername && safeCodeUsername !== lower && safeCodeUsername.length >= 3) {
+    user = await applySelect(User.findOne({ deletedAt: null, username: safeCodeUsername }));
+    if (user) {
+      return { user, linkedPerson: personDoc || null };
+    }
+  }
+
+  return { user: null, linkedPerson: personDoc || null };
+}
 
 router.post(
   '/login',
   authLoginRateLimiter,
   validate({ body: loginBodySchema }),
   asyncHandler(async (req, res) => {
-    const username = req.body.username.toLowerCase();
+    const rawIdentifier = (req.body.username || req.body.identifier || '').trim();
     const { password } = req.body;
     const sysCfg = await getRuntimeSettings();
     const maxAttempts = Math.max(3, Number(sysCfg.maxFailedLoginAttempts) || MAX_FAILED_ATTEMPTS);
@@ -143,10 +271,20 @@ router.post(
     const sessionHours = Math.max(1, Number(sysCfg.sessionDurationHours) || 8);
     const dynamicCookieMaxAge = sessionHours * 60 * 60 * 1000;
 
-    const user = await User.findOne({ username, deletedAt: null }).select('+passwordHash');
+    const { user, linkedPerson } = await resolveUserByLoginIdentifier(rawIdentifier, {
+      extraSelect: '+passwordHash',
+    });
 
     if (!user || !user.isActive) {
-      throw new ApiError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
+      throw new ApiError(401, 'Thông tin đăng nhập hoặc mật khẩu không đúng.');
+    }
+
+    // Tự động đồng bộ liên kết personId & email nếu tài khoản đăng nhập bằng Mã GV/SV hoặc Email hồ sơ nhân sự
+    if (linkedPerson && !user.personId) {
+      user.personId = linkedPerson._id;
+    }
+    if (linkedPerson?.email && !user.email) {
+      user.email = linkedPerson.email.toLowerCase();
     }
 
     // Khi bật Chế độ Bảo trì Hệ thống, chỉ cho phép Quản trị viên đăng nhập điều hành
@@ -192,7 +330,7 @@ router.post(
           `Bạn đã nhập sai mật khẩu ${maxAttempts} lần liên tiếp. Tài khoản tạm khóa trong ${Math.round(lockDurationMs / 60000)} phút.`
         );
       }
-      throw new ApiError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
+      throw new ApiError(401, 'Thông tin đăng nhập hoặc mật khẩu không đúng.');
     }
 
     user.failedLoginAttempts = 0;
@@ -233,6 +371,217 @@ router.post(
     sendSuccess(res, {
       message: 'Đăng nhập thành công',
       data: serializeUserProfile(populatedUser || user),
+    });
+  })
+);
+
+const forgotPasswordSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập Email, tên đăng nhập, mã giảng viên hoặc mã sinh viên')
+    .max(120),
+});
+
+router.post(
+  '/forgot-password',
+  authLoginRateLimiter,
+  validate({ body: forgotPasswordSchema }),
+  asyncHandler(async (req, res) => {
+    const { identifier } = req.body;
+    const { user, linkedPerson } = await resolveUserByLoginIdentifier(identifier, {
+      extraSelect: '+resetPasswordSentAt +resetPasswordExpiresAt +resetPasswordAttempts',
+    });
+
+    if (!user || !user.isActive) {
+      throw new ApiError(
+        404,
+        'Không tìm thấy tài khoản đang hoạt động khớp với Email, tên đăng nhập hoặc mã số vừa nhập.'
+      );
+    }
+
+    const targetEmail = String(user.email || linkedPerson?.email || '')
+      .trim()
+      .toLowerCase();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      throw new ApiError(
+        400,
+        'Tài khoản này chưa cập nhật địa chỉ Email nhận mã xác thực. Vui lòng liên hệ Quản trị viên hệ thống để bổ sung Email.'
+      );
+    }
+
+    if (
+      env.nodeEnv !== 'test' &&
+      user.resetPasswordSentAt &&
+      Date.now() - user.resetPasswordSentAt.getTime() < RESET_RESEND_COOLDOWN_MS
+    ) {
+      const waitSec = Math.ceil(
+        (RESET_RESEND_COOLDOWN_MS - (Date.now() - user.resetPasswordSentAt.getTime())) / 1000
+      );
+      throw new ApiError(
+        429,
+        `Mã xác thực vừa được gửi. Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã mới.`
+      );
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    user.resetPasswordOtpHash = hashResetOtp(user._id, otpCode);
+    user.resetPasswordExpiresAt = new Date(Date.now() + RESET_OTP_TTL_MINUTES * 60 * 1000);
+    user.resetPasswordAttempts = 0;
+    user.resetPasswordSentAt = new Date();
+    if (!user.email) {
+      user.email = targetEmail;
+    }
+    await user.save();
+
+    const tpl = buildPasswordResetOtpTemplate({
+      recipientName: user.fullName,
+      username: user.username,
+      otpCode,
+      expiresInMinutes: RESET_OTP_TTL_MINUTES,
+    });
+
+    const mailRes = await sendSystemEmail({
+      to: targetEmail,
+      recipientName: user.fullName,
+      subject: tpl.subject,
+      text: tpl.text,
+      html: tpl.html,
+      category: 'password_reset_otp',
+    });
+
+    const maskedEmail = maskEmailAddress(targetEmail);
+
+    await recordAudit(req, {
+      action: 'REQUEST_PASSWORD_RESET',
+      module: 'M01',
+      targetId: user._id,
+      targetCode: user.username,
+      summary: `Yêu cầu gửi mã OTP đặt lại mật khẩu cho tài khoản "${user.username}" (${maskedEmail})`,
+      actorOverride: { _id: user._id, username: user.username, fullName: user.fullName },
+    });
+
+    const isSimulatedDev = mailRes.mode !== 'smtp' && env.nodeEnv !== 'production';
+
+    sendSuccess(res, {
+      message:
+        mailRes.mode === 'smtp'
+          ? `Đã gửi mã xác thực OTP 6 chữ số tới hộp thư ${maskedEmail}. Vui lòng kiểm tra Email (bao gồm mục Thư rác/Quảng cáo).`
+          : `Đã tạo mã xác thực OTP 6 chữ số cho tài khoản "${user.username}" (${maskedEmail}).`,
+      data: {
+        username: user.username,
+        maskedEmail,
+        expiresInMinutes: RESET_OTP_TTL_MINUTES,
+        deliveryMode: mailRes.mode,
+        ...(isSimulatedDev ? { devOtpPreview: otpCode } : {}),
+      },
+    });
+  })
+);
+
+const resetPasswordWithOtpSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(1, 'Thiếu thông tin định danh tài khoản')
+    .max(120),
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Mã xác thực OTP phải gồm đúng 6 chữ số'),
+  newPassword: z
+    .string()
+    .min(6, 'Mật khẩu mới phải có tối thiểu 6 ký tự')
+    .max(100, 'Mật khẩu mới tối đa 100 ký tự'),
+});
+
+router.post(
+  '/reset-password',
+  authLoginRateLimiter,
+  validate({ body: resetPasswordWithOtpSchema }),
+  asyncHandler(async (req, res) => {
+    const { identifier, otp, newPassword } = req.body;
+    const { user } = await resolveUserByLoginIdentifier(identifier, {
+      extraSelect:
+        '+passwordHash +resetPasswordOtpHash +resetPasswordExpiresAt +resetPasswordAttempts',
+    });
+
+    if (!user || !user.isActive) {
+      throw new ApiError(404, 'Tài khoản không tồn tại hoặc đã bị khóa.');
+    }
+
+    if (
+      !user.resetPasswordOtpHash ||
+      !user.resetPasswordExpiresAt ||
+      user.resetPasswordExpiresAt.getTime() < Date.now()
+    ) {
+      throw new ApiError(
+        400,
+        'Mã xác thực OTP đã hết hạn hoặc chưa được khởi tạo. Vui lòng bấm gửi lại mã xác thực mới.'
+      );
+    }
+
+    if ((user.resetPasswordAttempts || 0) >= MAX_RESET_OTP_ATTEMPTS) {
+      user.resetPasswordOtpHash = '';
+      user.resetPasswordExpiresAt = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+      throw new ApiError(
+        429,
+        'Bạn đã nhập sai mã xác thực quá 5 lần. Vui lòng yêu cầu gửi lại mã OTP mới.'
+      );
+    }
+
+    const expectedHash = hashResetOtp(user._id, otp);
+    const actualBuf = Buffer.from(user.resetPasswordOtpHash, 'utf8');
+    const expectedBuf = Buffer.from(expectedHash, 'utf8');
+    const isValidOtp =
+      actualBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(actualBuf, expectedBuf);
+
+    if (!isValidOtp) {
+      const nextAttempts = (user.resetPasswordAttempts || 0) + 1;
+      user.resetPasswordAttempts = nextAttempts;
+      if (nextAttempts >= MAX_RESET_OTP_ATTEMPTS) {
+        user.resetPasswordOtpHash = '';
+        user.resetPasswordExpiresAt = null;
+      }
+      await user.save();
+
+      const remaining = Math.max(0, MAX_RESET_OTP_ATTEMPTS - nextAttempts);
+      throw new ApiError(
+        400,
+        remaining > 0
+          ? `Mã xác thực OTP không chính xác (còn ${remaining} lần thử).`
+          : 'Mã xác thực OTP đã bị hủy do nhập sai quá số lần cho phép. Vui lòng gửi lại mã mới.'
+      );
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.sessionVersion = (user.sessionVersion || 1) + 1;
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
+    user.resetPasswordOtpHash = '';
+    user.resetPasswordExpiresAt = null;
+    user.resetPasswordAttempts = 0;
+    user.resetPasswordSentAt = null;
+    await user.save();
+    invalidateAuthUserCache(user._id);
+
+    await recordAudit(req, {
+      action: 'RESET_PASSWORD',
+      module: 'M01',
+      targetId: user._id,
+      targetCode: user.username,
+      summary: `Đặt lại mật khẩu thành công qua xác thực Email OTP cho tài khoản "${user.username}"`,
+      actorOverride: { _id: user._id, username: user.username, fullName: user.fullName },
+    });
+
+    sendSuccess(res, {
+      message: 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay bằng mật khẩu mới.',
+      data: {
+        username: user.username,
+      },
     });
   })
 );

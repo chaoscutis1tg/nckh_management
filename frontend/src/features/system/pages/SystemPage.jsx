@@ -42,7 +42,14 @@ import {
 import { ROLES, ROLE_LABELS } from '../../../config/permissions.js';
 import { useDebounce } from '../../../hooks/useDebounce.js';
 import { useUrlState } from '../../../hooks/useUrlState.js';
-import { formatDateTimeVN, formatFileSize } from '../../../lib/formatters.js';
+import {
+  formatAuditActionLabel,
+  formatAuditTargetCode,
+  formatDateTimeVN,
+  formatFileSize,
+  formatModuleLabel,
+  sanitizeUserFacingText,
+} from '../../../lib/formatters.js';
 import { normalizeVietnamese } from '../../../lib/vietnamese.js';
 import { toast } from '../../../stores/toast.store.js';
 import { catalogsApi } from '../../catalogs/api/catalogs.api.js';
@@ -63,6 +70,12 @@ const userFormSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Chỉ gồm chữ không dấu, số và dấu . _ -'),
   password: z.string().optional(),
   fullName: z.string().trim().min(2, 'Vui lòng nhập họ và tên'),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Địa chỉ Email không hợp lệ')
+    .optional(),
   role: z.enum(Object.values(ROLES)),
   unitId: z.string().optional(),
   personId: z.string().optional(),
@@ -276,6 +289,7 @@ export default function SystemPage() {
       username: '',
       password: '',
       fullName: '',
+      email: '',
       role: ROLES.STAFF,
       unitId: '',
       personId: '',
@@ -289,6 +303,7 @@ export default function SystemPage() {
       username: '',
       password: '',
       fullName: '',
+      email: '',
       role: ROLES.STAFF,
       unitId: '',
       personId: '',
@@ -303,6 +318,7 @@ export default function SystemPage() {
       username: row.username,
       password: '',
       fullName: row.fullName,
+      email: row.email || '',
       role: row.role,
       unitId: row.unitId?._id || row.unitId || '',
       personId: row.personId?._id || row.personId || '',
@@ -321,6 +337,7 @@ export default function SystemPage() {
       if (editingUser) {
         await systemAdminApi.updateUser(editingUser._id, {
           fullName: values.fullName,
+          email: values.email || '',
           role: values.role,
           unitId: values.unitId || null,
           personId: values.personId || null,
@@ -330,6 +347,7 @@ export default function SystemPage() {
       } else {
         await systemAdminApi.createUser({
           ...values,
+          email: values.email || '',
           unitId: values.unitId || null,
           personId: values.personId || null,
         });
@@ -391,8 +409,17 @@ export default function SystemPage() {
   const userColumns = [
     {
       key: 'username',
-      header: 'Tên đăng nhập',
-      render: (r) => <span className="font-mono font-semibold text-primary">{r.username}</span>,
+      header: 'Tài khoản / Email',
+      render: (r) => (
+        <div>
+          <span className="font-mono font-semibold text-primary block">{r.username}</span>
+          {(r.email || r.personId?.code) && (
+            <span className="text-[11px] text-muted-foreground block">
+              {[r.email, r.personId?.code].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'fullName',
@@ -470,21 +497,6 @@ export default function SystemPage() {
     },
   ];
 
-  const MODULE_DISPLAY_NAMES = {
-    M01: 'Hệ thống',
-    M02: 'Danh mục',
-    M03: 'Nhân sự',
-    M04: 'Đề tài GV',
-    M05: 'Đề tài SV',
-    M06: 'Công bố KH',
-    M07: 'Học liệu & Sách',
-    M08: 'SHTT & Sự kiện',
-    M09: 'Nhóm nghiên cứu',
-    M10: 'Văn bản KHCN',
-    M11: 'Quy đổi Giờ',
-    UC08: 'Tư liệu đính kèm',
-  };
-
   const auditColumns = [
     {
       key: 'createdAt',
@@ -506,18 +518,24 @@ export default function SystemPage() {
       header: 'Phân hệ',
       align: 'center',
       render: (r) => (
-        <Badge variant="indigo">{MODULE_DISPLAY_NAMES[r.module] || r.module}</Badge>
+        <Badge variant="indigo">{formatModuleLabel(r.module)}</Badge>
       ),
     },
     {
       key: 'action',
       header: 'Hành động',
-      render: (r) => <span className="font-mono text-xs font-semibold">{r.action}</span>,
+      render: (r) => (
+        <Badge variant="neutral">{formatAuditActionLabel(r.action)}</Badge>
+      ),
     },
     {
       key: 'summary',
       header: 'Nội dung ghi nhận',
-      cellClassName: 'max-w-md truncate',
+      render: (r) => (
+        <span className="block max-w-md truncate">
+          {sanitizeUserFacingText(r.summary)}
+        </span>
+      ),
     },
   ];
 
@@ -543,13 +561,13 @@ export default function SystemPage() {
       className: 'w-32',
       render: (r) => (
         <Badge variant="indigo">
-          {MODULE_DISPLAY_NAMES[r.module] || r.module}
+          {formatModuleLabel(r.module)}
         </Badge>
       ),
     },
     {
       key: 'key',
-      header: 'Tên Collection MongoDB',
+      header: 'Mã bảng dữ liệu',
       render: (r) => <span className="font-mono font-bold text-primary">{r.key}</span>,
     },
     {
@@ -589,9 +607,8 @@ export default function SystemPage() {
   return (
     <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
-        code="M01"
         title="Hệ thống: Cấu hình, Sức khỏe, Tài khoản & Sao lưu Dài hạn"
-        description="Cấu hình vận hành trực tiếp trong CSDL, giám sát sức khỏe máy chủ & MongoDB, quản lý phân quyền 5 vai trò, nhật ký kiểm toán và sao lưu khôi phục."
+        description="Cấu hình vận hành trực tiếp trên giao diện, giám sát sức khỏe máy chủ & cơ sở dữ liệu, quản lý phân quyền 5 vai trò, nhật ký hoạt động và sao lưu khôi phục."
         actions={
           activeTab === 'users' ? (
             <>
@@ -686,7 +703,7 @@ export default function SystemPage() {
             }`}
           >
             <Settings2 className="w-4 h-4 shrink-0" />
-            <span>Cấu hình Hệ thống (DB)</span>
+            <span>Cấu hình Hệ thống</span>
           </button>
           <button
             type="button"
@@ -825,21 +842,23 @@ export default function SystemPage() {
                   setAuditPage(1);
                 },
                 options: [
-                  { value: 'LOGIN', label: 'LOGIN' },
-                  { value: 'CREATE', label: 'CREATE' },
-                  { value: 'UPDATE', label: 'UPDATE' },
-                  { value: 'SOFT_DELETE', label: 'SOFT_DELETE' },
-                  { value: 'RESTORE', label: 'RESTORE' },
-                  { value: 'IMPORT_EXCEL', label: 'IMPORT_EXCEL' },
-                  { value: 'UPLOAD_EVIDENCE', label: 'UPLOAD_EVIDENCE' },
-                  { value: 'ATTACH_CLOUD_LINK', label: 'ATTACH_CLOUD_LINK' },
-                  { value: 'FINALIZE_CONVERSION', label: 'FINALIZE_CONVERSION' },
-                  { value: 'AUTO_BACKUP', label: 'AUTO_BACKUP' },
-                  { value: 'EXPORT_BACKUP', label: 'EXPORT_BACKUP' },
-                  { value: 'RESTORE_BACKUP', label: 'RESTORE_BACKUP' },
-                  { value: 'BULK_PROVISION_USERS', label: 'BULK_PROVISION_USERS' },
-                  { value: 'UNDO_ACTION', label: 'UNDO_ACTION' },
-                  { value: 'STORAGE_MAINTENANCE', label: 'STORAGE_MAINTENANCE' },
+                  { value: 'LOGIN', label: 'Đăng nhập' },
+                  { value: 'CREATE', label: 'Thêm mới hồ sơ' },
+                  { value: 'UPDATE', label: 'Cập nhật thông tin' },
+                  { value: 'SOFT_DELETE', label: 'Xóa hồ sơ' },
+                  { value: 'RESTORE', label: 'Khôi phục hồ sơ' },
+                  { value: 'IMPORT_EXCEL', label: 'Nhập dữ liệu Excel' },
+                  { value: 'UPLOAD_EVIDENCE', label: 'Tải tệp minh chứng' },
+                  { value: 'ATTACH_CLOUD_LINK', label: 'Đính kèm liên kết đám mây' },
+                  { value: 'FINALIZE_CONVERSION', label: 'Chốt sổ giờ NCKH' },
+                  { value: 'SEND_REMINDER_EMAIL', label: 'Gửi thư nhắc việc' },
+                  { value: 'UPDATE_SYSTEM_SETTINGS', label: 'Cập nhật cấu hình hệ thống' },
+                  { value: 'AUTO_BACKUP', label: 'Sao lưu tự động' },
+                  { value: 'EXPORT_BACKUP', label: 'Tải bản sao lưu' },
+                  { value: 'RESTORE_BACKUP', label: 'Khôi phục dữ liệu' },
+                  { value: 'BULK_PROVISION_USERS', label: 'Cấp tài khoản hàng loạt' },
+                  { value: 'UNDO_ACTION', label: 'Hoàn tác thao tác' },
+                  { value: 'STORAGE_MAINTENANCE', label: 'Bảo trì lưu trữ' },
                 ],
               },
             ]}
@@ -945,9 +964,9 @@ export default function SystemPage() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1.5">
                   <Database className="w-4 h-4" />
-                  <span>CSDL MongoDB ({storageData?.database?.name || 'nckh_vhb'})</span>
+                  <span>Cơ sở dữ liệu trung tâm ({storageData?.database?.name || 'nckh_vhb'})</span>
                 </span>
-                <Badge variant="indigo">ESR Indexed</Badge>
+                <Badge variant="indigo">Đã tối ưu chỉ mục</Badge>
               </div>
               <p className="text-xl font-extrabold text-heading tabular-nums">
                 {formatFileSize(storageData?.database?.dataSizeBytes || 0)}{' '}
@@ -1103,13 +1122,22 @@ export default function SystemPage() {
             )}
           </div>
 
-          <Input
-            label="Họ và tên người dùng"
-            required
-            placeholder="Nhập họ tên đầy đủ"
-            error={errors.fullName?.message}
-            {...register('fullName')}
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Họ và tên người dùng"
+              required
+              placeholder="Nhập họ tên đầy đủ"
+              error={errors.fullName?.message}
+              {...register('fullName')}
+            />
+            <Input
+              label="Email đăng nhập & khôi phục mật khẩu"
+              type="email"
+              placeholder="VD: ten@vhb.edu.vn hoặc Gmail"
+              error={errors.email?.message}
+              {...register('email')}
+            />
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
@@ -1319,13 +1347,15 @@ export default function SystemPage() {
               </div>
               <div>
                 <p className="text-muted-foreground">Phân hệ &amp; Hành động</p>
-                <p className="font-mono font-bold text-primary mt-0.5">
-                  {selectedLog.module} · {selectedLog.action}
+                <p className="font-bold text-primary mt-0.5">
+                  {formatModuleLabel(selectedLog.module)} · {formatAuditActionLabel(selectedLog.action)}
                 </p>
               </div>
               <div>
                 <p className="text-muted-foreground">Đối tượng tác động</p>
-                <p className="font-mono mt-0.5">{selectedLog.targetCode || selectedLog.targetId || '—'}</p>
+                <p className="font-medium mt-0.5">
+                  {formatAuditTargetCode(selectedLog.targetCode) || selectedLog.targetId || '—'}
+                </p>
               </div>
               <div>
                 <p className="text-muted-foreground">Địa chỉ IP</p>
@@ -1335,7 +1365,9 @@ export default function SystemPage() {
 
             <div>
               <p className="font-semibold text-foreground mb-1">Mô tả thao tác</p>
-              <p className="p-3 rounded-xl border border-border bg-card text-sm">{selectedLog.summary}</p>
+              <p className="p-3 rounded-xl border border-border bg-card text-sm">
+                {sanitizeUserFacingText(selectedLog.summary)}
+              </p>
             </div>
 
             {selectedLog.changes && (

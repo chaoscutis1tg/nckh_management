@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { PERMISSIONS } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
-import { resolveOfficialDocumentStatus } from '../../shared/services/lifecycle.service.js';
+import {
+  assertValidOfficialDocumentLifecycle,
+  resolveOfficialDocumentStatus,
+} from '../../shared/services/lifecycle.service.js';
 import {
   cascadeAfterRecordRestore,
   cascadeBeforeGenericRecordSoftDelete,
@@ -300,6 +303,7 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   validate({ body: docBodySchema }),
   asyncHandler(async (req, res) => {
+    assertValidOfficialDocumentLifecycle(null, req.body);
     const normalizedStatus = resolveOfficialDocumentStatus(req.body);
     const created = await docRepo.create(
       { ...req.body, status: normalizedStatus, code: req.body.code.toUpperCase() },
@@ -325,6 +329,8 @@ router.patch(
   validate({ body: docBodySchema }),
   asyncHandler(async (req, res) => {
     const { expectedUpdatedAt, ...rest } = req.body;
+    const currentDoc = await docRepo.findByIdOrFail(req.params.id, { lean: true });
+    assertValidOfficialDocumentLifecycle(currentDoc, rest);
     const normalizedStatus = resolveOfficialDocumentStatus(rest);
     const updated = await docRepo.updateById(
       req.params.id,

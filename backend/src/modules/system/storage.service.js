@@ -24,9 +24,9 @@ import { SystemSetting } from './systemSetting.model.js';
 import { User } from './user.model.js';
 
 const COLLECTION_REGISTRY = [
-  { key: 'systemsettings', module: 'M01', label: 'Cấu hình Hệ thống Động (DB Settings)', Model: SystemSetting, softDelete: false },
+  { key: 'systemsettings', module: 'M01', label: 'Cấu hình vận hành hệ thống', Model: SystemSetting, softDelete: false },
   { key: 'users', module: 'M01', label: 'Tài khoản người dùng', Model: User, softDelete: true },
-  { key: 'auditlogs', module: 'M01', label: 'Nhật ký hệ thống (Audit Logs)', Model: AuditLog, softDelete: false },
+  { key: 'auditlogs', module: 'M01', label: 'Nhật ký hoạt động hệ thống', Model: AuditLog, softDelete: false },
   { key: 'units', module: 'M02', label: 'Đơn vị (Khoa / Viện / Phòng)', Model: Unit, softDelete: true },
   { key: 'catalogs', module: 'M02', label: 'Danh mục dùng chung & Định mức', Model: Catalog, softDelete: true },
   { key: 'people', module: 'M03', label: 'Hồ sơ Giảng viên, Chuyên gia & SV', Model: Person, softDelete: true },
@@ -325,13 +325,78 @@ export async function restoreDatabaseFromBackupPayload(parsedBackup, { actorUser
         _id: new mongoose.Types.ObjectId(docIdStr),
       };
 
-      // Chuyển đổi các trường ObjectId khóa ngoại phổ biến nếu đang ở dạng chuỗi JSON
-      for (const oidField of ['unitId', 'personId', 'createdBy', 'updatedBy', 'deletedBy', 'projectId', 'ruleId', 'recipientPersonId']) {
+      // Chuyển đổi đầy đủ các trường ObjectId khóa ngoại (kể cả trong mảng con) từ chuỗi JSON về BSON ObjectId chuẩn
+      for (const oidField of [
+        'unitId',
+        'personId',
+        'createdBy',
+        'updatedBy',
+        'deletedBy',
+        'projectId',
+        'ruleId',
+        'recipientPersonId',
+        'sourceId',
+        'refId',
+        'approvedBy',
+        'staffDisbursedBy',
+        'recipientConfirmedBy',
+      ]) {
         if (typeof docToWrite[oidField] === 'string' && mongoose.Types.ObjectId.isValid(docToWrite[oidField])) {
           docToWrite[oidField] = new mongoose.Types.ObjectId(docToWrite[oidField]);
         }
       }
-      for (const dateField of ['createdAt', 'updatedAt', 'deletedAt', 'startDate', 'endDate', 'issuedDate', 'effectiveDate', 'expiryDate', 'finalizedAt', 'dateOfBirth']) {
+      if (Array.isArray(docToWrite.participantPersonIds)) {
+        docToWrite.participantPersonIds = docToWrite.participantPersonIds.map((id) =>
+          typeof id === 'string' && mongoose.Types.ObjectId.isValid(id)
+            ? new mongoose.Types.ObjectId(id)
+            : id
+        );
+      }
+      for (const arrField of ['members', 'authors', 'supervisors', 'participants']) {
+        if (Array.isArray(docToWrite[arrField])) {
+          docToWrite[arrField] = docToWrite[arrField].map((item) =>
+            item && typeof item.personId === 'string' && mongoose.Types.ObjectId.isValid(item.personId)
+              ? { ...item, personId: new mongoose.Types.ObjectId(item.personId) }
+              : item
+          );
+        }
+      }
+      if (Array.isArray(docToWrite.councilEvaluation?.members)) {
+        docToWrite.councilEvaluation = {
+          ...docToWrite.councilEvaluation,
+          members: docToWrite.councilEvaluation.members.map((item) =>
+            item && typeof item.personId === 'string' && mongoose.Types.ObjectId.isValid(item.personId)
+              ? { ...item, personId: new mongoose.Types.ObjectId(item.personId) }
+              : item
+          ),
+        };
+      }
+
+      for (const dateField of [
+        'createdAt',
+        'updatedAt',
+        'deletedAt',
+        'startDate',
+        'endDate',
+        'issuedDate',
+        'effectiveDate',
+        'expiryDate',
+        'expirationDate',
+        'filingDate',
+        'grantDate',
+        'acceptedDate',
+        'publishedDate',
+        'decisionDate',
+        'contractSignedDate',
+        'assignmentDecisionDate',
+        'approvedAt',
+        'staffDisbursedAt',
+        'recipientConfirmedAt',
+        'uploadedAt',
+        'finalizedAt',
+        'dateOfBirth',
+        'lastLoginAt',
+      ]) {
         if (typeof docToWrite[dateField] === 'string' && docToWrite[dateField]) {
           const dt = new Date(docToWrite[dateField]);
           if (!Number.isNaN(dt.getTime())) docToWrite[dateField] = dt;

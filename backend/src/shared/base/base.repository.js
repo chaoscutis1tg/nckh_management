@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { PAGINATION } from '../../config/constants.js';
+import { invalidateDashboardCache } from '../../modules/system/dashboardCache.service.js';
 import { ApiError } from '../utils/apiResponse.js';
 import { buildRoleScopeFilter, maskListForUser, maskRecordForUser } from '../utils/scopeFilter.js';
 import { normalizeVietnamese } from '../utils/vietnamese.js';
@@ -206,11 +207,13 @@ export class BaseRepository {
   }
 
   async create(payload, actorId = null) {
-    return this.Model.create({
+    const created = await this.Model.create({
       ...payload,
       createdBy: actorId,
       updatedBy: actorId,
     });
+    invalidateDashboardCache();
+    return created;
   }
 
   async updateById(id, payload, { actorId = null, expectedUpdatedAt = null } = {}) {
@@ -231,6 +234,7 @@ export class BaseRepository {
 
     Object.assign(doc, payload, { updatedBy: actorId });
     const saved = await doc.save();
+    invalidateDashboardCache();
     // Đính kèm bản chụp trước khi sửa (non-enumerable, không làm thay đổi JSON trả về client) để phục vụ Hoàn tác Ctrl+Z
     Object.defineProperty(saved, '__beforeSnapshot', {
       value: beforeSnapshot,
@@ -243,7 +247,9 @@ export class BaseRepository {
     const doc = await this.findByIdOrFail(id);
     doc.deletedAt = new Date();
     doc.deletedBy = actorId;
-    return doc.save();
+    const saved = await doc.save();
+    invalidateDashboardCache();
+    return saved;
   }
 
   async restore(id, actorId = null) {
@@ -251,6 +257,8 @@ export class BaseRepository {
     doc.deletedAt = null;
     doc.deletedBy = null;
     doc.updatedBy = actorId;
-    return doc.save();
+    const saved = await doc.save();
+    invalidateDashboardCache();
+    return saved;
   }
 }

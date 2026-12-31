@@ -62,7 +62,7 @@ export async function cascadeBeforeProjectSoftDelete({
   if (lockedConversions > 0) {
     throw new ApiError(
       409,
-      `Không thể xóa đề tài "${projectDoc.code}" vì sản phẩm này đã được chốt trong bảng quy đổi giờ chuẩn NCKH (M11).`
+      `Không thể xóa đề tài "${projectDoc.code}" vì sản phẩm này đã được chốt trong bảng quy đổi giờ chuẩn NCKH.`
     );
   }
 
@@ -116,7 +116,7 @@ export async function cascadeBeforeGenericRecordSoftDelete({
       const codeLabel = recordDoc.code || recordDoc.documentNumber || String(recordDoc._id);
       throw new ApiError(
         409,
-        `Không thể xóa hồ sơ "${codeLabel}" vì sản phẩm này đã được chốt trong sổ quy đổi giờ chuẩn NCKH (M11).`
+        `Không thể xóa hồ sơ "${codeLabel}" vì sản phẩm này đã được chốt trong sổ quy đổi giờ chuẩn NCKH.`
       );
     }
   }
@@ -336,4 +336,33 @@ export async function assertParentProjectActive(refModule, projectId) {
     );
   }
   return parent;
+}
+
+/**
+ * 8. Bảo vệ vòng đời liên phân hệ với Sổ chốt giờ chuẩn NCKH (M11):
+ * Nếu một sản phẩm (Đề tài GV/SV, Tài liệu giảng dạy, SHTT) đã nằm trong bảng chốt giờ NCKH chính thức hiện hành,
+ * chặn thao tác sửa lùi trạng thái khiến sản phẩm mất điều kiện nghiệm thu/cấp bằng (tránh làm lệch bảng giờ đã khóa sổ).
+ */
+export async function assertConversionLockedStatusNotRegressed({
+  recordDoc,
+  nextStatus,
+  eligibleStatuses = ['da_nghiem_thu'],
+}) {
+  if (!recordDoc?._id || !nextStatus) return true;
+  if (eligibleStatuses.includes(nextStatus)) return true;
+  if (!eligibleStatuses.includes(recordDoc.status)) return true;
+
+  const lockedCount = await ConversionResult.countDocuments({
+    deletedAt: null,
+    isLatestBatch: true,
+    sourceId: recordDoc._id,
+  });
+  if (lockedCount > 0) {
+    const codeLabel = recordDoc.code || String(recordDoc._id);
+    throw new ApiError(
+      409,
+      `Không thể lùi trạng thái hồ sơ "${codeLabel}" rời khỏi diện đã nghiệm thu/cấp bằng vì sản phẩm này đang được khóa trong sổ chốt giờ chuẩn NCKH chính thức.`
+    );
+  }
+  return true;
 }

@@ -1,12 +1,12 @@
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 
 export const PRODUCT_CATEGORY_LABELS = {
-  project: 'Đề tài & Nhiệm vụ KHCN (M04)',
-  student_project: 'Hướng dẫn NCKH Sinh viên (M05)',
-  journal: 'Bài báo Tạp chí Khoa học (M06)',
-  proceeding: 'Bài báo Kỷ yếu Hội thảo (M06)',
-  teaching_material: 'Tài liệu Giảng dạy & Sách (M07)',
-  ip_asset: 'Văn bằng Sở hữu Trí tuệ (M08)',
+  project: 'Đề tài & Nhiệm vụ KHCN',
+  student_project: 'Hướng dẫn NCKH Sinh viên',
+  journal: 'Bài báo Tạp chí Khoa học',
+  proceeding: 'Bài báo Kỷ yếu Hội thảo',
+  teaching_material: 'Tài liệu Giảng dạy & Sách',
+  ip_asset: 'Văn bằng Sở hữu Trí tuệ',
 };
 
 const LEAD_ROLES = new Set([

@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Bell,
-  BellRing,
   CheckCheck,
   Clock,
   FileCheck2,
@@ -15,7 +14,11 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Drawer } from '../../components/index.js';
 import { systemOverviewApi } from '../../features/dashboard/api/system.api.js';
-import { formatDateTimeVN } from '../../lib/formatters.js';
+import {
+  formatDateTimeVN,
+  formatModuleLabel,
+  sanitizeUserFacingText,
+} from '../../lib/formatters.js';
 import { toast } from '../../stores/toast.store.js';
 
 const CATEGORY_META = {
@@ -44,67 +47,40 @@ const SEVERITY_BADGE = {
 };
 
 /**
- * 1. Nút Chuông Thông báo Trực quan trên Header (Có vòng sóng phát sáng & nhãn số lượng cần xử lý để không bao giờ bị bỏ lỡ).
+ * 1. Nút Chuông Thông báo tinh gọn trên Header:
+ * Chỉ hiển thị biểu tượng Chuông tĩnh (không hiệu ứng, không nhãn chữ)
+ * kèm chấm đỏ (Red Dot) hiển thị số lượng thông báo chưa đọc của từng cá nhân.
  */
-export function HeaderNotificationBell({ notificationCenter, recentLogsCount = 0, onClick }) {
+export function HeaderNotificationBell({ notificationCenter, onClick }) {
   const unreadCount = notificationCenter?.unreadCount ?? 0;
-  const unreadUrgentCount = notificationCenter?.unreadUrgentCount ?? 0;
-  const criticalCount = notificationCenter?.criticalCount ?? 0;
   const hasAnnouncement =
     Boolean(notificationCenter?.announcement) &&
     !notificationCenter.announcement.isDismissed;
 
-  const badgeNumber = unreadCount + (hasAnnouncement ? 1 : 0);
-  const isCritical = criticalCount > 0;
-  const isUrgent = unreadUrgentCount > 0 || hasAnnouncement;
+  const personalUnreadTotal = unreadCount + (hasAnnouncement ? 1 : 0);
 
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`Trung tâm thông báo (${badgeNumber} mục chưa đọc)`}
-      title="Mở Trung tâm Thông báo & Cảnh báo cần xử lý"
-      className={`relative h-9 sm:h-10 px-2.5 sm:px-3 rounded-2xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-primary ${
-        isCritical && unreadCount > 0
-          ? 'border-rose-300 bg-rose-50/90 hover:bg-rose-100/80 text-rose-700 dark:border-rose-400/40 dark:bg-rose-500/16 dark:text-rose-200'
-          : isUrgent
-            ? 'border-amber-300 bg-amber-50/90 hover:bg-amber-100/80 text-amber-800 dark:border-amber-400/40 dark:bg-amber-500/16 dark:text-amber-200'
-            : 'border-border bg-surface-subtle hover:bg-accent-soft text-muted-foreground hover:text-primary'
-      }`}
+      aria-label={
+        personalUnreadTotal > 0
+          ? `Thông báo (${personalUnreadTotal} chưa đọc)`
+          : 'Thông báo'
+      }
+      title={
+        personalUnreadTotal > 0
+          ? `Bạn có ${personalUnreadTotal} thông báo chưa đọc`
+          : 'Thông báo'
+      }
+      className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl border border-border bg-surface-subtle hover:bg-accent-soft text-muted-foreground hover:text-primary flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary shrink-0"
     >
-      <div className="relative flex items-center justify-center">
-        {isUrgent && badgeNumber > 0 ? (
-          <BellRing className="w-4 h-4 shrink-0" aria-hidden="true" />
-        ) : (
-          <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
-        )}
-        {isUrgent && badgeNumber > 0 && (
-          <span
-            aria-hidden="true"
-            className={`absolute -inset-1 rounded-full opacity-45 animate-ping ${
-              isCritical ? 'bg-rose-500' : 'bg-amber-500'
-            }`}
-          />
-        )}
-      </div>
+      <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
 
-      {badgeNumber > 0 ? (
-        <>
-          <span className="hidden lg:inline text-xs font-bold whitespace-nowrap">
-            {isCritical ? 'Khẩn cấp' : isUrgent ? 'Cần xử lý' : 'Thông báo'}
-          </span>
-          <span
-            className={`min-w-5 h-5 px-1.5 rounded-full text-[10.5px] font-extrabold text-white flex items-center justify-center tabular-nums shadow-2xs ${
-              isCritical ? 'bg-rose-600' : isUrgent ? 'bg-amber-600' : 'bg-primary'
-            }`}
-          >
-            {badgeNumber}
-          </span>
-        </>
-      ) : (
-        recentLogsCount > 0 && (
-          <span className="w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
-        )
+      {personalUnreadTotal > 0 && (
+        <span className="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-card">
+          {personalUnreadTotal > 99 ? '99+' : personalUnreadTotal}
+        </span>
       )}
     </button>
   );
@@ -419,12 +395,21 @@ export function NotificationCenterDrawer({
                   </div>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-heading">{log.actorFullName}</span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-bold text-heading truncate">{log.actorFullName}</span>
+                        {log.module && (
+                          <Badge variant="neutral" className="text-[10px]">
+                            {formatModuleLabel(log.module)}
+                          </Badge>
+                        )}
+                      </div>
                       <span className="font-mono text-[10.5px] text-muted-foreground">
                         {formatDateTimeVN(log.createdAt)}
                       </span>
                     </div>
-                    <p className="text-foreground leading-relaxed">{log.summary}</p>
+                    <p className="text-foreground leading-relaxed">
+                      {sanitizeUserFacingText(log.summary)}
+                    </p>
                   </div>
                 </div>
               ))

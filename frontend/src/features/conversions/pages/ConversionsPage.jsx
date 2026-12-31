@@ -872,7 +872,7 @@ export default function ConversionsPage() {
 
             {canRunDryRun && (
               <Button variant="secondary" leftIcon={Calculator} onClick={handleOpenDryRun}>
-                {isAdmin ? 'Tính thử & Chốt giờ' : 'Tính thử (Dry-run)'}
+                {isAdmin ? 'Tính thử & Chốt giờ' : 'Tính thử quy đổi'}
               </Button>
             )}
 

@@ -27,7 +27,12 @@ import { errorHandler } from '../src/shared/middlewares/error.middleware.js';
 import {
   assertProjectEligibleForDisbursement,
   assertProposalReviewLifecycleAllowed,
+  assertValidEventLifecycle,
+  assertValidIpAssetLifecycle,
+  assertValidOfficialDocumentLifecycle,
   assertValidProjectStatusTransition,
+  assertValidResearchGroupLifecycle,
+  assertValidTeachingMaterialLifecycle,
   resolveOfficialDocumentStatus,
 } from '../src/shared/services/lifecycle.service.js';
 import { resolveSafeAttachmentPath } from '../src/modules/attachments/attachment.routes.js';
@@ -666,5 +671,150 @@ test('[White-Box 12] Business Lifecycle State Machine – Ràng buộc Vòng đ�
   assert.equal(
     resolveOfficialDocumentStatus({ status: 'bi_thay_the', effectiveDate: '2027-05-01' }, refNow),
     'bi_thay_the'
+  );
+});
+
+test('[White-Box 13] Full Lifecycle State Machine Across M07 (Học liệu/Sách), M08 (SHTT & Sự kiện), M09 (Nhóm NC) & M10 (Văn bản thay thế)', () => {
+  // 1. M07 – Tài liệu Giảng dạy & Sách
+  // Chặn xuất bản khi Hội đồng xếp loại Không nghiệm thu hoặc Họp lại HĐ
+  assert.throws(
+    () =>
+      assertValidTeachingMaterialLifecycle(null, {
+        materialType: 'giao_trinh',
+        status: 'da_xuat_ban',
+        councilEvaluation: { gradeCode: 'khong_nghiem_thu' },
+      }),
+    (err) => err.statusCode === 400
+  );
+  // Chặn Sách chuyên khảo chuyển sang Đã xuất bản khi thiếu cả ISBN lẫn Nhà xuất bản
+  assert.throws(
+    () =>
+      assertValidTeachingMaterialLifecycle(null, {
+        materialType: 'chuyen_khao',
+        status: 'da_xuat_ban',
+        isbn: '',
+        publisher: '',
+      }),
+    (err) => err.statusCode === 422
+  );
+  assert.equal(
+    assertValidTeachingMaterialLifecycle(null, {
+      materialType: 'chuyen_khao',
+      status: 'da_xuat_ban',
+      isbn: '978-604-80-9999-1',
+      publisher: 'NXB Thông tin và Truyền thông',
+    }),
+    true
+  );
+  // Chặn lùi tài liệu Đã xuất bản về Đang biên soạn
+  assert.throws(
+    () =>
+      assertValidTeachingMaterialLifecycle(
+        { code: 'CK-01', status: 'da_xuat_ban', materialType: 'chuyen_khao' },
+        { status: 'dang_bien_soan' }
+      ),
+    (err) => err.statusCode === 400
+  );
+
+  // 2. M08 – Sở hữu Trí tuệ (IpAsset)
+  // Chặn chuyển sang Đã cấp văn bằng khi chưa nhập Số văn bằng
+  assert.throws(
+    () =>
+      assertValidIpAssetLifecycle(null, {
+        status: 'da_cap_bang',
+        certificateNumber: '',
+      }),
+    (err) => err.statusCode === 422
+  );
+  // Chặn nhảy cóc từ Từ chối/Hủy đơn sang Đã cấp văn bằng
+  assert.throws(
+    () =>
+      assertValidIpAssetLifecycle(
+        { code: 'SH-01', status: 'tu_choi_huy' },
+        { status: 'da_cap_bang', certificateNumber: 'VN-1-00123' }
+      ),
+    (err) => err.statusCode === 400
+  );
+  // Chặn lùi hồ sơ Đã cấp văn bằng về Đã nộp đơn
+  assert.throws(
+    () =>
+      assertValidIpAssetLifecycle(
+        { code: 'SH-02', status: 'da_cap_bang', certificateNumber: 'VN-1-00123' },
+        { status: 'da_nop_don' }
+      ),
+    (err) => err.statusCode === 400
+  );
+
+  // 3. M08 – Triển lãm & Hội thảo (Event)
+  const refNow = new Date('2026-12-31T00:00:00.000Z');
+  assert.throws(
+    () =>
+      assertValidEventLifecycle(
+        null,
+        { status: 'da_ket_thuc', startDate: '2027-06-01' },
+        refNow
+      ),
+    (err) => err.statusCode === 422
+  );
+  assert.throws(
+    () =>
+      assertValidEventLifecycle(
+        { code: 'SK-01', status: 'da_ket_thuc' },
+        { status: 'ke_hoach' },
+        refNow
+      ),
+    (err) => err.statusCode === 400
+  );
+
+  // 4. M09 – Nhóm Nghiên cứu (ResearchGroup)
+  assert.throws(
+    () =>
+      assertValidResearchGroupLifecycle(null, {
+        groupType: 'nhom_manh',
+        status: 'dang_hoat_dong',
+        members: [{ fullName: 'TS. A', role: 'truong_nhom' }, { fullName: 'ThS. B', role: 'thanh_vien' }],
+      }),
+    (err) => err.statusCode === 422
+  );
+  assert.throws(
+    () =>
+      assertValidResearchGroupLifecycle(
+        { code: 'NC-01', groupType: 'nhom_tiem_nang', status: 'ngung_hoat_dong' },
+        {
+          groupType: 'nhom_manh',
+          status: 'ngung_hoat_dong',
+          members: [
+            { fullName: 'TS. A', role: 'truong_nhom' },
+            { fullName: 'TS. B', role: 'thanh_vien' },
+            { fullName: 'ThS. C', role: 'thanh_vien' },
+          ],
+        }
+      ),
+    (err) => err.statusCode === 400
+  );
+  assert.equal(
+    assertValidResearchGroupLifecycle(null, {
+      groupType: 'nhom_manh',
+      status: 'dang_hoat_dong',
+      members: [
+        { fullName: 'TS. A', role: 'truong_nhom' },
+        { fullName: 'TS. B', role: 'thanh_vien' },
+        { fullName: 'ThS. C', role: 'thanh_vien' },
+      ],
+    }),
+    true
+  );
+
+  // 5. M10 – Văn bản Quản lý KHCN chuyển sang Đã bị thay thế
+  assert.throws(
+    () => assertValidOfficialDocumentLifecycle(null, { status: 'bi_thay_the', replacedByNote: '' }),
+    (err) => err.statusCode === 422
+  );
+  assert.equal(
+    assertValidOfficialDocumentLifecycle(null, {
+      status: 'bi_thay_the',
+      replacedByNote: 'Thay thế bởi Quyết định 888/QĐ-VHB',
+    }),
+    true
   );
 });

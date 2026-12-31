@@ -12,6 +12,7 @@ import {
 } from '../../shared/base/subSchemas.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import {
+  assertConversionLockedStatusNotRegressed,
   cascadeAfterRecordRestore,
   cascadeBeforeProjectSoftDelete,
   syncLinkedDisbursementsAfterProjectUpdate,
@@ -1129,6 +1130,11 @@ router.patch(
     const currentDoc = await projectRepo.findByIdOrFail(req.params.id, { lean: true });
     assertSettlementLockNotViolated(currentDoc, payload, req.user);
     assertValidProjectStatusTransition(currentDoc, payload);
+    await assertConversionLockedStatusNotRegressed({
+      recordDoc: currentDoc,
+      nextStatus: payload.status,
+      eligibleStatuses: ['da_nghiem_thu'],
+    });
     if (
       Number(payload.budget || 0) < Number(currentDoc.disbursedAmount || 0)
     ) {

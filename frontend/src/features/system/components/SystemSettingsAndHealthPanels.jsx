@@ -505,7 +505,7 @@ export function SystemHealthMonitorPanel() {
     return (
       <Card className="p-10 flex items-center justify-center gap-3 text-sm text-muted-foreground">
         <Spinner />
-        <span>Đang thu thập thông số sức khỏe máy chủ, MongoDB và dịch vụ nền...</span>
+        <span>Đang thu thập thông số sức khỏe máy chủ, cơ sở dữ liệu và dịch vụ nền...</span>
       </Card>
     );
   }
@@ -513,18 +513,18 @@ export function SystemHealthMonitorPanel() {
   const statusMeta =
     data?.overallStatus === 'healthy'
       ? {
-          label: 'Hệ thống Hoạt động Ổn định (Healthy)',
+          label: 'Hệ thống Hoạt động Ổn định',
           badgeVariant: 'success',
           accentClass: 'from-emerald-600 to-teal-600',
         }
       : data?.overallStatus === 'degraded'
         ? {
-            label: 'Cần Chú ý Tối ưu (Degraded)',
+            label: 'Cần Chú ý Tối ưu Vận hành',
             badgeVariant: 'warning',
             accentClass: 'from-amber-500 to-orange-600',
           }
         : {
-            label: 'Cảnh báo Sự cố Hạ tầng (Critical)',
+            label: 'Cảnh báo Sự cố Hạ tầng',
             badgeVariant: 'danger',
             accentClass: 'from-rose-600 to-red-700',
           };
@@ -552,7 +552,7 @@ export function SystemHealthMonitorPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-bold text-heading">{statusMeta.label}</h3>
               <Badge variant={statusMeta.badgeVariant}>
-                Ping DB: {dbInfo.pingMs !== null ? `${dbInfo.pingMs} ms` : 'N/A'}
+                Độ trễ CSDL: {dbInfo.pingMs !== null ? `${dbInfo.pingMs} ms` : '—'}
               </Badge>
               {envInfo.maintenanceMode && (
                 <Badge variant="warning">Đang bật Chế độ Bảo trì</Badge>
@@ -640,7 +640,7 @@ export function SystemHealthMonitorPanel() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5">
               <Server className="w-4 h-4" />
-              <span>Tiến trình Node.js (V8 Heap)</span>
+              <span>Tiến trình Máy chủ Ứng dụng</span>
             </span>
             <span className="font-mono text-xs font-extrabold text-heading">
               {resInfo.heapPercent ?? 0}%
@@ -665,10 +665,10 @@ export function SystemHealthMonitorPanel() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300 inline-flex items-center gap-1.5">
               <Database className="w-4 h-4" />
-              <span>MongoDB Engine ({dbInfo.name})</span>
+              <span>Cơ sở dữ liệu Trung tâm ({dbInfo.name})</span>
             </span>
             <Badge variant={dbInfo.connected ? 'success' : 'danger'}>
-              {dbInfo.connected ? 'Connected' : 'Offline'}
+              {dbInfo.connected ? 'Đã kết nối' : 'Mất kết nối'}
             </Badge>
           </div>
           <p className="text-base font-extrabold text-heading tabular-nums">
