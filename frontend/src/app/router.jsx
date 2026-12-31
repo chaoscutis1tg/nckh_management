@@ -7,6 +7,7 @@ import { ProtectedRoute } from '../features/auth/components/ProtectedRoute.jsx';
 import { preloadRouteChunk, ROUTE_LOADERS } from './routePreloader.js';
 
 const LoginPage = lazy(ROUTE_LOADERS['/dang-nhap']);
+const PublicVerifyPage = lazy(ROUTE_LOADERS['/xac-thuc']);
 const DashboardPage = lazy(ROUTE_LOADERS['/']);
 const UiKitShowcasePage = lazy(ROUTE_LOADERS['/ui-kit']);
 const SystemPage = lazy(ROUTE_LOADERS['/he-thong']);
@@ -40,6 +41,22 @@ export function AppRouter() {
           element={
             <Suspense fallback={<AuthLoader />}>
               <LoginPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/xac-thuc"
+          element={
+            <Suspense fallback={<AuthLoader />}>
+              <PublicVerifyPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/xac-thuc/:code"
+          element={
+            <Suspense fallback={<AuthLoader />}>
+              <PublicVerifyPage />
             </Suspense>
           }
         />

@@ -732,6 +732,18 @@ const updateSystemSettingsSchema = z.object({
   maxUploadMb: z.coerce.number().int().min(1).max(50).optional(),
   backupCronEnabled: z.boolean().optional(),
   backupMaxFiles: z.coerce.number().int().min(1).max(30).optional(),
+  proposalWindowEnabled: z.boolean().optional(),
+  proposalWindowName: z.string().trim().max(240).optional(),
+  proposalOpenAt: z.preprocess(
+    (v) => (v === '' || v === null ? null : v),
+    z.coerce.date().nullable().optional()
+  ),
+  proposalDeadlineAt: z.preprocess(
+    (v) => (v === '' || v === null ? null : v),
+    z.coerce.date().nullable().optional()
+  ),
+  proposalAllowLateSubmission: z.boolean().optional(),
+  proposalClosedNote: z.string().trim().max(600).optional(),
   smtpHost: z.string().trim().max(200).optional(),
   smtpPort: z.coerce.number().int().min(1).max(65535).optional(),
   smtpSecure: z.boolean().optional(),
@@ -778,6 +790,8 @@ router.put(
         deadlineWarningDays: updated.deadlineWarningDays,
         backupCronEnabled: updated.backupCronEnabled,
         backupMaxFiles: updated.backupMaxFiles,
+        proposalWindowEnabled: updated.proposalWindowEnabled,
+        proposalDeadlineAt: updated.proposalDeadlineAt || null,
         smtpHost: updated.smtpHost || '(mô phỏng nội bộ)',
       },
     });

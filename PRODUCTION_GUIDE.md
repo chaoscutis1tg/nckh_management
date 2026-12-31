@@ -15,6 +15,11 @@ Tài liệu hướng dẫn đóng gói và khởi chạy bản **Production** ho
 - **Quản trị Động, Sao lưu tự động & Khôi phục thảm họa dài hạn**:
   - **Cấu hình Hệ thống Động trên CSDL & Health Monitor**: Quản trị viên cấu hình trực tiếp trên giao diện (Năm học, Ngưỡng nhắc hạn, Chế độ bảo trì, Thông báo toàn trường, Lịch Backup, SMTP) và theo dõi sức khỏe 5 dịch vụ lõi thời gian thực.
   - **Sao lưu 00:00 & Khôi phục 1-chạm**: Cronjob chạy tự động lúc **`00:00` hằng đêm** (`Asia/Ho_Chi_Minh`), nén Gzip vào `backups/` (giữ **5 bản gần nhất**), hỗ trợ khôi phục toàn vẹn BSON `ObjectId` liên bảng mà vẫn bảo toàn mật khẩu tài khoản hiện có.
+- **Trí tuệ Nghiệp vụ KH&CN & Xác thực Văn bằng Điện tử**:
+  - **Cổng Tra cứu & Xác thực Mã QR Công khai (`/xac-thuc/:code`)**: Quét Mã QR bằng camera điện thoại trên Giấy chứng nhận, Quyết định nghiệm thu, Hợp đồng NCKH hoặc Văn bằng SHTT mở thẳng phiếu chứng thực điện tử chính thức (không cần đăng nhập, tự động ẩn 100% kinh phí & thông tin cá nhân nhạy cảm theo Nghị định 13/2023/NĐ-CP).
+  - **Tự động Lưu nháp Thuyết minh (`Auto-Save Form Draft`)**: Tự lưu nháp biểu mẫu đề xuất theo từng tài khoản, khôi phục 1 chạm nếu lỡ tắt tab hoặc máy tính mất nguồn.
+  - **Cảnh báo Trùng lặp Đề tài 5 Năm (`500ms` Debounce)**: Tự động đối sánh tên đề tài đang gõ với kho đề tài 5 năm của Trường và hiển thị `%` tương đồng ngay dưới ô nhập.
+  - **Quản lý Đợt Mở / Đóng Cổng Đăng ký Đề tài theo Thời hạn**: Cấu hình thời điểm mở cổng, hạn chót nhận hồ sơ kèm đồng hồ đếm ngược trên Trang Tổng quan và chế độ cho phép nộp bổ sung có gắn nhãn *Nộp bổ sung sau hạn*.
 
 ---
 
@@ -45,7 +50,7 @@ docker compose up -d --build
 ---
 
 ## 3. Kiểm tra Chất lượng trước khi Lên Production
-Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **43 bài kiểm thử tự động Hộp trắng & Hộp đen** phủ kín vòng đời 11 phân hệ trên đủ 5 vai trò + ESLint + Xuất **89 kịch bản Excel Testcase** + Build Production):
+Tại thư mục gốc, chạy lệnh kiểm tra toàn diện (bao gồm **45 bài kiểm thử tự động Hộp trắng & Hộp đen** phủ kín vòng đời 11 phân hệ trên đủ 5 vai trò + ESLint + Xuất **95 kịch bản Excel Testcase** + Build Production):
 ```powershell
 npm test
 npm run build

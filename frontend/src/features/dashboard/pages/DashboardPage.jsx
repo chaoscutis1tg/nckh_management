@@ -22,6 +22,8 @@ import {
   Clock,
   GraduationCap,
   Mail,
+  QrCode,
+  Send,
   TrendingDown,
   Wallet,
   Calculator,
@@ -56,6 +58,7 @@ import {
   formatDateVN,
   sanitizeUserFacingText,
 } from '../../../lib/formatters.js';
+import { formatRemainingDurationVN } from '../../../lib/proposalDraftStorage.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
 import { toast } from '../../../stores/toast.store.js';
 import { useUiStore } from '../../../stores/ui.store.js';
@@ -186,6 +189,7 @@ export default function DashboardPage() {
   const counts = summary?.counts || {};
   const recentLogs = summary?.recentLogs || [];
   const deadlineAlerts = summary?.deadlineAlerts || [];
+  const proposalWindow = summary?.proposalWindow || null;
   const completedModulesCount = modules.filter((m) => m.status === 'completed').length;
 
   const byUnitData = (analytics?.byUnit || []).map((u) => ({
@@ -666,6 +670,71 @@ export default function DashboardPage() {
           </div>
         </div>
       </section>
+
+      {/* THANH TRẠNG THÁI ĐỢT TIẾP NHẬN ĐỀ XUẤT TRỰC TUYẾN & TRA CỨU XÁC THỰC QR */}
+      {proposalWindow && (
+        <Card
+          className={`px-4 py-3 flex flex-wrap items-center justify-between gap-3 border ${
+            !proposalWindow.canSubmit
+              ? 'border-rose-200 bg-rose-50/55 dark:border-rose-400/30 dark:bg-rose-500/10'
+              : proposalWindow.isLate
+                ? 'border-amber-200 bg-amber-50/55 dark:border-amber-400/30 dark:bg-amber-500/10'
+                : 'border-primary/25 bg-accent-soft/45'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                !proposalWindow.canSubmit
+                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                  : 'bg-primary/12 text-primary'
+              }`}
+            >
+              <Clock className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-heading">{proposalWindow.windowName}</span>
+                <Badge
+                  variant={
+                    !proposalWindow.canSubmit
+                      ? 'danger'
+                      : proposalWindow.isLate
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
+                  {!proposalWindow.canSubmit
+                    ? proposalWindow.state === 'upcoming'
+                      ? 'Chưa tới giờ mở cổng'
+                      : 'Đã đóng đợt nhận hồ sơ'
+                    : proposalWindow.isLate
+                      ? 'Đang nhận bổ sung sau hạn'
+                      : proposalWindow.remainingMs !== null
+                        ? formatRemainingDurationVN(proposalWindow.remainingMs)
+                        : 'Đang mở nhận hồ sơ'}
+                </Badge>
+              </div>
+              <p className="text-muted-foreground truncate mt-0.5">{proposalWindow.message}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link to="/xac-thuc">
+              <Button size="sm" variant="outline" leftIcon={QrCode}>
+                Tra cứu Xác thực QR
+              </Button>
+            </Link>
+            {(proposalWindow.canSubmit || isManagerScope) && (
+              <Link to={isStudent ? '/nckh-sinh-vien' : '/de-tai'}>
+                <Button size="sm" leftIcon={Send}>
+                  {isStudent ? 'Đăng ký Đề tài SV' : 'Đề xuất Đề tài NCKH'}
+                </Button>
+              </Link>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* 4 Thẻ KPI Cô đọng, Ổn định Bố cục */}
       <section aria-label="4 Nhóm chỉ số KPI cốt lõi" className="vhb-stagger-passthrough">

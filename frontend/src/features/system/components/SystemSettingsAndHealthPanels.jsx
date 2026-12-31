@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BellRing,
   Building2,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Cpu,
@@ -82,6 +83,22 @@ export function SystemSettingsPanel() {
         maxUploadMb: Number(d.maxUploadMb) || 25,
         backupCronEnabled: Boolean(d.backupCronEnabled),
         backupMaxFiles: Number(d.backupMaxFiles) || 5,
+        proposalWindowEnabled: d.proposalWindowEnabled !== false,
+        proposalWindowName:
+          d.proposalWindowName ||
+          `Đợt 1 – Tiếp nhận Đề xuất Đề tài NCKH Năm học ${d.currentAcademicYear || '2026-2027'}`,
+        proposalOpenAt: d.proposalOpenAt
+          ? new Date(new Date(d.proposalOpenAt).getTime() - new Date(d.proposalOpenAt).getTimezoneOffset() * 60000)
+              .toISOString()
+              .slice(0, 16)
+          : '',
+        proposalDeadlineAt: d.proposalDeadlineAt
+          ? new Date(new Date(d.proposalDeadlineAt).getTime() - new Date(d.proposalDeadlineAt).getTimezoneOffset() * 60000)
+              .toISOString()
+              .slice(0, 16)
+          : '',
+        proposalAllowLateSubmission: Boolean(d.proposalAllowLateSubmission),
+        proposalClosedNote: d.proposalClosedNote || '',
         smtpHost: d.smtpHost || '',
         smtpPort: Number(d.smtpPort) || 587,
         smtpSecure: Boolean(d.smtpSecure),
@@ -98,7 +115,14 @@ export function SystemSettingsPanel() {
     if (!form) return;
     setSaving(true);
     try {
-      const res = await systemAdminApi.updateSystemSettings(form);
+      const payloadToSave = {
+        ...form,
+        proposalOpenAt: form.proposalOpenAt ? new Date(form.proposalOpenAt).toISOString() : null,
+        proposalDeadlineAt: form.proposalDeadlineAt
+          ? new Date(form.proposalDeadlineAt).toISOString()
+          : null,
+      };
+      const res = await systemAdminApi.updateSystemSettings(payloadToSave);
       toast.success(res.message || 'Đã lưu Cấu hình Hệ thống vào Cơ sở dữ liệu.');
       queryClient.invalidateQueries({ queryKey: ['system', 'db-settings'] });
       queryClient.invalidateQueries({ queryKey: ['system', 'dashboard'] });
@@ -363,7 +387,98 @@ export function SystemSettingsPanel() {
           </label>
         </Card>
 
-        {/* KHỐI 3: THÔNG TIN ĐƠN VỊ CHỦ QUẢN & NĂM HỌC ĐIỀU HÀNH */}
+        {/* KHỐI 3: QUẢN LÝ ĐỢT MỞ / ĐÓNG CỔNG ĐĂNG KÝ ĐỀ TÀI TRỰC TUYẾN THEO THỜI HẠN */}
+        <Card className="p-4 sm:p-5 space-y-4 xl:col-span-2 border-primary/20">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-primary" />
+              <h3 className="text-sm font-bold text-heading">
+                Quản lý Đợt Mở / Đóng Cổng Đăng ký Thuyết minh Đề tài Trực tuyến
+              </h3>
+            </div>
+            <Badge variant={form.proposalWindowEnabled ? 'success' : 'danger'}>
+              {form.proposalWindowEnabled ? 'Đang mở cổng nhận hồ sơ' : 'Đang khóa cổng nhận hồ sơ'}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface-subtle border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.proposalWindowEnabled}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, proposalWindowEnabled: e.target.checked }))
+                }
+                className="mt-0.5 rounded border-border text-primary"
+              />
+              <div className="text-xs">
+                <p className="font-bold text-heading">
+                  Cho phép Giảng viên &amp; Sinh viên nộp thuyết minh đề xuất trực tuyến
+                </p>
+                <p className="text-muted-foreground mt-0.5">
+                  Khi bỏ tích (hoặc khi quá hạn chót bên dưới), hệ thống tự động khóa nút gửi đề xuất mới và hiển thị thông báo hết hạn rõ ràng.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface-subtle border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.proposalAllowLateSubmission}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, proposalAllowLateSubmission: e.target.checked }))
+                }
+                className="mt-0.5 rounded border-border text-primary"
+              />
+              <div className="text-xs">
+                <p className="font-bold text-heading">
+                  Cho phép nộp bổ sung sau hạn chót (Tự động gắn nhãn “Nộp bổ sung sau hạn”)
+                </p>
+                <p className="text-muted-foreground mt-0.5">
+                  Hữu ích trong thời gian gia hạn ngắn cho các Khoa; nếu tắt, hệ thống khóa cứng ngay khi qua mốc Hạn chót.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <Input
+              label="Tên đợt nhận hồ sơ hiển thị toàn trường"
+              value={form.proposalWindowName}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, proposalWindowName: e.target.value }))
+              }
+              placeholder="VD: Đợt 1 – Tiếp nhận Đề xuất Đề tài NCKH 2026–2027"
+            />
+            <Input
+              label="Thời điểm bắt đầu mở cổng (Tùy chọn)"
+              type="datetime-local"
+              value={form.proposalOpenAt}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, proposalOpenAt: e.target.value }))
+              }
+            />
+            <Input
+              label="Hạn chót nhận thuyết minh (Đếm ngược tự động)"
+              type="datetime-local"
+              value={form.proposalDeadlineAt}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, proposalDeadlineAt: e.target.value }))
+              }
+            />
+          </div>
+
+          <Input
+            label="Thông báo hiển thị khi cổng đóng hoặc hết hạn nộp"
+            value={form.proposalClosedNote}
+            onChange={(e) =>
+              setForm((p) => ({ ...p, proposalClosedNote: e.target.value }))
+            }
+            placeholder="VD: Đợt tiếp nhận thuyết minh trực tuyến đã kết thúc..."
+          />
+        </Card>
+
+        {/* KHỐI 3.5: THÔNG TIN ĐƠN VỊ CHỦ QUẢN & NĂM HỌC ĐIỀU HÀNH */}
         <Card className="p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 border-b border-border pb-2.5">
             <Building2 className="w-4 h-4 text-primary" />

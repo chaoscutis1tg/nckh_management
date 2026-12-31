@@ -265,17 +265,20 @@ export default function LoginPage() {
         )}
 
         <div className="pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
-            <span>Phiên đăng nhập bảo mật · Tuân thủ NĐ 13/2023/NĐ-CP</span>
-          </span>
+          <a
+            href="/xac-thuc"
+            className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
+          >
+            <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Tra cứu &amp; Xác thực Mã QR</span>
+          </a>
           <button
             type="button"
             onClick={() => setLegalOpen(true)}
             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
           >
             <Scale className="w-3.5 h-3.5 shrink-0" />
-            <span>Pháp lý &amp; Bảo mật DLCN</span>
+            <span>Pháp lý &amp; Bảo mật NĐ 13/2023</span>
           </button>
         </div>
       </div>

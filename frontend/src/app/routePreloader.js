@@ -5,6 +5,7 @@
  */
 export const ROUTE_LOADERS = {
   '/dang-nhap': () => import('../features/auth/pages/LoginPage.jsx'),
+  '/xac-thuc': () => import('../features/verification/pages/PublicVerifyPage.jsx'),
   '/': () => import('../features/dashboard/pages/DashboardPage.jsx'),
   '/ui-kit': () => import('../features/ui-kit/pages/UiKitShowcasePage.jsx'),
   '/he-thong': () => import('../features/system/pages/SystemPage.jsx'),

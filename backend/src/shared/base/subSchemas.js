@@ -58,6 +58,8 @@ export const proposalWorkflowSchema = new mongoose.Schema(
     officeDecision: { type: String, enum: ['', 'approved', 'revision_requested'], default: '' },
     officeComment: { type: String, trim: true, default: '' },
     officialDecisionNo: { type: String, trim: true, default: '' },
+    batchName: { type: String, trim: true, default: '' },
+    isLateSubmission: { type: Boolean, default: false },
   },
   { _id: false }
 );

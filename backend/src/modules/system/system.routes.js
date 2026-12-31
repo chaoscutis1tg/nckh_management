@@ -25,6 +25,11 @@ import {
   getRuntimeSettings,
 } from './systemSetting.service.js';
 import {
+  evaluateProposalWindowStatus,
+  findSimilarTopicsAcrossFiveYears,
+} from './proposalIntelligence.service.js';
+import { verifyPublicRecordByCode } from './verification.service.js';
+import {
   buildDeadlineReminderTemplate,
   buildDisbursementReminderTemplate,
   getEmailServiceStatus,
@@ -202,6 +207,49 @@ router.get(
   asyncHandler(async (_req, res) => {
     const publicCfg = await getPublicSettingsView();
     sendSuccess(res, { data: publicCfg });
+  })
+);
+
+// Cổng Xác thực Văn bằng, Giấy chứng nhận & Quyết định Nghiệm thu qua Mã QR Công khai (Không yêu cầu đăng nhập, ẩn dữ liệu nhạy cảm theo NĐ 13/2023/NĐ-CP)
+router.get(
+  '/public-verify/:code',
+  asyncHandler(async (req, res) => {
+    const verified = await verifyPublicRecordByCode(req.params.code);
+    if (!verified) {
+      return res.status(404).json({
+        success: false,
+        code: 'RECORD_NOT_FOUND',
+        message:
+          'Không tìm thấy hồ sơ, quyết định hoặc văn bằng KHCN nào khớp với mã tra cứu này trên hệ thống Trường Đại học Victoria Hòa Bình.',
+      });
+    }
+    return sendSuccess(res, {
+      message: 'Xác thực hồ sơ KHCN chính thức thành công.',
+      data: verified,
+    });
+  })
+);
+
+// Kiểm tra sớm độ tương đồng & cảnh báo trùng lặp tên đề tài đề xuất trong kho dữ liệu 5 năm gần nhất
+router.get(
+  '/proposals/check-similarity',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const title = String(req.query.title || '').trim();
+    const excludeCode = String(req.query.excludeCode || '').trim();
+    const matches = await findSimilarTopicsAcrossFiveYears({
+      title,
+      excludeCode,
+      limit: 4,
+    });
+    const runtimeCfg = await getRuntimeSettings();
+    return sendSuccess(res, {
+      data: {
+        matches,
+        hasHighSimilarity: matches.some((m) => m.severity === 'high'),
+        proposalWindow: evaluateProposalWindowStatus(runtimeCfg),
+      },
+    });
   })
 );
 
@@ -743,6 +791,7 @@ router.get(
         deadlineWarningDays: warningDays,
         announcement: activeAnnouncement,
       },
+      proposalWindow: evaluateProposalWindowStatus(runtimeCfg, now),
       systemBanner: {
         maintenanceMode: Boolean(runtimeCfg.maintenanceMode),
         maintenanceMessage: runtimeCfg.maintenanceMessage || '',

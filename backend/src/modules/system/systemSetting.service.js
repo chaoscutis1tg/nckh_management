@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { env } from '../../config/env.js';
+import { evaluateProposalWindowStatus } from './proposalIntelligence.service.js';
 import { SystemSetting } from './systemSetting.model.js';
 
 export const MASKED_SECRET_PLACEHOLDER = '••••••••';
@@ -28,6 +29,13 @@ const DEFAULT_RUNTIME_SETTINGS = {
   maxUploadMb: Number(env.maxUploadMb) || 25,
   backupCronEnabled: env.backupCronEnabled,
   backupMaxFiles: Number(env.backupMaxFiles) || 5,
+  proposalWindowEnabled: true,
+  proposalWindowName: 'Đợt 1 – Tiếp nhận Đề xuất Đề tài NCKH Năm học 2026–2027',
+  proposalOpenAt: null,
+  proposalDeadlineAt: null,
+  proposalAllowLateSubmission: false,
+  proposalClosedNote:
+    'Đợt tiếp nhận thuyết minh đề xuất trực tuyến hiện đã khép lại. Vui lòng liên hệ Phòng QLKH&XB nếu cần hỗ trợ ngoại lệ.',
   smtpHost: env.smtpHost || '',
   smtpPort: Number(env.smtpPort) || 587,
   smtpSecure: Boolean(env.smtpSecure),
@@ -107,6 +115,7 @@ export async function getPublicSettingsView() {
     announcementVariant: s.announcementVariant || 'info',
     deadlineWarningDays: Number(s.deadlineWarningDays) || 30,
     maxUploadMb: Number(s.maxUploadMb) || 25,
+    proposalWindow: evaluateProposalWindowStatus(s),
   };
 }
 

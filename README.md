@@ -1,55 +1,72 @@
-# Hệ thống Quản lý NCKH – Trường Đại học Victoria Hòa Bình (VHB)
+# Phần mềm Quản lý Nghiên cứu Khoa học & Xuất bản – Trường Đại học Victoria Hòa Bình (VHB)
 
-Hệ thống lưu trữ tập trung, tra cứu, quản lý minh chứng, quy đổi điểm/giờ và xuất báo cáo Khoa học Công nghệ cho **Phòng Quản lý Khoa học và Xuất bản (QLKH&XB)**.
+Hệ thống quản lý tập trung toàn diện hoạt động Khoa học, Công nghệ, Đổi mới Sáng tạo và Xuất bản cho **Phòng Quản lý Khoa học và Xuất bản (QLKH&XB) – Trường Đại học Victoria Hòa Bình**, vận hành gộp trên một cổng duy nhất (**`http://localhost:3005`**) với giao diện Sáng / Tối đồng bộ và tối ưu đa thiết bị (Điện thoại, Máy tính bảng, Laptop 100%–150% scale, Màn hình lớn).
 
-## Cấu trúc dự án
+---
+
+## 1. Các Nhóm Tính năng Nổi bật
+
+- **Quản trị & Xác thực Đa Định danh (`M01`)**:
+  - Tự động khởi tạo **02 tài khoản Quản trị viên mặc định** (`admin` & `subadmin`) khi CSDL chưa có Admin.
+  - Đăng nhập linh hoạt bằng **Tên đăng nhập, Email, Mã Giảng viên hoặc Mã Sinh viên** + **Quên mật khẩu qua mã OTP Email 6 chữ số**.
+  - Phân quyền RBAC chặt chẽ cho **5 vai trò** (`Quản trị viên`, `Chuyên viên QLKH&XB`, `Lãnh đạo Khoa/Viện`, `Giảng viên`, `Sinh viên`), thu hồi phiên JWT tức thì (`sessionVersion`) và cấp phát tài khoản hàng loạt từ hồ sơ nhân sự.
+  - **Cấu hình Hệ thống Động lưu trong CSDL** & **Giám sát Sức khỏe Hệ thống (`Health Monitor`)** thời gian thực.
+- **Vòng đời Nghiệp vụ Khép kín trên 11 Phân hệ (`M01` – `M11`)**:
+  - **Đề tài Giảng viên (`M04`) & NCKH/Khởi nghiệp Sinh viên (`M05`)**: Hợp nhất gọn trên thanh điều hướng kèm luồng đăng ký thuyết minh 3 cấp, vốn đối ứng, hợp đồng KH&CN, gia hạn tiến độ (`<= 02` lần), hội đồng chấm điểm chi tiết và tự khóa bảo toàn sau quyết toán 100%.
+  - **Duyệt chi phí & Giải ngân đối soát 2 phía**: Lập đơn theo đợt → Phê duyệt → Chuyển tiền (Phía 1) → Chủ nhiệm / Sinh viên xác nhận thực nhận (Phía 2).
+  - **Công bố khoa học (`M06`), Tài liệu giảng dạy & Sách (`M07`), Sở hữu trí tuệ & Sự kiện (`M08`), Nhóm nghiên cứu (`M09`), Văn bản quản lý 4 cấp (`M10`), Quy đổi giờ chuẩn NCKH & Báo cáo hành chính NĐ 30/2020/NĐ-CP (`M11`)**.
+- **Trí tuệ Hỗ trợ Đề xuất & Cổng Xác thực Văn bằng Điện tử**:
+  - **Cổng Tra cứu & Xác thực Mã QR Công khai (`/xac-thuc` & `/xac-thuc/:code`)**: Quét Mã QR bằng camera điện thoại trên Giấy chứng nhận, Quyết định nghiệm thu, Hợp đồng NCKH hoặc Văn bằng SHTT mở thẳng phiếu chứng thực điện tử chính thức (không cần đăng nhập, tự ẩn 100% kinh phí và dữ liệu cá nhân nhạy cảm theo Nghị định 13/2023/NĐ-CP).
+  - **Tự động Lưu nháp Thuyết minh (`Auto-Save Form Draft`)**: Tự lưu nháp vào trình duyệt theo từng tài khoản khi đang gõ, khôi phục 1 chạm nếu lỡ đóng nhầm tab hoặc máy tính mất nguồn.
+  - **Cảnh báo Sớm Trùng lặp Đề tài 5 Năm (`500ms` Debounce)**: Tự động đối sánh độ tương đồng tên đề tài đang nhập với kho đề tài 5 năm gần nhất của Trường.
+  - **Quản lý Đợt Mở / Đóng Cổng Đăng ký Đề tài theo Thời hạn**: Thiết lập thời điểm mở cổng, hạn chót nhận hồ sơ kèm đồng hồ đếm ngược trên Trang Tổng quan và chế độ cho phép nộp bổ sung có gắn nhãn *Nộp bổ sung sau hạn*.
+- **Tự Phục hồi Sập Server, Hoàn tác `Ctrl + Z` & Sao lưu Tự động 00:00**:
+  - **Process Watchdog Supervisor** (`backend/scripts/supervisor.js`) tự hồi sinh tiến trình máy chủ trong `< 800ms` nếu gặp sự cố bất ngờ; giao diện tự thử lại ngầm cho truy vấn đọc, giữ nguyên 100% biểu mẫu đang nhập khi mất kết nối và tự đồng bộ lại ngay khi máy chủ sống dậy.
+  - **Hoàn tác thông minh (`Ctrl + Z`)**, **Tìm nhanh chức năng (`Ctrl + K`)**, xem trước Đa phương tiện 1 chạm (PDF, Ảnh, Video 16:9, Audio, Google Drive, YouTube) và Cronjob sao lưu CSDL nén Gzip lúc **`00:00` hằng đêm** (xoay vòng giữ 5 bản gần nhất).
+
+---
+
+## 2. Cấu trúc Dự án
 
 ```text
 NCKH_Management/
-├── frontend/          # Giao diện: React 19 + Vite + Tailwind CSS v4 (JavaScript ESM)
-└── backend/           # Ứng dụng: Node.js + Express + Mongoose / MongoDB (JavaScript ESM)
+├── backend/                     # Node.js ESM · Express 4 · Mongoose 9 (API + Static SPA Host + Supervisor)
+│   ├── scripts/                 # supervisor.js (tự phục hồi server) & generateTestcaseExcel.js
+│   ├── src/modules/             # 11 phân hệ nghiệp vụ + verification + proposalIntelligence + backup.cron
+│   └── tests/                   # 45 bài kiểm thử tự động (White-Box, Black-Box API & Core)
+├── frontend/                    # React 19 · Vite 6 · Tailwind CSS v4 · TanStack Query v5 · Zustand
+│   ├── src/components/          # Thư viện UI/Shared dùng chung (DataTable, Pagination, QR, Modals...)
+│   ├── src/features/            # Giao diện các phân hệ nghiệp vụ + Cổng xác thực công khai (/xac-thuc)
+│   └── src/layouts/             # MainLayout, AuthSplitLayout, NotificationCenter, ServerStatusBanner
+├── PROJECT_MINDMAP.md           # Bản đồ kiến trúc & định tuyến tệp toàn hệ thống
+├── PRODUCTION_GUIDE.md          # Hướng dẫn đóng gói & vận hành bản Production (Windows / PM2 / Docker)
+└── Kich_Ban_Kiem_Thu_Toan_Dien_NCKH_VHB.xlsx  # Bộ 95 kịch bản kiểm thử toàn diện (4 Sheets)
 ```
 
-## Yêu cầu môi trường
+---
 
-- **Node.js** >= 20.x
-- **MongoDB** >= 6.0 (khuyến nghị cấu hình Replica Set 1 node để hỗ trợ Transaction)
+## 3. Cài đặt & Vận hành Nhanh (Cổng thống nhất `3005`)
 
-## Hướng dẫn chạy môi trường phát triển (Development)
+### Yêu cầu môi trường
+- **Node.js** `>= 20.0.0`
+- **MongoDB** `>= 6.0` (`mongodb://127.0.0.1:27017/nckh_vhb`)
 
-### 1. Chạy Backend (`http://localhost:5000`)
+### Cài đặt & Khởi chạy Bản Production (Tốc độ cao + Tự phục hồi Supervisor)
+```powershell
+npm run install:all
+npm run prod
+```
+- Truy cập Hệ thống: `http://localhost:3005`
+- Truy cập Cổng Xác thực Mã QR Công khai: `http://localhost:3005/xac-thuc`
 
-```bash
-cd backend
-npm install
+### Chạy Chế độ Phát triển Gộp (Backend API + Vite HMR trên cùng cổng `3005`)
+```powershell
 npm run dev
 ```
 
-- File cấu hình môi trường: `backend/.env` (đã tạo sẵn từ `backend/.env.example`).
-- Endpoint kiểm tra trạng thái: `GET http://localhost:5000/api/health`.
-
-### 2. Chạy Frontend (`http://localhost:5173`)
-
-```bash
-cd frontend
-npm install
-npm run dev
+### Chạy Kiểm thử Tự động Toàn diện (45 bài test White-Box + Black-Box + ESLint)
+```powershell
+npm test
 ```
 
-- Vite đã được cấu hình proxy `/api` và `/uploads` trực tiếp sang `http://localhost:5000`.
-
-## Phân rã phân hệ (Modules M01 – M11)
-
-| Mã | Phân hệ | Đợt |
-|----|---------|-----|
-| M01 | Hệ thống (Đăng nhập, tài khoản, phân quyền, nhật ký) | Đợt 1 |
-| M02 | Danh mục & Đơn vị | Đợt 1 |
-| M03 | Hồ sơ con người (Giảng viên, chuyên gia, sinh viên) | Đợt 1 |
-| M04 | Đề tài & Nhiệm vụ KHCN&ĐMST | Đợt 2 |
-| M05 | NCKH Sinh viên | Đợt 2 |
-| M06 | Công bố khoa học (Tạp chí, kỷ yếu, hội thảo) | Đợt 2 |
-| M07 | Tài liệu giảng dạy (Giáo trình, bài giảng, sách) | Đợt 3 |
-| M08 | Sở hữu trí tuệ & Triển lãm | Đợt 3 |
-| M09 | Nhóm nghiên cứu | Đợt 4 |
-| M10 | Quản lý văn bản | Đợt 4 |
-| M11 | Quy đổi điểm/giờ & Báo cáo thống kê Excel | Đợt 5 |
+*(Xem chi tiết tài khoản mặc định, cấu hình `.env`, PM2 và Docker Compose trong [PRODUCTION_GUIDE.md](./PRODUCTION_GUIDE.md)).*

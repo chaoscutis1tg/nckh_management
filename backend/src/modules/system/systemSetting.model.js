@@ -118,6 +118,35 @@ const systemSettingSchema = new mongoose.Schema(
       default: Number(env.backupMaxFiles) || 5,
     },
 
+    // 4.5. Quản lý Đợt Mở / Đóng Cổng Đăng ký Đề tài Trực tuyến theo Thời hạn
+    proposalWindowEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    proposalWindowName: {
+      type: String,
+      trim: true,
+      default: 'Đợt 1 – Tiếp nhận Đề xuất Đề tài NCKH Năm học 2026–2027',
+    },
+    proposalOpenAt: {
+      type: Date,
+      default: null,
+    },
+    proposalDeadlineAt: {
+      type: Date,
+      default: null,
+    },
+    proposalAllowLateSubmission: {
+      type: Boolean,
+      default: false,
+    },
+    proposalClosedNote: {
+      type: String,
+      trim: true,
+      default:
+        'Đợt tiếp nhận thuyết minh đề xuất trực tuyến hiện đã khép lại. Vui lòng liên hệ Phòng QLKH&XB nếu cần hỗ trợ ngoại lệ.',
+    },
+
     // 5. Cấu hình Máy chủ Email Nhắc việc (SMTP động từ giao diện Admin)
     smtpHost: {
       type: String,

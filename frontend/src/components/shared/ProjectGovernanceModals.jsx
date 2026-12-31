@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Award,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
   FileDown,
   FileSignature,
   Film,
   Handshake,
+  History,
   Layers,
   Lock,
   Printer,
   QrCode,
+  RotateCcw,
   Scale,
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Unlock,
   Users,
   XCircle,
@@ -31,12 +38,21 @@ import { Textarea } from '../ui/Textarea.jsx';
 import { FormEvidenceSection } from './FormEvidenceSection.jsx';
 import { LegalComplianceModal } from './LegalComplianceModal.jsx';
 import { PersonSnapshotPicker } from './PersonSnapshotPicker.jsx';
+import { useDebounce } from '../../hooks/useDebounce.js';
 import { uploadPendingEvidenceFiles } from '../../lib/evidenceUpload.js';
 import {
   formatCurrencyVND,
   formatDateTimeVN,
   formatPersonWithDegree,
 } from '../../lib/formatters.js';
+import httpClient from '../../lib/httpClient.js';
+import {
+  clearProposalDraft,
+  formatRemainingDurationVN,
+  hasMeaningfulDraftContent,
+  loadProposalDraft,
+  saveProposalDraft,
+} from '../../lib/proposalDraftStorage.js';
 import { buildQrSvgMarkup } from '../../lib/qrSvg.js';
 import { useAuthStore } from '../../stores/auth.store.js';
 import { toast } from '../../stores/toast.store.js';
@@ -230,7 +246,12 @@ export function ProposalWorkflowPanel({
                 Luồng Đăng ký &amp; Phê duyệt Đề tài 3 Cấp
               </h4>
             </div>
-            <Badge variant={stMeta.variant}>{stMeta.label}</Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {wf.isLateSubmission && (
+                <Badge variant="warning">Nộp bổ sung sau hạn</Badge>
+              )}
+              <Badge variant={stMeta.variant}>{stMeta.label}</Badge>
+            </div>
           </div>
 
           {/* Tiến trình 3 bước trực quan */}
@@ -475,6 +496,32 @@ export function OnlineProposalModal({
   const [acceptedLegal, setAcceptedLegal] = useState(true);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [restorableDraft, setRestorableDraft] = useState(null);
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState(null);
+
+  const isStaffOrAdmin = user?.role === 'admin' || user?.role === 'staff';
+  const debouncedTitleVi = useDebounce(titleVi, 500);
+
+  const publicCfgQuery = useQuery({
+    queryKey: ['public-config'],
+    queryFn: () => httpClient.get('/public-config'),
+    enabled: open,
+    staleTime: 30_000,
+  });
+  const proposalWindow = publicCfgQuery.data?.data?.proposalWindow || null;
+  const isWindowBlockedForUser =
+    Boolean(proposalWindow) && !proposalWindow.canSubmit && !isStaffOrAdmin;
+
+  const similarityQuery = useQuery({
+    queryKey: ['proposal-similarity', debouncedTitleVi.trim()],
+    queryFn: () =>
+      httpClient.get('/proposals/check-similarity', {
+        params: { title: debouncedTitleVi.trim() },
+      }),
+    enabled: open && debouncedTitleVi.trim().length >= 8,
+    staleTime: 20_000,
+  });
+  const similarMatches = similarityQuery.data?.data?.matches || [];
 
   useEffect(() => {
     if (!open) return;
@@ -500,6 +547,11 @@ export function OnlineProposalModal({
     setSummary('');
     setKeywords('');
     setPendingFiles([]);
+    setLastAutoSavedAt(null);
+
+    // Kiểm tra bản nháp đang viết dở đã lưu tự động trong trình duyệt của tài khoản hiện tại
+    const savedDraft = loadProposalDraft(refModule, user?._id);
+    setRestorableDraft(savedDraft);
 
     // Ưu tiên lấy đúng hồ sơ học thuật thật trong M03 (user.person) thay vì nhãn tài khoản hệ thống (VD: "Trưởng Khoa...")
     const linkedPerson = user?.person || null;
@@ -555,7 +607,7 @@ export function OnlineProposalModal({
     } else {
       setMembers([]);
     }
-  }, [open, isM05, user, fieldOptions]);
+  }, [open, isM05, refModule, user, fieldOptions]);
 
   const toggleProposalResearchType = (val) => {
     setResearchTypes((prev) => {
@@ -584,6 +636,123 @@ export function OnlineProposalModal({
     if (guide) {
       setProposedBudget(guide.defaultBudget);
     }
+  };
+
+  // Tự động lưu nháp sau 600ms ngừng gõ khi người dùng đã nhập nội dung có ý nghĩa (chống mất bài khi tắt nhầm tab / sập nguồn)
+  useEffect(() => {
+    if (!open) return undefined;
+    const draftFields = {
+      titleVi,
+      titleEn,
+      subType,
+      level,
+      field,
+      researchTypes,
+      academicYear,
+      durationMonths,
+      proposedBudget,
+      counterpartBudget,
+      counterpartSource,
+      partnerName,
+      urgencyAndOverview,
+      methodology,
+      scientificOut,
+      trainingOut,
+      applicationOut,
+      members,
+      supervisors,
+      summary,
+      keywords,
+      pendingFiles,
+    };
+    if (!hasMeaningfulDraftContent(draftFields)) return undefined;
+
+    const timer = setTimeout(() => {
+      const saved = saveProposalDraft(refModule, user?._id, draftFields);
+      if (saved) {
+        setLastAutoSavedAt(saved.savedAt);
+        setRestorableDraft(null);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    open,
+    refModule,
+    user?._id,
+    titleVi,
+    titleEn,
+    subType,
+    level,
+    field,
+    researchTypes,
+    academicYear,
+    durationMonths,
+    proposedBudget,
+    counterpartBudget,
+    counterpartSource,
+    partnerName,
+    urgencyAndOverview,
+    methodology,
+    scientificOut,
+    trainingOut,
+    applicationOut,
+    members,
+    supervisors,
+    summary,
+    keywords,
+    pendingFiles,
+  ]);
+
+  const handleRestoreDraft = () => {
+    if (!restorableDraft) return;
+    setTitleVi(restorableDraft.titleVi || '');
+    setTitleEn(restorableDraft.titleEn || '');
+    if (restorableDraft.subType) setSubType(restorableDraft.subType);
+    if (restorableDraft.level) setLevel(restorableDraft.level);
+    if (restorableDraft.field) setField(restorableDraft.field);
+    if (Array.isArray(restorableDraft.researchTypes) && restorableDraft.researchTypes.length > 0) {
+      setResearchTypes(restorableDraft.researchTypes);
+    }
+    if (restorableDraft.academicYear) setAcademicYear(restorableDraft.academicYear);
+    if (restorableDraft.durationMonths) setDurationMonths(restorableDraft.durationMonths);
+    if (restorableDraft.proposedBudget !== undefined) setProposedBudget(restorableDraft.proposedBudget);
+    if (restorableDraft.counterpartBudget !== undefined) {
+      setCounterpartBudget(restorableDraft.counterpartBudget);
+    }
+    setCounterpartSource(restorableDraft.counterpartSource || '');
+    setPartnerName(restorableDraft.partnerName || '');
+    setUrgencyAndOverview(restorableDraft.urgencyAndOverview || '');
+    setMethodology(restorableDraft.methodology || '');
+    setScientificOut(restorableDraft.scientificOut || '');
+    setTrainingOut(restorableDraft.trainingOut || '');
+    setApplicationOut(restorableDraft.applicationOut || '');
+    if (Array.isArray(restorableDraft.members) && restorableDraft.members.length > 0) {
+      setMembers(restorableDraft.members);
+    }
+    if (Array.isArray(restorableDraft.supervisors) && restorableDraft.supervisors.length > 0) {
+      setSupervisors(restorableDraft.supervisors);
+    }
+    setSummary(restorableDraft.summary || '');
+    setKeywords(restorableDraft.keywords || '');
+    if (Array.isArray(restorableDraft.savedCloudLinks) && restorableDraft.savedCloudLinks.length > 0) {
+      setPendingFiles(restorableDraft.savedCloudLinks);
+    }
+    setLastAutoSavedAt(restorableDraft.savedAt || new Date().toISOString());
+    if (restorableDraft.droppedLocalFileCount > 0) {
+      toast.info(
+        'Đã khôi phục nội dung thuyết minh & link đám mây. Vui lòng chọn lại tệp đính kèm từ ổ cứng nếu cần.'
+      );
+    } else {
+      toast.success('Đã khôi phục toàn bộ bản nháp thuyết minh đang viết dở.');
+    }
+    setRestorableDraft(null);
+  };
+
+  const handleDiscardDraft = () => {
+    clearProposalDraft(refModule, user?._id);
+    setRestorableDraft(null);
+    setLastAutoSavedAt(null);
+    toast.info('Đã xóa bản nháp cũ để bắt đầu viết đề xuất mới.');
   };
 
   // Tính % độ hoàn thiện hồ sơ đề xuất theo thời gian thực để hướng dẫn thông minh
@@ -642,6 +811,12 @@ export function OnlineProposalModal({
 
   const handleSend = async (e) => {
     e?.preventDefault();
+    if (isWindowBlockedForUser) {
+      toast.error(
+        proposalWindow?.message || 'Cổng tiếp nhận đề xuất trực tuyến hiện đang tạm đóng.'
+      );
+      return;
+    }
     if (titleVi.trim().length < 5) {
       setActiveStep((prev) => (prev === 'all' ? 'all' : 'general'));
       toast.warning('Vui lòng nhập tên đề tài đề xuất (tối thiểu 5 ký tự).');
@@ -724,6 +899,9 @@ export function OnlineProposalModal({
       if (res?.data?._id && pendingFiles.length > 0) {
         await uploadPendingEvidenceFiles(refModule, res.data._id, pendingFiles);
       }
+      clearProposalDraft(refModule, user?._id);
+      setLastAutoSavedAt(null);
+      setRestorableDraft(null);
       toast.success(res?.message || 'Đã gửi đề xuất đề tài trực tuyến thành công!');
       onClose?.();
     } catch (err) {
@@ -781,18 +959,98 @@ export function OnlineProposalModal({
             <Button variant="outline" size="sm" onClick={onClose}>
               Hủy
             </Button>
-            <Button size="sm" leftIcon={Send} loading={submitting} onClick={handleSend}>
-              Gửi Thuyết minh lên Trưởng khoa sơ duyệt
+            <Button
+              size="sm"
+              leftIcon={Send}
+              loading={submitting}
+              disabled={isWindowBlockedForUser}
+              onClick={handleSend}
+            >
+              {isWindowBlockedForUser
+                ? 'Đã đóng cổng nhận đề xuất'
+                : 'Gửi Thuyết minh lên Trưởng khoa sơ duyệt'}
             </Button>
           </div>
         </div>
       }
     >
       <form onSubmit={handleSend} className="space-y-4">
+        {/* DẢI TRẠNG THÁI ĐỢT MỞ / ĐÓNG CỔNG NHẬN HỒ SƠ THEO THỜI HẠN */}
+        {proposalWindow && (
+          <div
+            className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+              !proposalWindow.canSubmit
+                ? 'bg-rose-50/80 border-rose-200 text-rose-900 dark:bg-rose-500/12 dark:border-rose-400/35 dark:text-rose-200'
+                : proposalWindow.isLate
+                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-500/12 dark:border-amber-400/35 dark:text-amber-200'
+                  : 'bg-emerald-50/75 border-emerald-200 text-emerald-950 dark:bg-emerald-500/12 dark:border-emerald-400/30 dark:text-emerald-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <CalendarClock className="w-4 h-4 shrink-0" />
+              <div className="min-w-0">
+                <span className="font-bold">{proposalWindow.windowName}: </span>
+                <span>{proposalWindow.message}</span>
+                {!proposalWindow.canSubmit && isStaffOrAdmin && (
+                  <span className="ml-1.5 font-semibold text-primary">
+                    (Quyền Quản lý: Vẫn cho phép tạo hồ sơ ngoại lệ)
+                  </span>
+                )}
+              </div>
+            </div>
+            {proposalWindow.canSubmit && proposalWindow.remainingMs !== null && (
+              <Badge variant={proposalWindow.isLate ? 'warning' : 'success'}>
+                {proposalWindow.isLate
+                  ? 'Nộp bổ sung sau hạn'
+                  : formatRemainingDurationVN(proposalWindow.remainingMs)}
+              </Badge>
+            )}
+          </div>
+        )}
+
+        {/* HỘP KHÔI PHỤC BẢN NHÁP TỰ ĐỘNG KHI LỠ TẮT TAB / MẤT NGUỒN */}
+        {restorableDraft && (
+          <div className="p-3 rounded-2xl border border-amber-300 dark:border-amber-400/35 bg-amber-50/85 dark:bg-amber-500/12 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <History className="w-4 h-4 text-amber-700 dark:text-amber-300 mt-0.5 shrink-0" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-bold text-heading">
+                  Phát hiện bản nháp thuyết minh đang viết dở (lưu lúc{' '}
+                  {formatDateTimeVN(restorableDraft.savedAt)})
+                </p>
+                <p className="text-muted-foreground truncate">
+                  {restorableDraft.titleVi
+                    ? `Tên đề tài nháp: “${restorableDraft.titleVi}”`
+                    : 'Đã lưu nội dung mục tiêu & thông tin kê khai trước đó'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                leftIcon={Trash2}
+                onClick={handleDiscardDraft}
+              >
+                Xóa nháp
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                leftIcon={RotateCcw}
+                onClick={handleRestoreDraft}
+              >
+                Khôi phục bản nháp
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* THANH ĐỘ HOÀN THIỆN THÔNG MINH & ĐIỀU HƯỚNG 3 BƯỚC + ĐA PHƯƠNG TIỆN */}
         <div className="p-3 rounded-2xl border border-primary/20 bg-surface-subtle/85 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="w-4 h-4 text-primary shrink-0" />
               <span className="text-xs font-bold text-heading">
                 Độ hoàn thiện hồ sơ đề xuất:{' '}
@@ -801,6 +1059,14 @@ export function OnlineProposalModal({
               <span className="text-[11px] text-muted-foreground hidden sm:inline">
                 · Đơn vị sơ duyệt: <strong className="text-foreground">{user?.unit?.name || 'Khoa chuyên môn'}</strong>
               </span>
+              {lastAutoSavedAt && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-[10.5px] font-semibold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>
+                    Đã tự lưu nháp {new Date(lastAutoSavedAt).toLocaleTimeString('vi-VN')}
+                  </span>
+                </span>
+              )}
             </div>
 
             <button
@@ -1019,6 +1285,47 @@ export function OnlineProposalModal({
               onChange={(e) => setTitleVi(e.target.value)}
               placeholder="Nhập đầy đủ tên đề tài nghiên cứu theo chuẩn văn phong khoa học..."
             />
+
+            {/* CẢNH BÁO TRÙNG LẶP ĐỀ TÀI TRONG KHO DỮ LIỆU 5 NĂM GẦN NHẤT (DEBOUNCE 500MS) */}
+            {similarMatches.length > 0 && (
+              <div
+                role="status"
+                className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50/75 dark:bg-amber-500/12 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                    <span>
+                      Đối sánh kho đề tài 5 năm VHB: Phát hiện {similarMatches.length} đề tài có tên / hướng nghiên cứu tương đồng
+                    </span>
+                  </p>
+                  <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80 hidden sm:inline">
+                    Vui lòng nêu rõ điểm mới trong thuyết minh
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {similarMatches.map((m) => (
+                    <div
+                      key={`${m.groupLabel}-${m.code}`}
+                      className="p-2.5 rounded-lg bg-card border border-border flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-semibold text-heading leading-snug">
+                          <span className="font-mono text-primary mr-1.5">{m.code}</span>
+                          {m.titleVi}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {m.groupLabel} · Năm học: <strong>{m.academicYear}</strong> · {m.unitName} · Chủ nhiệm: <strong>{m.leaderName}</strong> ({m.statusLabel})
+                        </p>
+                      </div>
+                      <Badge variant={m.severity === 'high' ? 'danger' : 'warning'}>
+                        {m.similarityPct}% tương đồng
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Input
@@ -1292,8 +1599,8 @@ export function CertificateAndDecisionModal({
     record.proposalWorkflow?.officialDecisionNo ||
     `${record.code}/QĐ-VHB-QLKH`;
 
-  const verifyUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://nckh.vhb.edu.vn'}/${isM05 ? 'nckh-sinh-vien' : 'de-tai'}?q=${encodeURIComponent(record.code)}`;
-  const qrPayload = `VHB-VERIFY|${record.code}|QD:${decisionNo}|KQ:${gradeText}|URL:${verifyUrl}`;
+  const verifyUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://nckh.vhb.edu.vn'}/xac-thuc/${encodeURIComponent(record.code)}`;
+  const qrPayload = verifyUrl;
   const qrSvg = buildQrSvgMarkup(qrPayload, 108);
 
   const now = new Date();
@@ -1556,6 +1863,14 @@ export function CertificateAndDecisionModal({
         <>
           <Button variant="outline" size="sm" onClick={onClose}>
             Đóng
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={ExternalLink}
+            onClick={() => window.open(`/xac-thuc/${encodeURIComponent(record.code)}`, '_blank')}
+          >
+            Mở Cổng Xác thực QR
           </Button>
           <Button variant="secondary" size="sm" leftIcon={FileDown} onClick={handleDownloadWord}>
             Tải bản Word (.doc)

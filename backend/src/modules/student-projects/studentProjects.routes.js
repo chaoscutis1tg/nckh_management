@@ -34,6 +34,8 @@ import { Unit } from '../catalogs/unit.model.js';
 import { attachMediaSummaryToRecords } from '../attachments/mediaSummary.service.js';
 import { syncProjectDisbursementSummary } from '../disbursements/disbursement.service.js';
 import { recordAudit } from '../system/auditLog.service.js';
+import { assertProposalWindowOpenForUser } from '../system/proposalIntelligence.service.js';
+import { getRuntimeSettings } from '../system/systemSetting.service.js';
 import {
   EXTERNAL_AWARD_LEVELS,
   SCHOOL_AWARD_LEVELS,
@@ -507,6 +509,9 @@ router.post(
   requireAuth,
   validate({ body: onlineProposeStudentProjectSchema }),
   asyncHandler(async (req, res) => {
+    const runtimeCfg = await getRuntimeSettings();
+    const windowCheck = assertProposalWindowOpenForUser(runtimeCfg, req.user);
+
     const isScopedUser = [ROLES.STUDENT, ROLES.LECTURER, ROLES.FACULTY_LEADER].includes(req.user.role);
     const targetUnitId = isScopedUser ? req.user.unitId : req.body.unitId || req.user.unitId || null;
     if (!targetUnitId) {
@@ -574,6 +579,8 @@ router.post(
           submittedBy: req.user.sub,
           submittedByName: req.user.fullName || req.user.username,
           submittedAt: new Date(),
+          batchName: windowCheck.windowName || '',
+          isLateSubmission: Boolean(windowCheck.isLate),
         },
       },
       req.user.sub

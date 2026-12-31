@@ -36,6 +36,8 @@ import { attachMediaSummaryToRecords } from '../attachments/mediaSummary.service
 import { syncProjectDisbursementSummary } from '../disbursements/disbursement.service.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
+import { assertProposalWindowOpenForUser } from '../system/proposalIntelligence.service.js';
+import { getRuntimeSettings } from '../system/systemSetting.service.js';
 import { Project, PROJECT_CATEGORIES, RESEARCH_TYPES } from './project.model.js';
 
 const router = Router();
@@ -811,6 +813,9 @@ router.post(
   requireRole(ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER, ROLES.LECTURER),
   validate({ body: onlineProposeProjectSchema }),
   asyncHandler(async (req, res) => {
+    const runtimeCfg = await getRuntimeSettings();
+    const windowCheck = assertProposalWindowOpenForUser(runtimeCfg, req.user);
+
     const isScopedUser = [ROLES.LECTURER, ROLES.FACULTY_LEADER].includes(req.user.role);
     const targetUnitId = isScopedUser ? req.user.unitId : req.body.unitId || req.user.unitId || null;
     if (!targetUnitId) {
@@ -870,6 +875,8 @@ router.post(
           submittedBy: req.user.sub,
           submittedByName: req.user.fullName || req.user.username,
           submittedAt: new Date(),
+          batchName: windowCheck.windowName || '',
+          isLateSubmission: Boolean(windowCheck.isLate),
         },
       },
       req.user.sub

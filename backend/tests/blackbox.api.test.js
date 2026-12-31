@@ -2126,3 +2126,132 @@ test('[Black-Box 16] Kiểm thử Vòng đời Toàn diện các Phân hệ Nghi
     }
   }
 });
+
+test('[Black-Box 17] Cổng Xác thực Mã QR Công khai (/api/public-verify), Cảnh báo Trùng Đề tài 5 năm & Đợt Mở/Đóng Cổng Đăng ký theo Thời hạn', async () => {
+  // 1. Tra cứu & Xác thực Mã QR Công khai (KHÔNG gửi Cookie đăng nhập):
+  // Đối chiếu được Đề tài GV, Đề tài SV, Học liệu/Sách & Văn bằng SHTT nhưng ẩn tuyệt đối kinh phí & thông tin cá nhân nhạy cảm (NĐ 13/2023/NĐ-CP)
+  const projList = await apiCall('/api/projects?page=1&limit=5', { role: 'admin' });
+  const sampleProj = projList.json.data[0];
+  assert.ok(sampleProj);
+
+  const verifyProj = await apiCall(`/api/public-verify/${encodeURIComponent(sampleProj.code)}`);
+  assert.equal(verifyProj.status, 200);
+  assert.equal(verifyProj.json.data.found, true);
+  assert.equal(verifyProj.json.data.code, sampleProj.code);
+  assert.equal(verifyProj.json.data.budget, undefined, 'Tuyệt đối không lộ kinh phí trên cổng công khai');
+  assert.equal(verifyProj.json.data.disbursedAmount, undefined);
+  assert.equal(verifyProj.json.data.email, undefined);
+
+  // Hỗ trợ cả khi máy quét cũ gửi chuỗi VHB-VERIFY|CODE|...
+  const verifyLegacyQr = await apiCall(
+    `/api/public-verify/${encodeURIComponent(`VHB-VERIFY|${sampleProj.code}|QD:123`)}`
+  );
+  assert.equal(verifyLegacyQr.status, 200);
+  assert.equal(verifyLegacyQr.json.data.code, sampleProj.code);
+
+  // Xác thực Sách chuyên khảo và Văn bằng SHTT vừa cấp ở Black-Box 16
+  const verifyBook = await apiCall('/api/public-verify/CK-CNTT-2026-950');
+  assert.equal(verifyBook.status, 200);
+  assert.equal(verifyBook.json.data.categoryKey, 'teaching_material');
+
+  const verifyIpByCert = await apiCall('/api/public-verify/VN-2-0056789');
+  assert.equal(verifyIpByCert.status, 200);
+  assert.equal(verifyIpByCert.json.data.categoryKey, 'ip_asset');
+  assert.equal(verifyIpByCert.json.data.isOfficiallyVerified, true);
+
+  // Mã giả mạo / không tồn tại -> 404 RECORD_NOT_FOUND
+  const verifyFake = await apiCall('/api/public-verify/MA-GIA-MAO-999999');
+  assert.equal(verifyFake.status, 404);
+  assert.equal(verifyFake.json.code, 'RECORD_NOT_FOUND');
+
+  // 2. Cảnh báo sớm Trùng lặp Đề tài trong Kho 5 năm gần nhất
+  const simRes = await apiCall(
+    `/api/proposals/check-similarity?title=${encodeURIComponent(sampleProj.titleVi)}`,
+    { role: 'lecturer' }
+  );
+  assert.equal(simRes.status, 200);
+  assert.ok(simRes.json.data.matches.length > 0, 'Phải phát hiện đề tài trùng lặp trong kho 5 năm');
+  assert.equal(simRes.json.data.hasHighSimilarity, true);
+  assert.ok(simRes.json.data.matches[0].similarityPct >= 80);
+
+  // 3. Quản lý Đợt Mở / Đóng Cổng Đăng ký Đề tài Trực tuyến theo Thời hạn
+  try {
+    // 3a. Admin khóa cổng nhận đề xuất -> Giảng viên & Sinh viên bị chặn 403
+    const closeWindowRes = await apiCall('/api/system/settings', {
+      method: 'PUT',
+      role: 'admin',
+      body: {
+        proposalWindowEnabled: false,
+        proposalWindowName: 'Đợt 1 – Kiểm thử Đóng cổng nhận hồ sơ',
+        proposalClosedNote: 'Đã hết thời gian nhận hồ sơ đợt 1.',
+      },
+    });
+    assert.equal(closeWindowRes.status, 200);
+
+    const blockedLecturerProposal = await apiCall('/api/projects/propose', {
+      method: 'POST',
+      role: 'lecturer',
+      body: {
+        recordCategory: 'de_tai',
+        level: 'Cấp Trường',
+        titleVi: 'Đề tài thử gửi khi cổng đăng ký đã đóng',
+        summary: 'Kiểm thử hệ thống chặn nộp thuyết minh ngoài đợt mở cổng.',
+      },
+    });
+    assert.equal(blockedLecturerProposal.status, 403);
+
+    const blockedStudentProposal = await apiCall('/api/student-projects/propose', {
+      method: 'POST',
+      role: 'student',
+      body: {
+        projectType: 'de_tai_nckh',
+        titleVi: 'Đề tài SV thử gửi khi cổng đăng ký đã đóng',
+        summary: 'Kiểm thử hệ thống chặn sinh viên nộp đề xuất ngoài đợt mở cổng.',
+      },
+    });
+    assert.equal(blockedStudentProposal.status, 403);
+
+    // 3b. Admin bật chế độ cho phép nộp bổ sung sau hạn chót (proposalAllowLateSubmission = true) -> Nộp thành công & tự gắn cờ isLateSubmission = true
+    const graceWindowRes = await apiCall('/api/system/settings', {
+      method: 'PUT',
+      role: 'admin',
+      body: {
+        proposalWindowEnabled: true,
+        proposalWindowName: 'Đợt 1 – Gia hạn nộp bổ sung',
+        proposalDeadlineAt: '2024-01-01T00:00:00.000Z',
+        proposalAllowLateSubmission: true,
+      },
+    });
+    assert.equal(graceWindowRes.status, 200);
+
+    const lateProposalRes = await apiCall('/api/projects/propose', {
+      method: 'POST',
+      role: 'lecturer',
+      body: {
+        recordCategory: 'de_tai',
+        level: 'Cấp Khoa',
+        titleVi: 'Đề tài nộp bổ sung trong thời gian gia hạn có gắn nhãn nộp muộn',
+        summary: 'Kiểm thử ghi nhận tự động cờ isLateSubmission trên hồ sơ đề xuất.',
+      },
+    });
+    assert.equal(lateProposalRes.status, 201);
+    assert.equal(lateProposalRes.json.data.proposalWorkflow.isLateSubmission, true);
+    assert.equal(
+      lateProposalRes.json.data.proposalWorkflow.batchName,
+      'Đợt 1 – Gia hạn nộp bổ sung'
+    );
+  } finally {
+    // Mở lại cổng nhận đề xuất bình thường
+    await apiCall('/api/system/settings', {
+      method: 'PUT',
+      role: 'admin',
+      body: {
+        proposalWindowEnabled: true,
+        proposalWindowName: 'Đợt 1 – Tiếp nhận Đề xuất Đề tài NCKH Năm học 2026–2027',
+        proposalOpenAt: null,
+        proposalDeadlineAt: null,
+        proposalAllowLateSubmission: false,
+      },
+    });
+  }
+});

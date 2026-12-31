@@ -66,6 +66,18 @@ import {
   generateQrMatrix,
 } from '../../frontend/src/lib/qrSvg.js';
 import { parseMutationForUndo } from '../../frontend/src/stores/undo.store.js';
+import {
+  assertProposalWindowOpenForUser,
+  computeTopicSimilarity,
+  evaluateProposalWindowStatus,
+} from '../src/modules/system/proposalIntelligence.service.js';
+import {
+  clearProposalDraft,
+  formatRemainingDurationVN,
+  hasMeaningfulDraftContent,
+  loadProposalDraft,
+  saveProposalDraft,
+} from '../../frontend/src/lib/proposalDraftStorage.js';
 
 // ==================== KIỂM THỬ HỘP TRẮNG (WHITE-BOX TESTING) ====================
 
@@ -817,4 +829,104 @@ test('[White-Box 13] Full Lifecycle State Machine Across M07 (Học liệu/Sách
     }),
     true
   );
+});
+
+test('[White-Box 14] Proposal Intelligence (5-Year Topic Similarity & Submission Window) + Auto-Save Draft Storage', () => {
+  // 1. Thuật toán so khớp độ tương đồng tên đề tài tiếng Việt không dấu (bỏ từ nối phổ thông)
+  const exactScore = computeTopicSimilarity(
+    'Nghiên cứu ứng dụng AI dự báo vi khí hậu nhà màng thông minh',
+    'Nghiên cứu ứng dụng AI dự báo vi khí hậu nhà màng thông minh'
+  );
+  assert.equal(exactScore, 100);
+
+  const highSimScore = computeTopicSimilarity(
+    'Xây dựng giải pháp AI và IoT dự báo vi khí hậu nhà màng nông nghiệp Hòa Bình',
+    'Nghiên cứu nền tảng IoT & AI dự báo vi khí hậu nhà màng nông nghiệp công nghệ cao Hòa Bình'
+  );
+  assert.ok(highSimScore >= 65, `Kỳ vọng độ tương đồng cao >= 65%, thực tế: ${highSimScore}%`);
+
+  const unrelatedScore = computeTopicSimilarity(
+    'Phát triển du lịch cộng đồng gắn với văn hóa Mường tại Hòa Bình',
+    'Thiết kế vi mạch điều khiển động cơ xe điện không chổi than'
+  );
+  assert.ok(unrelatedScore < 25);
+
+  // 2. Máy trạng thái Đợt Mở / Đóng Cổng Đăng ký Đề tài theo Thời hạn
+  const refNow = new Date('2026-10-10T08:00:00.000Z');
+  const closedCfg = { proposalWindowEnabled: false, proposalWindowName: 'Đợt 1' };
+  assert.equal(evaluateProposalWindowStatus(closedCfg, refNow).canSubmit, false);
+  assert.throws(
+    () => assertProposalWindowOpenForUser(closedCfg, { role: 'lecturer' }, refNow),
+    (e) => e.statusCode === 403
+  );
+  // Admin / Staff vẫn được phép tạo hồ sơ hỗ trợ ngoại lệ
+  assert.doesNotThrow(() =>
+    assertProposalWindowOpenForUser(closedCfg, { role: 'admin' }, refNow)
+  );
+
+  // Chưa tới ngày mở cổng -> upcoming (canSubmit = false)
+  const upcomingCfg = {
+    proposalWindowEnabled: true,
+    proposalOpenAt: '2026-10-20T00:00:00.000Z',
+  };
+  const upcomingSt = evaluateProposalWindowStatus(upcomingCfg, refNow);
+  assert.equal(upcomingSt.state, 'upcoming');
+  assert.equal(upcomingSt.canSubmit, false);
+
+  // Quá hạn chót: tắt nộp muộn -> closed; bật nộp muộn -> grace_late (isLate = true)
+  const expiredHard = {
+    proposalWindowEnabled: true,
+    proposalDeadlineAt: '2026-10-01T00:00:00.000Z',
+    proposalAllowLateSubmission: false,
+  };
+  assert.equal(evaluateProposalWindowStatus(expiredHard, refNow).canSubmit, false);
+
+  const expiredGrace = {
+    proposalWindowEnabled: true,
+    proposalDeadlineAt: '2026-10-01T00:00:00.000Z',
+    proposalAllowLateSubmission: true,
+  };
+  const graceSt = evaluateProposalWindowStatus(expiredGrace, refNow);
+  assert.equal(graceSt.state, 'grace_late');
+  assert.equal(graceSt.canSubmit, true);
+  assert.equal(graceSt.isLate, true);
+
+  // 3. Lưu nháp tự động biểu mẫu đề xuất (tách theo User & Module, giữ Link Cloud và đếm tệp cục bộ cần chọn lại)
+  const memMap = new Map();
+  const mockStorage = {
+    getItem: (k) => (memMap.has(k) ? memMap.get(k) : null),
+    setItem: (k, v) => memMap.set(k, v),
+    removeItem: (k) => memMap.delete(k),
+  };
+
+  assert.equal(hasMeaningfulDraftContent({ titleVi: '  ', summary: '' }), false);
+  assert.equal(saveProposalDraft('M04', 'u1', { titleVi: '' }, mockStorage), null);
+
+  const saved = saveProposalDraft(
+    'M04',
+    'u1',
+    {
+      titleVi: 'Đề tài nháp đang viết dở khi mất điện',
+      summary: 'Mục tiêu nghiên cứu tự động hóa kiểm định.',
+      pendingFiles: [
+        { sourceType: 'link', url: 'https://drive.google.com/file/d/1Draft/view', title: 'Thuyết minh Drive' },
+        { sourceType: 'local', name: 'local-video.mp4' },
+      ],
+    },
+    mockStorage
+  );
+  assert.ok(saved);
+  assert.equal(saved.savedCloudLinks.length, 1);
+  assert.equal(saved.droppedLocalFileCount, 1);
+
+  // Cô lập theo userId: u2 không thấy bản nháp của u1
+  assert.equal(loadProposalDraft('M04', 'u2', mockStorage), null);
+  const loadedU1 = loadProposalDraft('M04', 'u1', mockStorage);
+  assert.equal(loadedU1.titleVi, 'Đề tài nháp đang viết dở khi mất điện');
+
+  assert.equal(clearProposalDraft('M04', 'u1', mockStorage), true);
+  assert.equal(loadProposalDraft('M04', 'u1', mockStorage), null);
+
+  assert.match(formatRemainingDurationVN(3 * 24 * 3600 * 1000 + 5 * 3600 * 1000), /3 ngày 5 giờ/);
+  assert.match(formatRemainingDurationVN(0), /hết thời hạn/i);
 });
