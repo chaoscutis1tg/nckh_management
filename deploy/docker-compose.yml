@@ -13,8 +13,8 @@ services:
 
   app:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/Dockerfile
     container_name: vhb-iris-app
     restart: unless-stopped
     depends_on:
@@ -40,8 +40,8 @@ services:
       BACKUP_TIMEZONE: Asia/Ho_Chi_Minh
       BACKUP_MAX_FILES: 5
     volumes:
-      - ./backend/uploads:/app/backend/uploads
-      - ./backups:/app/backups
+      - ../backend/uploads:/app/backend/uploads
+      - ../backups:/app/backups
 
 volumes:
   nckh_vhb_mongo_data:

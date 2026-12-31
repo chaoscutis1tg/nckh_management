@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title He Thong Quan Ly NCKH VHB - Production Server
-cd /d "%~dp0"
+title VHB IRIS (vhbiris.io.vn) - Production Server
+cd /d "%~dp0\.."
 
 echo ======================================================================
-echo   HE THONG QUAN LY NCKH - TRUONG DAI HOC VICTORIA HOA BINH (VHB)
+echo   VHB IRIS - TRUONG DAI HOC VICTORIA HOA BINH (https://vhbiris.io.vn)
 echo   Che do van hanh: PRODUCTION (Single-Port Fullstack SPA + API)
 echo ======================================================================
 echo.

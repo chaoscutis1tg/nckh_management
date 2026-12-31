@@ -2,7 +2,7 @@
   "name": "nckh-vhb-platform",
   "version": "1.0.0",
   "private": true,
-  "description": "Phần mềm Quản lý Khoa học, Công nghệ & Xuất bản – Trường Đại học Victoria Hòa Bình (VHB)",
+  "description": "VHB IRIS (vhbiris.io.vn) – Hệ thống Quản lý Khoa học, Công nghệ, Đổi mới Sáng tạo & Xuất bản – Trường Đại học Victoria Hòa Bình",
   "scripts": {
     "install:all": "npm --prefix backend install && npm --prefix frontend install",
     "dev": "npm --prefix backend run dev",
@@ -10,6 +10,9 @@
     "start": "node backend/scripts/supervisor.js",
     "start:direct": "node backend/src/server.js",
     "prod": "npm --prefix frontend run build && node backend/scripts/supervisor.js",
+    "pm2:start": "pm2 start deploy/ecosystem.config.cjs",
+    "docker:up": "docker compose -f deploy/docker-compose.yml up -d --build",
+    "testcases:excel": "node backend/scripts/generateTestcaseExcel.js",
     "seed": "npm --prefix backend run seed",
     "lint": "npm --prefix frontend run lint",
     "test": "npm --prefix backend test && npm --prefix frontend run lint"

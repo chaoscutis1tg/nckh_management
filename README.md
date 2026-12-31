@@ -33,15 +33,23 @@ NCKH_Management/
 ├── backend/                     # Node.js ESM · Express 4 · Mongoose 9 (API + Static SPA Host + Supervisor)
 │   ├── scripts/                 # supervisor.js (tự phục hồi server) & generateTestcaseExcel.js
 │   ├── src/modules/             # 11 phân hệ nghiệp vụ + verification + proposalIntelligence + backup.cron
-│   └── tests/                   # 45 bài kiểm thử tự động (White-Box, Black-Box API & Core)
+│   └── tests/                   # 48 bài kiểm thử tự động (White-Box, Black-Box API & Core)
 ├── frontend/                    # React 19 · Vite 6 · Tailwind CSS v4 · TanStack Query v5 · Zustand
-│   ├── src/components/          # Thư viện UI/Shared dùng chung (DataTable, Pagination, QR, Modals...)
+│   ├── src/components/          # Thư viện UI/Shared dùng chung (DataTable, Pagination, Giấy khen QR, Modals...)
 │   ├── src/features/            # Giao diện các phân hệ nghiệp vụ + Cổng xác thực công khai (/xac-thuc)
 │   └── src/layouts/             # MainLayout, AuthSplitLayout, NotificationCenter, ServerStatusBanner
-├── deploy/                      # Cấu hình Nginx Reverse Proxy + Certbot SSL cho https://vhbiris.io.vn
-├── PROJECT_MINDMAP.md           # Bản đồ kiến trúc & định tuyến tệp toàn hệ thống VHB IRIS
-├── PRODUCTION_GUIDE.md          # Hướng dẫn trỏ DNS vhbiris.io.vn & vận hành Production (Windows / PM2 / Docker)
-└── Kich_Ban_Kiem_Thu_Toan_Dien_NCKH_VHB.xlsx  # Bộ 98 kịch bản kiểm thử toàn diện (4 Sheets)
+├── deploy/                      # Toàn bộ cấu hình triển khai Production cho https://vhbiris.io.vn
+│   ├── .env.production.example  # Mẫu biến môi trường Production chuẩn vhbiris.io.vn
+│   ├── Dockerfile               # Đóng gói Multi-stage Image (Frontend Dist + Node 22 Supervisor)
+│   ├── docker-compose.yml       # Triển khai trọn gói App + MongoDB 7 + Healthcheck
+│   ├── ecosystem.config.cjs     # Cấu hình chạy nền 24/7 bằng PM2
+│   └── nginx.vhbiris.io.vn.conf # Cấu hình Nginx Reverse Proxy + Certbot SSL HTTPS
+├── docs/                        # Tài liệu hệ thống, đặc tả nghiệp vụ & kịch bản kiểm thử
+│   ├── PRODUCTION_GUIDE.md      # Hướng dẫn trỏ DNS vhbiris.io.vn & vận hành Production
+│   └── testcases/               # Bộ 98 kịch bản kiểm thử toàn diện (.xlsx, 4 Sheets)
+├── scripts/                     # Kịch bản khởi chạy 1 chạm (start-production.bat) & sao lưu CSDL
+├── backups/                     # Lưu trữ xoay vòng 05 bản sao lưu CSDL tự động 00:00 (.json.gz)
+└── PROJECT_MINDMAP.md           # Bản đồ kiến trúc & định tuyến tệp toàn hệ thống VHB IRIS
 ```
 
 ---
@@ -65,9 +73,9 @@ npm run prod
 npm run dev
 ```
 
-### Chạy Kiểm thử Tự động Toàn diện (45 bài test White-Box + Black-Box + ESLint)
+### Chạy Kiểm thử Tự động Toàn diện (48 bài test White-Box + Black-Box + ESLint)
 ```powershell
 npm test
 ```
 
-*(Xem chi tiết tài khoản mặc định, cấu hình `.env`, PM2 và Docker Compose trong [PRODUCTION_GUIDE.md](./PRODUCTION_GUIDE.md)).*
+*(Xem chi tiết tài khoản mặc định, hướng dẫn trỏ tên miền `vhbiris.io.vn`, cấu hình `deploy/.env.production.example`, PM2 và Docker Compose trong [docs/PRODUCTION_GUIDE.md](./docs/PRODUCTION_GUIDE.md)).*

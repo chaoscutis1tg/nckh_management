@@ -6,7 +6,7 @@ Tài liệu hướng dẫn đóng gói, trỏ tên miền **`https://vhbiris.io.
 
 ## 1. Kiến trúc Bản Production & Tự Phục hồi (Cổng `3005`)
 - **Một cổng vận hành duy nhất (`Single-Port Fullstack`, mặc định `3005`)**:
-  - **Khi chạy Production (`npm start`, `npm run prod` hoặc `start-production.bat`)**: Khởi chạy qua **Process Watchdog Supervisor** (`backend/scripts/supervisor.js`) tự động hồi sinh máy chủ trong `< 800ms` nếu gặp sự cố bất ngờ; giao diện React 19 đã nén tối ưu (`frontend/dist`, **0 WebSocket**) được phục vụ trực tiếp qua Express trên cổng **`3005`** kèm nén Gzip, Header bảo mật Helmet CSP và điều hướng SPA.
+  - **Khi chạy Production (`npm start`, `npm run prod` hoặc `scripts\start-production.bat`)**: Khởi chạy qua **Process Watchdog Supervisor** (`backend/scripts/supervisor.js`) tự động hồi sinh máy chủ trong `< 800ms` nếu gặp sự cố bất ngờ; giao diện React 19 đã nén tối ưu (`frontend/dist`, **0 WebSocket**) được phục vụ trực tiếp qua Express trên cổng **`3005`** kèm nén Gzip, Header bảo mật Helmet CSP và điều hướng SPA.
   - **Khi chạy Phát triển (`npm run dev`)**: Tự động khởi chạy đồng thời cả **Backend API (`/api/*`)** lẫn **Frontend Vite HMR** trên cổng **`3005`**.
 - **Chịu lỗi Sập Server & Mất mạng trong lúc người dùng đang thao tác**:
   - Tự động thử lại ngầm cho truy vấn đọc (`GET`), bảo toàn **100% phiên đăng nhập và dữ liệu đang nhập trên biểu mẫu/modal** khi máy chủ khởi động lại hoặc MongoDB tạm gián đoạn (`503 DB_UNAVAILABLE`), tự dò `/api/health` mỗi 3 giây và đồng bộ lại dữ liệu ngay khi kết nối khôi phục.
@@ -27,8 +27,8 @@ Tài liệu hướng dẫn đóng gói, trỏ tên miền **`https://vhbiris.io.
 ## 2. Ba Cách Khởi chạy Production
 
 ### Cách 1: Chạy 1 Chạm trên Máy chủ / Máy tính Windows (Nhanh nhất)
-1. Đảm bảo dịch vụ **MongoDB** đang chạy tại `mongodb://127.0.0.1:27017/nckh_vhb` (hoặc cấu hình tệp `backend/.env` từ `.env.production.example`).
-2. Nháy đúp tệp **`start-production.bat`** tại thư mục gốc (hoặc mở Terminal tại thư mục gốc và chạy):
+1. Đảm bảo dịch vụ **MongoDB** đang chạy tại `mongodb://127.0.0.1:27017/nckh_vhb` (hoặc cấu hình tệp `.env` từ `deploy/.env.production.example`).
+2. Nháy đúp tệp **`scripts\start-production.bat`** (hoặc mở Terminal tại thư mục gốc và chạy):
    ```powershell
    npm run prod
    ```
@@ -37,14 +37,14 @@ Tài liệu hướng dẫn đóng gói, trỏ tên miền **`https://vhbiris.io.
 ### Cách 2: Chạy Dịch vụ Nền 24/7 bằng PM2 (Khuyên dùng cho Máy chủ Trường)
 ```powershell
 npm run build
-npx pm2 start ecosystem.config.cjs
+npx pm2 start deploy/ecosystem.config.cjs
 npx pm2 save
 ```
 - Xem trạng thái & log: `npx pm2 status` · `npx pm2 logs vhb-iris-production`
 
 ### Cách 3: Triển khai Trọn gói bằng Docker Compose (Kèm sẵn MongoDB 7 & Healthcheck)
 ```powershell
-docker compose up -d --build
+docker compose -f deploy/docker-compose.yml up -d --build
 ```
 - Dữ liệu MongoDB, thư mục minh chứng `backend/uploads` và thư mục sao lưu `backups` đều được gắn Volume lưu trữ bền vững.
 
@@ -63,7 +63,7 @@ docker compose up -d --build
 > **Mẹo nếu chạy trên Máy chủ nội bộ tại Trường không có IP tĩnh Public**: Có thể dùng **Cloudflare Tunnel (`cloudflared`)** hoàn toàn miễn phí để nối thẳng tên miền `https://vhbiris.io.vn` → `http://localhost:3005` có sẵn SSL HTTPS mà không cần mở cổng Router/NAT (`cloudflared tunnel --url http://localhost:3005`).
 
 ### Bước 2: Thiết lập tệp `.env` Production trên Máy chủ
-Sao chép `.env.production.example` thành `.env` tại thư mục gốc dự án và cập nhật `JWT_SECRET` riêng:
+Sao chép `deploy/.env.production.example` thành `.env` tại thư mục gốc dự án và cập nhật `JWT_SECRET` riêng:
 ```env
 NODE_ENV=production
 PORT=3005
@@ -75,7 +75,7 @@ COOKIE_SECURE=auto
 ```
 
 ### Bước 3: Bật Nginx Reverse Proxy & Cài Chứng chỉ SSL HTTPS Miễn phí (Ubuntu / Debian VPS)
-Dự án đã chuẩn bị sẵn tệp cấu hình chuẩn tại [`deploy/nginx.vhbiris.io.vn.conf`](./deploy/nginx.vhbiris.io.vn.conf) (đã mở `client_max_body_size 30M` cho tệp minh chứng `25MB` và header `X-Forwarded-Proto` cho Cookie JWT):
+Dự án đã chuẩn bị sẵn tệp cấu hình chuẩn tại [`deploy/nginx.vhbiris.io.vn.conf`](../deploy/nginx.vhbiris.io.vn.conf) (đã mở `client_max_body_size 30M` cho tệp minh chứng `25MB` và header `X-Forwarded-Proto` cho Cookie JWT):
 ```bash
 sudo cp deploy/nginx.vhbiris.io.vn.conf /etc/nginx/sites-available/vhbiris.io.vn
 sudo ln -s /etc/nginx/sites-available/vhbiris.io.vn /etc/nginx/sites-enabled/

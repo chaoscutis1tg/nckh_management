@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
@@ -7,8 +8,11 @@ const OUTPUT_XLSX_PATH = path.resolve(
   __dirname,
   '..',
   '..',
+  'docs',
+  'testcases',
   'Kich_Ban_Kiem_Thu_Toan_Dien_NCKH_VHB.xlsx'
 );
+fs.mkdirSync(path.dirname(OUTPUT_XLSX_PATH), { recursive: true });
 
 const BLACK_BOX_CASES = [
   // 1. XÁC THỰC, PHIÊN ĐĂNG NHẬP & QUẢN TRỊ TÀI KHOẢN

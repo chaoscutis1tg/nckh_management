@@ -1,7 +1,10 @@
+const path = require('node:path');
+
 module.exports = {
   apps: [
     {
       name: 'vhb-iris-production',
+      cwd: path.resolve(__dirname, '..'),
       script: './backend/src/server.js',
       instances: 1,
       exec_mode: 'fork',
