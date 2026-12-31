@@ -757,7 +757,7 @@ router.delete(
       });
 
       return sendSuccess(res, {
-        message: `Hồ sơ "${person.fullName}" đang được tham chiếu trong ${totalRefs} hồ sơ KHCN nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" và khóa đăng nhập liên kết (UC07).`,
+        message: `Hồ sơ "${person.fullName}" đang được tham chiếu trong ${totalRefs} hồ sơ KHCN nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" và khóa đăng nhập liên kết.`,
         data: { deactivatedInstead: true, item: person },
       });
     }

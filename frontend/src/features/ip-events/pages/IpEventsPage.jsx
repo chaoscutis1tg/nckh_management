@@ -551,7 +551,7 @@ export default function IpEventsPage() {
               ? `Sở hữu Trí tuệ & Hội thảo – ${user?.unit?.name || 'Cấp Khoa'}`
               : 'Sở hữu Trí tuệ & Triển lãm KHCN'
         }
-        description="Quản lý đơn đăng ký và văn bằng sáng chế, giải pháp hữu ích, bản quyền phần mềm (Form F05) cùng các sự kiện triển lãm, hội thảo và sản phẩm trưng bày (Form F06)."
+        description="Quản lý đơn đăng ký và văn bằng sáng chế, giải pháp hữu ích, bản quyền phần mềm cùng các sự kiện triển lãm, hội thảo khoa học và sản phẩm trưng bày."
         actions={
           <>
             <ExcelActionBar
@@ -594,7 +594,7 @@ export default function IpEventsPage() {
             }`}
           >
             <Award className="w-4 h-4 shrink-0" />
-            <span>Văn bằng Sở hữu Trí tuệ (Form F05)</span>
+            <span>Văn bằng Sở hữu Trí tuệ</span>
           </button>
           <button
             type="button"
@@ -608,7 +608,7 @@ export default function IpEventsPage() {
             }`}
           >
             <CalendarRange className="w-4 h-4 shrink-0" />
-            <span>Triển lãm &amp; Hội thảo KHCN (Form F06)</span>
+            <span>Triển lãm &amp; Hội thảo KHCN</span>
           </button>
         </div>
 
@@ -744,7 +744,7 @@ export default function IpEventsPage() {
       <Modal
         open={ipModalOpen}
         onClose={() => setIpModalOpen(false)}
-        title={editingIp ? `Cập nhật SHTT: ${editingIp.code}` : 'Thêm mới Hồ sơ Sở hữu Trí tuệ (Form F05)'}
+        title={editingIp ? `Cập nhật SHTT: ${editingIp.code}` : 'Thêm mới Hồ sơ Sở hữu Trí tuệ'}
         size="xl"
         footer={
           <>
@@ -752,7 +752,7 @@ export default function IpEventsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={saveIp}>
-              Lưu hồ sơ SHTT (F05)
+              Lưu hồ sơ SHTT
             </Button>
           </>
         }
@@ -876,7 +876,7 @@ export default function IpEventsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Văn bằng SHTT, Đơn đăng ký & Mô tả sáng chế/bản quyền (UC08)"
+            title="Văn bằng SHTT, Đơn đăng ký & Mô tả sáng chế/bản quyền"
           />
         </form>
       </Modal>
@@ -885,7 +885,7 @@ export default function IpEventsPage() {
       <Modal
         open={evModalOpen}
         onClose={() => setEvModalOpen(false)}
-        title={editingEv ? `Cập nhật sự kiện: ${editingEv.code}` : 'Thêm mới Triển lãm / Hội thảo KHCN (Form F06)'}
+        title={editingEv ? `Cập nhật sự kiện: ${editingEv.code}` : 'Thêm mới Triển lãm / Hội thảo KHCN'}
         size="xl"
         footer={
           <>
@@ -893,7 +893,7 @@ export default function IpEventsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={saveEv}>
-              Lưu sự kiện (F06)
+              Lưu sự kiện
             </Button>
           </>
         }
@@ -1014,7 +1014,7 @@ export default function IpEventsPage() {
           />
 
           <Textarea
-            label="Danh mục sản phẩm KHCN trưng bày / Kết quả nổi bật (F06)"
+            label="Danh mục sản phẩm KHCN trưng bày / Kết quả nổi bật"
             rows={2}
             value={evForm.exhibitedProducts}
             onChange={(e) => setEvForm((p) => ({ ...p, exhibitedProducts: e.target.value }))}
@@ -1027,7 +1027,7 @@ export default function IpEventsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Hình ảnh/Video Triển lãm, Giấy chứng nhận & Kỷ yếu sự kiện (UC08)"
+            title="Hình ảnh/Video Triển lãm, Giấy chứng nhận & Kỷ yếu sự kiện"
           />
         </form>
       </Modal>
@@ -1037,7 +1037,7 @@ export default function IpEventsPage() {
         open={Boolean(detailTarget)}
         onClose={() => setDetailTarget(null)}
         title={detailTarget ? `${detailTarget.row.code} – Chi tiết hồ sơ` : 'Chi tiết'}
-        subtitle={detailTarget?.kind === 'ip' ? 'Văn bằng Sở hữu Trí tuệ (F05)' : 'Triển lãm & Hội thảo KHCN (F06)'}
+        subtitle={detailTarget?.kind === 'ip' ? 'Văn bằng Sở hữu Trí tuệ' : 'Triển lãm & Hội thảo KHCN'}
       >
         {detailTarget && (
           <div className="space-y-5 text-xs">
@@ -1089,7 +1089,7 @@ export default function IpEventsPage() {
             )}
 
             <div className="space-y-2">
-              <h4 className="font-bold text-heading uppercase">Tệp văn bằng / Minh chứng đính kèm (UC08)</h4>
+              <h4 className="font-bold text-heading uppercase">Tệp văn bằng / Minh chứng đính kèm</h4>
               <EvidenceManager
                 refModule={detailTarget.kind === 'ip' ? 'M08_IP' : 'M08_EVENT'}
                 refId={detailTarget.row._id}
@@ -1105,8 +1105,8 @@ export default function IpEventsPage() {
         onClose={() => setImportOpen(false)}
         title={
           tab === 'assets'
-            ? 'Nhập danh sách Sở hữu Trí tuệ từ Excel (UC09)'
-            : 'Nhập danh sách Triển lãm & Hội thảo từ Excel (UC09)'
+            ? 'Nhập danh sách Sở hữu Trí tuệ từ Excel'
+            : 'Nhập danh sách Triển lãm & Hội thảo từ Excel'
         }
         templateEndpoint={
           tab === 'assets' ? '/ip-events/assets/excel/template' : '/ip-events/events/excel/template'
@@ -1127,7 +1127,7 @@ export default function IpEventsPage() {
         open={Boolean(deletingTarget)}
         onClose={() => setDeletingTarget(null)}
         onConfirm={handleConfirmDelete}
-        title="Xóa mềm hồ sơ M08"
+        title="Xóa mềm hồ sơ"
         description={`Đánh dấu xóa "${deletingTarget?.row?.name}" (${deletingTarget?.row?.code})?`}
         confirmText="Đánh dấu xóa"
       />

@@ -7,8 +7,9 @@ const SIZE_CLASSES = {
   sm: 'max-w-md',
   md: 'max-w-xl',
   lg: 'max-w-3xl',
-  xl: 'max-w-4xl',
-  '2xl': 'max-w-5xl',
+  xl: 'max-w-4xl 2xl:max-w-5xl',
+  '2xl': 'max-w-5xl 2xl:max-w-6xl',
+  full: 'max-w-[96vw]',
 };
 
 export function Modal({ open, onClose, title, description, size = 'md', footer, children }) {
@@ -49,11 +50,11 @@ export function Modal({ open, onClose, title, description, size = 'md', footer, 
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'vhb-modal-enter relative z-10 w-full bg-card rounded-2xl shadow-(--shadow-vhb-card) border border-border overflow-hidden flex flex-col max-h-[93dvh] sm:max-h-[90dvh]',
+          'vhb-modal-enter relative z-10 w-full bg-card rounded-2xl shadow-(--shadow-vhb-card) border border-border overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[91dvh]',
           SIZE_CLASSES[size] || SIZE_CLASSES.md
         )}
       >
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border flex items-start justify-between gap-3 sm:gap-4 shrink-0 bg-card relative z-10">
+        <div className="px-3.5 sm:px-5 lg:px-6 py-3 sm:py-3.5 border-b border-border flex items-start justify-between gap-3 shrink-0 bg-card relative z-10">
           <div className="min-w-0">
             <h2 className="text-[15px] sm:text-base font-bold text-heading leading-snug">{title}</h2>
             {description && (
@@ -72,7 +73,7 @@ export function Modal({ open, onClose, title, description, size = 'md', footer, 
 
         <div
           ref={bodyRef}
-          className="px-4 py-4 sm:px-6 sm:py-5 overflow-y-auto overscroll-contain flex-1 min-h-0"
+          className="px-3.5 py-3.5 sm:px-5 sm:py-4 lg:px-6 lg:py-5 overflow-y-auto overscroll-contain flex-1 min-h-0"
         >
           {children}
         </div>

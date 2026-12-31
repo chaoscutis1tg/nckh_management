@@ -1313,7 +1313,7 @@ export function DisbursementRequestsTabView({
             <span className="font-mono text-xs font-semibold text-primary">{r.projectCode}</span>
             {r.unitCode && <Badge variant="neutral">{r.unitCode}</Badge>}
             <Badge variant={r.refModule === 'M05' ? 'info' : 'primary'}>
-              {r.refModule === 'M05' ? 'Sinh viên · M05' : 'Giảng viên · M04'}
+              {r.refModule === 'M05' ? 'Sinh viên' : 'Giảng viên'}
             </Badge>
           </div>
           <p className="text-xs font-medium text-foreground line-clamp-1 mt-0.5">
@@ -1539,8 +1539,8 @@ export function DisbursementRequestsTabView({
                     setPage(1);
                   },
                   options: [
-                    { value: 'M04', label: 'Đề tài Giảng viên (M04)' },
-                    { value: 'M05', label: 'Đề tài Sinh viên (M05)' },
+                    { value: 'M04', label: 'Đề tài Giảng viên' },
+                    { value: 'M05', label: 'Đề tài Sinh viên' },
                   ],
                 },
               ]

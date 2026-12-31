@@ -274,7 +274,7 @@ export function UserProfileMenu({
                   Đổi mật khẩu bảo mật
                 </p>
                 <p className="text-[11px] text-muted-foreground dark:text-slate-400 truncate">
-                  Cập nhật mật khẩu đăng nhập cá nhân (UC03)
+                  Cập nhật mật khẩu đăng nhập cá nhân
                 </p>
               </div>
             </button>

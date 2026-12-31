@@ -464,6 +464,21 @@ export default function SystemPage() {
     },
   ];
 
+  const MODULE_DISPLAY_NAMES = {
+    M01: 'Hệ thống',
+    M02: 'Danh mục',
+    M03: 'Nhân sự',
+    M04: 'Đề tài GV',
+    M05: 'Đề tài SV',
+    M06: 'Công bố KH',
+    M07: 'Học liệu & Sách',
+    M08: 'SHTT & Sự kiện',
+    M09: 'Nhóm nghiên cứu',
+    M10: 'Văn bản KHCN',
+    M11: 'Quy đổi Giờ',
+    UC08: 'Tư liệu đính kèm',
+  };
+
   const auditColumns = [
     {
       key: 'createdAt',
@@ -484,7 +499,9 @@ export default function SystemPage() {
       key: 'module',
       header: 'Phân hệ',
       align: 'center',
-      render: (r) => <Badge variant="indigo" className="font-mono">{r.module}</Badge>,
+      render: (r) => (
+        <Badge variant="indigo">{MODULE_DISPLAY_NAMES[r.module] || r.module}</Badge>
+      ),
     },
     {
       key: 'action',
@@ -517,10 +534,10 @@ export default function SystemPage() {
       key: 'module',
       header: 'Phân hệ',
       align: 'center',
-      className: 'w-24',
+      className: 'w-32',
       render: (r) => (
-        <Badge variant="indigo" className="font-mono">
-          {r.module}
+        <Badge variant="indigo">
+          {MODULE_DISPLAY_NAMES[r.module] || r.module}
         </Badge>
       ),
     },
@@ -544,7 +561,7 @@ export default function SystemPage() {
     },
     {
       key: 'deletedCount',
-      header: 'Đã xóa mềm (Lưu trữ UC07)',
+      header: 'Đã xóa mềm (Lưu trữ)',
       align: 'right',
       render: (r) =>
         r.deletedCount > 0 ? (
@@ -568,7 +585,7 @@ export default function SystemPage() {
       <PageHeader
         code="M01"
         title="Hệ thống: Tài khoản, Nhật ký & Quản lý Lưu trữ Dài hạn"
-        description="Quản lý phân quyền 5 vai trò (UC02), tra cứu nhật ký hoạt động (UC15), giám sát dung lượng cơ sở dữ liệu / đám mây và sao lưu toàn diện."
+        description="Quản lý phân quyền 5 vai trò, tra cứu nhật ký hoạt động, giám sát dung lượng cơ sở dữ liệu / đám mây và sao lưu khôi phục toàn diện."
         actions={
           activeTab === 'users' ? (
             <>
@@ -580,7 +597,7 @@ export default function SystemPage() {
                   setProvisionOpen(true);
                 }}
               >
-                Cấp tài khoản hàng loạt (M03)
+                Cấp tài khoản hàng loạt
               </Button>
               <Button leftIcon={Plus} onClick={openCreateUser}>
                 Thêm tài khoản
@@ -633,7 +650,7 @@ export default function SystemPage() {
             }`}
           >
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Tài khoản &amp; Phân quyền (UC02)</span>
+            <span>Tài khoản &amp; Phân quyền</span>
           </button>
           <button
             type="button"
@@ -643,7 +660,7 @@ export default function SystemPage() {
             }`}
           >
             <History className="w-4 h-4 shrink-0" />
-            <span>Nhật ký hoạt động (UC15)</span>
+            <span>Nhật ký hoạt động</span>
           </button>
           <button
             type="button"
@@ -668,7 +685,7 @@ export default function SystemPage() {
               }}
               className="rounded border-border text-primary focus:ring-primary"
             />
-            <span>Hiển thị cả tài khoản đã xóa mềm (Khôi phục UC07)</span>
+            <span>Hiển thị cả tài khoản đã xóa mềm</span>
           </label>
         )}
       </div>
@@ -760,17 +777,17 @@ export default function SystemPage() {
                   setAuditPage(1);
                 },
                 options: [
-                  { value: 'M01', label: 'M01 – Hệ thống' },
-                  { value: 'M02', label: 'M02 – Danh mục' },
-                  { value: 'M03', label: 'M03 – Nhân sự' },
-                  { value: 'M04', label: 'M04 – Đề tài KHCN' },
-                  { value: 'M05', label: 'M05 – NCKH Sinh viên' },
-                  { value: 'M06', label: 'M06 – Công bố KH' },
-                  { value: 'M07', label: 'M07 – Tài liệu giảng dạy' },
-                  { value: 'M08', label: 'M08 – SHTT & Triển lãm' },
-                  { value: 'M09', label: 'M09 – Nhóm nghiên cứu' },
-                  { value: 'M10', label: 'M10 – Quản lý văn bản' },
-                  { value: 'M11', label: 'M11 – Quy đổi & Báo cáo' },
+                  { value: 'M01', label: 'Quản trị Hệ thống' },
+                  { value: 'M02', label: 'Danh mục & Đơn vị' },
+                  { value: 'M03', label: 'Nhân sự & Chuyên gia' },
+                  { value: 'M04', label: 'Đề tài NCKH Giảng viên' },
+                  { value: 'M05', label: 'Đề tài NCKH Sinh viên' },
+                  { value: 'M06', label: 'Công bố Khoa học' },
+                  { value: 'M07', label: 'Tài liệu Giảng dạy & Sách' },
+                  { value: 'M08', label: 'SHTT & Triển lãm' },
+                  { value: 'M09', label: 'Nhóm Nghiên cứu' },
+                  { value: 'M10', label: 'Quản lý Văn bản' },
+                  { value: 'M11', label: 'Quy đổi Giờ & Báo cáo' },
                 ],
               },
               {
@@ -914,7 +931,7 @@ export default function SystemPage() {
               </p>
               <p className="text-xs text-muted-foreground">
                 <strong>{storageData?.database?.totalActiveRecords ?? 0}</strong> bản ghi hoạt động ·{' '}
-                <strong>{storageData?.database?.totalSoftDeletedRecords ?? 0}</strong> bản ghi xóa mềm (UC07)
+                <strong>{storageData?.database?.totalSoftDeletedRecords ?? 0}</strong> bản ghi xóa mềm lưu trữ
               </p>
             </Card>
 
@@ -976,7 +993,7 @@ export default function SystemPage() {
               setStorageKw(v);
               setStoragePage(1);
             }}
-            searchPlaceholder="Tìm nhanh theo tên Collection MongoDB, mã phân hệ (M01–M11) hoặc mô tả..."
+            searchPlaceholder="Tìm nhanh theo tên bảng dữ liệu, phân hệ hoặc mô tả..."
             hasActiveFilters={false}
             onReset={() => {
               setStorageKw('');
@@ -1011,7 +1028,7 @@ export default function SystemPage() {
       <Modal
         open={userModalOpen}
         onClose={() => setUserModalOpen(false)}
-        title={editingUser ? `Cập nhật tài khoản: ${editingUser.username}` : 'Tạo tài khoản mới (UC02)'}
+        title={editingUser ? `Cập nhật tài khoản: ${editingUser.username}` : 'Tạo tài khoản người dùng mới'}
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setUserModalOpen(false)}>
@@ -1081,7 +1098,7 @@ export default function SystemPage() {
           </div>
 
           <Select
-            label="Liên kết hồ sơ Nhân sự M03 (Dành cho Giảng viên / Sinh viên chỉ xem hồ sơ của mình)"
+            label="Liên kết Hồ sơ Nhân sự cá nhân (Dành cho Giảng viên / Sinh viên)"
             placeholder="-- Không gắn hồ sơ cá nhân --"
             options={(peopleLookupQuery.data?.data || []).map((p) => ({
               value: p._id,
@@ -1144,8 +1161,8 @@ export default function SystemPage() {
       <Modal
         open={provisionOpen}
         onClose={() => setProvisionOpen(false)}
-        title="Cấp phát tự động Tài khoản Đăng nhập từ Hồ sơ Nhân sự (M03)"
-        description="Tự động tạo tài khoản theo Mã Giảng viên / Mã số Sinh viên (MSSV) và liên kết sẵn hồ sơ M03 + Khoa quản lý cho những nhân sự chưa có tài khoản."
+        title="Cấp phát tự động Tài khoản Đăng nhập từ Hồ sơ Nhân sự"
+        description="Tự động tạo tài khoản theo Mã Giảng viên / Mã số Sinh viên (MSSV) và liên kết sẵn hồ sơ cá nhân + Khoa quản lý cho những nhân sự chưa có tài khoản."
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setProvisionOpen(false)}>
@@ -1223,7 +1240,7 @@ export default function SystemPage() {
               </p>
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-card p-2.5 border border-border">
-                  <p className="text-muted-foreground text-[11px]">Tổng hồ sơ M03 khớp</p>
+                  <p className="text-muted-foreground text-[11px]">Tổng hồ sơ nhân sự khớp</p>
                   <p className="text-base font-extrabold text-heading tabular-nums">
                     {provPreview.totalMatchedPeople}
                   </p>
@@ -1258,7 +1275,7 @@ export default function SystemPage() {
       <Drawer
         open={Boolean(selectedLog)}
         onClose={() => setSelectedLog(null)}
-        title="Chi tiết bản ghi Nhật ký (UC15)"
+        title="Chi tiết bản ghi Nhật ký hoạt động"
         subtitle={selectedLog ? formatDateTimeVN(selectedLog.createdAt) : ''}
       >
         {selectedLog && (

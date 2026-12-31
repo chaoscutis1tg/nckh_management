@@ -52,7 +52,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold text-heading truncate">
-              Cổng Đề tài Nghiên cứu Khoa học &amp; Khởi nghiệp Sinh viên (M05)
+              Cổng Đề tài Nghiên cứu Khoa học &amp; Khởi nghiệp Sinh viên
             </p>
             <p className="text-[11px] text-muted-foreground truncate">
               Hỗ trợ đính kèm và xem trực tiếp Video Demo, Ảnh sản phẩm, PDF Thuyết minh &amp; Google Drive
@@ -71,7 +71,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
     {
       key: 'M04',
       path: '/de-tai',
-      code: 'M04 · F01',
+      code: 'Giảng viên',
       title: 'Đề tài NCKH Giảng viên',
       subtitle: 'Hợp đồng KH&CN · Thuyết minh 5 mục · Vốn đối ứng & Gia hạn',
       count: lecturerCount,
@@ -80,7 +80,7 @@ export function ResearchProjectHubBar({ activeModule = 'M04', currentTotal = nul
     {
       key: 'M05',
       path: '/nckh-sinh-vien',
-      code: 'M05 · F02',
+      code: 'Sinh viên',
       title:
         role === 'lecturer'
           ? 'Đề tài NCKH Sinh viên (Hướng dẫn)'

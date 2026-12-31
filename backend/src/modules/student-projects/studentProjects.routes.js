@@ -16,6 +16,10 @@ import {
   cascadeBeforeProjectSoftDelete,
   syncLinkedDisbursementsAfterProjectUpdate,
 } from '../../shared/services/relationalIntegrity.service.js';
+import {
+  assertProposalReviewLifecycleAllowed,
+  assertValidProjectStatusTransition,
+} from '../../shared/services/lifecycle.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -350,7 +354,7 @@ const studentProjectBodySchema = z
     academicYear: z.string().trim().min(4, 'Vui lòng nhập năm học'),
     unitId: z.string().nullable().optional(),
     members: z.array(studentMemberZod).min(1, 'Cần ít nhất 1 sinh viên thực hiện'),
-    supervisors: z.array(snapshotZod).max(2, 'Tối đa 02 Giảng viên hướng dẫn (F02)').optional().default([]),
+    supervisors: z.array(snapshotZod).max(2, 'Tối đa 02 Giảng viên hướng dẫn').optional().default([]),
     councilEvaluation: z
       .object({
         decisionNumber: z.string().optional().default(''),
@@ -385,7 +389,7 @@ const studentProjectBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['members'],
-        message: 'Đề tài sinh viên bắt buộc có đúng 01 SV Chủ nhiệm (F02).',
+        message: 'Đề tài sinh viên bắt buộc có đúng 01 SV Chủ nhiệm.',
       });
     }
   });
@@ -598,6 +602,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const doc = await StudentProject.findOne({ _id: req.params.id, deletedAt: null });
     if (!doc) throw new ApiError(404, 'Không tìm thấy đề xuất đề tài sinh viên.');
+    assertProposalReviewLifecycleAllowed(doc, 'faculty');
     if (
       req.user.role === ROLES.FACULTY_LEADER &&
       String(doc.unitId || '') !== String(req.user.unitId || '')
@@ -648,6 +653,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const doc = await StudentProject.findOne({ _id: req.params.id, deletedAt: null });
     if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài sinh viên.');
+    assertProposalReviewLifecycleAllowed(doc, 'office');
 
     const isApproved = req.body.decision === 'approved';
     const approvedBudget = isApproved ? Number(req.body.approvedBudget || 0) : 0;
@@ -774,7 +780,7 @@ router.post(
       statusCode: 201,
       message:
         conflicts.length > 0
-          ? `Đã lưu đề tài SV. Cảnh báo UC11: Phát hiện ${conflicts.length} thành viên hội đồng trùng SV/GVHD.`
+          ? `Đã lưu đề tài SV. Cảnh báo xung đột: Phát hiện ${conflicts.length} thành viên hội đồng trùng SV/GVHD.`
           : 'Lưu đề tài NCKH Sinh viên thành công.',
       data: created,
     });
@@ -797,6 +803,7 @@ router.patch(
 
     const currentDoc = await studentProjectRepo.findByIdOrFail(req.params.id, { lean: true });
     assertSettlementLockNotViolated(currentDoc, payload, req.user);
+    assertValidProjectStatusTransition(currentDoc, payload);
     if (Number(payload.budget || 0) < Number(currentDoc.disbursedAmount || 0)) {
       throw new ApiError(
         400,

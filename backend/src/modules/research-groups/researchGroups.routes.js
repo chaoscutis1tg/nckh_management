@@ -279,7 +279,7 @@ const groupBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['members'],
-        message: 'Nhóm nghiên cứu bắt buộc phải có đúng 01 Trưởng nhóm (F08).',
+        message: 'Nhóm nghiên cứu bắt buộc phải có đúng 01 Trưởng nhóm.',
       });
     }
   });

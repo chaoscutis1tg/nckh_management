@@ -24,6 +24,12 @@ import {
 } from '../src/shared/base/subSchemas.js';
 import { createRateLimiter } from '../src/shared/middlewares/rateLimit.middleware.js';
 import { errorHandler } from '../src/shared/middlewares/error.middleware.js';
+import {
+  assertProjectEligibleForDisbursement,
+  assertProposalReviewLifecycleAllowed,
+  assertValidProjectStatusTransition,
+  resolveOfficialDocumentStatus,
+} from '../src/shared/services/lifecycle.service.js';
 import { resolveSafeAttachmentPath } from '../src/modules/attachments/attachment.routes.js';
 import {
   assertWithinProjectBudget,
@@ -586,4 +592,79 @@ test('[White-Box 11] Global Exception Handler – Phân loại chính xác CastE
   const multerRes = invokeErr({ name: 'MulterError', code: 'LIMIT_FILE_SIZE' });
   assert.equal(multerRes.status, 400);
   assert.match(multerRes.body.message, /MB/);
+});
+
+test('[White-Box 12] Business Lifecycle State Machine – Ràng buộc Vòng đời Đề tài, Giải ngân, Gia hạn & Văn bản KHCN', () => {
+  // 1. Chặn lập/chi giải ngân trên đề tài chưa phê duyệt ('de_xuat') hoặc đã hủy ('huy_bo')
+  assert.throws(
+    () => assertProjectEligibleForDisbursement({ code: 'DT-01', status: 'de_xuat' }),
+    /chưa phê duyệt/
+  );
+  assert.throws(
+    () => assertProjectEligibleForDisbursement({ code: 'DT-02', status: 'huy_bo' }),
+    /Hủy bỏ/
+  );
+  assert.equal(
+    assertProjectEligibleForDisbursement({ code: 'DT-03', status: 'dang_thuc_hien' }),
+    true
+  );
+
+  // 2. Chặn sơ duyệt/phê duyệt lại đối với đề tài đã kết thúc ('da_nghiem_thu' / 'huy_bo')
+  assert.throws(
+    () => assertProposalReviewLifecycleAllowed({ code: 'DT-04', status: 'da_nghiem_thu' }, 'office'),
+    /kết thúc/
+  );
+  assert.throws(
+    () => assertProposalReviewLifecycleAllowed({ code: 'DT-05', status: 'dang_thuc_hien' }, 'faculty'),
+    /phê duyệt giao thực hiện/
+  );
+
+  // 3. Chặn lùi trạng thái đề tài đã phát sinh giải ngân quay về 'de_xuat' & giới hạn gia hạn tối đa 2 lần
+  assert.throws(
+    () =>
+      assertValidProjectStatusTransition(
+        { code: 'DT-06', status: 'dang_thuc_hien', disbursedAmount: 15_000_000 },
+        { status: 'de_xuat' }
+      ),
+    /không thể lùi ngược vòng đời/
+  );
+  assert.throws(
+    () =>
+      assertValidProjectStatusTransition(
+        { code: 'DT-07', status: 'dang_thuc_hien', disbursedAmount: 0 },
+        { extensions: [{ extensionNo: 1 }, { extensionNo: 2 }, { extensionNo: 3 }] }
+      ),
+    /tối đa 02 lần/
+  );
+  assert.throws(
+    () =>
+      assertValidProjectStatusTransition(
+        { code: 'DT-08', status: 'dang_thuc_hien', disbursedAmount: 0 },
+        {
+          extensions: [
+            {
+              extensionNo: 1,
+              previousEndDate: '2027-06-30',
+              extendedEndDate: '2027-03-01',
+            },
+          ],
+        }
+      ),
+    /không được nhỏ hơn/
+  );
+
+  // 4. Đồng bộ tự động hiệu lực Văn bản KHCN theo mốc thời gian
+  const refNow = new Date('2026-12-30T00:00:00.000Z');
+  assert.equal(
+    resolveOfficialDocumentStatus({ status: 'con_hieu_luc', effectiveDate: '2027-05-01' }, refNow),
+    'chua_hieu_luc'
+  );
+  assert.equal(
+    resolveOfficialDocumentStatus({ status: 'con_hieu_luc', expirationDate: '2025-12-31' }, refNow),
+    'het_hieu_luc'
+  );
+  assert.equal(
+    resolveOfficialDocumentStatus({ status: 'bi_thay_the', effectiveDate: '2027-05-01' }, refNow),
+    'bi_thay_the'
+  );
 });

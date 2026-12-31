@@ -38,17 +38,17 @@ import { Disbursement } from '../disbursements/disbursement.model.js';
 const router = Router();
 
 const MODULES_ROADMAP = [
-  { code: 'M01', name: 'Hệ thống', description: 'Đăng nhập, tài khoản, phân quyền, nhật ký hoạt động', phase: 1, status: 'completed' },
-  { code: 'M02', name: 'Danh mục', description: 'Đơn vị, lĩnh vực, cấp, trạng thái, phân loại, thang xếp loại', phase: 1, status: 'completed' },
-  { code: 'M03', name: 'Hồ sơ con người', description: 'Giảng viên, chuyên gia (F07), sinh viên, Nhập/Xuất Excel', phase: 1, status: 'completed' },
-  { code: 'M04', name: 'Đề tài & nhiệm vụ', description: 'Đề tài KHCN&ĐMST, nhiệm vụ KHCN&ĐMST (F01, UC11)', phase: 2, status: 'completed' },
-  { code: 'M05', name: 'NCKH sinh viên', description: 'Đề tài sinh viên, GVHD, hội đồng & giải thưởng (F02)', phase: 2, status: 'completed' },
-  { code: 'M06', name: 'Công bố khoa học', description: 'Bài báo tạp chí, kỷ yếu hội thảo, kiểm tra DOI (F03)', phase: 2, status: 'completed' },
-  { code: 'M07', name: 'Tài liệu giảng dạy', description: 'Giáo trình, bài giảng (thang điểm HĐ riêng), sách CK/TK (F04)', phase: 3, status: 'completed' },
-  { code: 'M08', name: 'SHTT & triển lãm', description: 'Văn bằng sở hữu trí tuệ (F05), triển lãm & sản phẩm trưng bày (F06)', phase: 3, status: 'completed' },
-  { code: 'M09', name: 'Nhóm nghiên cứu', description: 'Nhóm nghiên cứu tiềm năng, nhóm mạnh, kế hoạch 3–5 năm (F08)', phase: 4, status: 'completed' },
-  { code: 'M10', name: 'Quản lý văn bản', description: 'Văn bản KHCN 4 cấp: Phòng, Trường, Bộ, Nhà nước (F09)', phase: 4, status: 'completed' },
-  { code: 'M11', name: 'Quy đổi & báo cáo', description: 'Công thức quy đổi điểm/giờ, thống kê, xuất Excel', phase: 5, status: 'completed' },
+  { code: 'M01', name: 'Quản trị Hệ thống', description: 'Đăng nhập, tài khoản, phân quyền 5 vai trò, nhật ký & sao lưu', phase: 1, status: 'completed' },
+  { code: 'M02', name: 'Danh mục chuẩn', description: 'Đơn vị, lĩnh vực, cấp quản lý, trạng thái, thang xếp loại', phase: 1, status: 'completed' },
+  { code: 'M03', name: 'Hồ sơ Nhân sự', description: 'Giảng viên, chuyên gia, sinh viên, lý lịch khoa học & Excel', phase: 1, status: 'completed' },
+  { code: 'M04', name: 'Đề tài Giảng viên', description: 'Đề tài & nhiệm vụ KHCN Giảng viên, hợp đồng, đối ứng & gia hạn', phase: 2, status: 'completed' },
+  { code: 'M05', name: 'Đề tài Sinh viên', description: 'Đề tài NCKH & khởi nghiệp sinh viên, GVHD & giải thưởng', phase: 2, status: 'completed' },
+  { code: 'M06', name: 'Công bố khoa học', description: 'Bài báo tạp chí, kỷ yếu hội thảo, kiểm tra trùng DOI', phase: 2, status: 'completed' },
+  { code: 'M07', name: 'Tài liệu giảng dạy', description: 'Giáo trình, bài giảng, học liệu số, sách chuyên khảo/tham khảo', phase: 3, status: 'completed' },
+  { code: 'M08', name: 'SHTT & Triển lãm', description: 'Văn bằng sở hữu trí tuệ, triển lãm, hội thảo & sản phẩm trưng bày', phase: 3, status: 'completed' },
+  { code: 'M09', name: 'Nhóm nghiên cứu', description: 'Nhóm nghiên cứu tiềm năng, nhóm mạnh, kế hoạch phát triển 3–5 năm', phase: 4, status: 'completed' },
+  { code: 'M10', name: 'Quản lý văn bản', description: 'Văn bản quy phạm & điều hành KHCN 4 cấp: Phòng, Trường, Bộ, Nhà nước', phase: 4, status: 'completed' },
+  { code: 'M11', name: 'Quy đổi & Báo cáo', description: 'Công thức quy đổi điểm/giờ chuẩn, chốt sổ năm học & báo cáo hành chính', phase: 5, status: 'completed' },
 ];
 
 // Cache TTL ngắn (10s) tách biệt theo phạm vi quyền (all / unit / self) để không trộn lẫn số liệu giữa các vai trò

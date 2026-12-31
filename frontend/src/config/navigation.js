@@ -11,7 +11,6 @@ import {
   Database,
   UserCheck,
   ShieldCheck,
-  Layers,
 } from 'lucide-react';
 import { ROLES, ROUTE_ALLOWED_ROLES, canRoleAccessPath } from './permissions.js';
 
@@ -185,13 +184,6 @@ export const NAV_GROUPS = [
         code: 'M01',
         icon: ShieldCheck,
         roles: ROUTE_ALLOWED_ROLES['/he-thong'],
-      },
-      {
-        path: '/ui-kit',
-        title: 'Thư viện UI Kỹ thuật',
-        code: 'KIT',
-        icon: Layers,
-        roles: ROUTE_ALLOWED_ROLES['/ui-kit'],
       },
     ],
   },

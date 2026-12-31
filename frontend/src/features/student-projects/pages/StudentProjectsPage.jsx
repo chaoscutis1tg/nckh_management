@@ -347,7 +347,7 @@ export default function StudentProjectsPage() {
       }
       setPendingFiles([]);
 
-      if (String(res?.message || '').includes('Cảnh báo UC11')) {
+      if (String(res?.message || '').includes('Cảnh báo')) {
         toast.warning(res.message);
       } else {
         toast.success(res.message);
@@ -606,7 +606,7 @@ export default function StudentProjectsPage() {
             ? 'Không gian dành cho nhóm Sinh viên thực hiện đề tài NCKH & dự án khởi nghiệp (có GVHD đồng hành), nộp báo cáo và xác nhận kinh phí hỗ trợ 2 phía.'
             : isLecturer
               ? 'Theo dõi đề tài NCKH và dự án khởi nghiệp của các nhóm Sinh viên do giảng viên hướng dẫn trong Khoa.'
-              : 'Quản lý chuyên biệt hồ sơ NCKH & khởi nghiệp của Sinh viên (khác với M04 – Đề tài NCKH Giảng viên): nhóm SV thực hiện, GVHD, giải thưởng SV NCKH các cấp và kinh phí hỗ trợ.'
+              : 'Quản lý chuyên biệt hồ sơ NCKH & khởi nghiệp của Sinh viên: nhóm SV thực hiện theo Lớp/Ngành, Giảng viên hướng dẫn, giải thưởng các cấp và kinh phí hỗ trợ 2 phía.'
         }
         actions={
           <>
@@ -846,7 +846,7 @@ export default function StudentProjectsPage() {
         title={
           editingItem
             ? `Cập nhật đề tài SV: ${editingItem.code}`
-            : 'Thêm mới Đề tài NCKH Sinh viên (Form F02)'
+            : 'Thêm mới Đề tài NCKH Sinh viên'
         }
         size="xl"
         footer={
@@ -855,7 +855,7 @@ export default function StudentProjectsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu đề tài SV (F02)
+              Lưu đề tài Sinh viên
             </Button>
           </>
         }
@@ -983,7 +983,7 @@ export default function StudentProjectsPage() {
 
           <div className="p-4 rounded-xl bg-amber-50/50 border border-amber-200/80 dark:bg-amber-500/12 dark:border-amber-500/35 space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
-              Giải thưởng các cấp (Form F02)
+              Giải thưởng các cấp
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <Select
@@ -1061,7 +1061,7 @@ export default function StudentProjectsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Báo cáo tổng kết SV, Bằng khen & Minh chứng giải thưởng (UC08)"
+            title="Báo cáo tổng kết SV, Bằng khen & Minh chứng giải thưởng"
           />
         </form>
       </Modal>
@@ -1204,7 +1204,7 @@ export default function StudentProjectsPage() {
               >
                 <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
                 <span className="truncate">
-                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 'UC08'})
+                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 0})
                 </span>
               </button>
             </div>
@@ -1218,7 +1218,7 @@ export default function StudentProjectsPage() {
             ) : drawerTab === 'evidence' ? (
               <div className="space-y-2.5">
                 <h4 className="font-bold text-heading uppercase">
-                  Tệp minh chứng &amp; Liên kết lưu trữ đám mây (UC08)
+                  Tệp minh chứng &amp; Liên kết lưu trữ đám mây
                 </h4>
                 <EvidenceManager
                   refModule="M05"
@@ -1457,7 +1457,7 @@ export default function StudentProjectsPage() {
                 <div className="p-4 rounded-2xl border border-border bg-card space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-bold text-heading uppercase">
-                      Hội đồng đánh giá &amp; Nghiệm thu (UC11)
+                      Hội đồng đánh giá &amp; Nghiệm thu
                     </h4>
                     {detailItem.councilEvaluation?.gradeLabel ? (
                       <Badge variant="success">
@@ -1601,7 +1601,7 @@ export default function StudentProjectsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh sách Đề tài NCKH Sinh viên từ Excel (UC09)"
+        title="Nhập danh sách Đề tài NCKH Sinh viên từ Excel"
         templateEndpoint="/student-projects/excel/template"
         previewEndpoint="/student-projects/excel/preview"
         importEndpoint="/student-projects/excel/import"

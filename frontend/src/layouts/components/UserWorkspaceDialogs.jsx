@@ -745,7 +745,7 @@ export function UserProfileModal({ open, onClose, onNavigate }) {
                   {/* Định danh học thuật Quốc tế */}
                   <div className="p-3.5 rounded-2xl bg-surface-subtle border border-border space-y-3">
                     <p className="font-bold text-heading uppercase text-[11px] tracking-wider">
-                      Định danh Học thuật Quốc tế (Đồng bộ Hồ sơ Nhân sự M03)
+                      Định danh Học thuật Quốc tế (Đồng bộ Hồ sơ Nhân sự)
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <Input

@@ -13,6 +13,11 @@ import {
   Search,
   Undo2,
   WifiOff,
+  Scale,
+  LayoutDashboard,
+  GraduationCap,
+  BookOpenText,
+  FileText,
 } from 'lucide-react';
 import {
   getNavigationGroupsForRole,
@@ -29,6 +34,7 @@ import { useUndoStore } from '../stores/undo.store.js';
 import { authApi } from '../features/auth/api/auth.api.js';
 import { systemOverviewApi } from '../features/dashboard/api/system.api.js';
 import { ChangePasswordModal } from '../features/auth/components/ChangePasswordModal.jsx';
+import { LegalComplianceModal } from '../components/shared/LegalComplianceModal.jsx';
 import { UserProfileMenu } from './components/UserProfileMenu.jsx';
 import { QuickCommandModal } from './components/QuickCommandModal.jsx';
 import {
@@ -58,6 +64,7 @@ export default function MainLayout() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [quickCmdOpen, setQuickCmdOpen] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [hoveredTooltip, setHoveredTooltip] = useState(null);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine === false : false
@@ -275,7 +282,7 @@ export default function MainLayout() {
         aria-label="Điều hướng phân hệ NCKH VHB"
         onScroll={() => setHoveredTooltip(null)}
         className={`fixed inset-y-0 left-0 z-40 h-dvh w-72 ${
-          sidebarCollapsed ? 'lg:w-20' : 'lg:w-[296px]'
+          sidebarCollapsed ? 'lg:w-20' : 'lg:w-[258px] xl:w-[288px]'
         } vhb-brand-gradient text-white flex flex-col overflow-hidden overscroll-contain select-none shadow-[4px_0_24px_rgba(20,27,69,0.12)] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
@@ -382,7 +389,7 @@ export default function MainLayout() {
                           onClick={() => setSidebarOpen(false)}
                           onMouseEnter={(e) => handleNavMouseEnter(e, item)}
                           onMouseLeave={() => setHoveredTooltip(null)}
-                          aria-label={`${labelText} (${item.code})`}
+                          aria-label={labelText}
                           className={({ isActive }) => {
                             const active = isActive || forceMatched;
                             return `group flex items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white ${
@@ -421,18 +428,6 @@ export default function MainLayout() {
                                   {labelText}
                                 </span>
                               </span>
-
-                              <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono shrink-0 transition-colors ${
-                                  sidebarCollapsed ? 'lg:hidden' : ''
-                                } ${
-                                  active
-                                    ? 'bg-[#EEF1FB] text-primary font-bold'
-                                    : 'bg-white/10 text-indigo-100'
-                                }`}
-                              >
-                                {item.code}
-                              </span>
                             </>
                             );
                           }}
@@ -446,14 +441,30 @@ export default function MainLayout() {
           })}
         </nav>
 
-        {/* Chân Sidebar: Trạng thái & Nút thu gọn / mở rộng trực tiếp */}
-        <div className="border-t border-white/12 px-3 py-2.5 text-[11px] text-slate-300/85 shrink-0 relative z-10">
+        {/* Chân Sidebar: Pháp lý NĐ 13/2023 & Nút thu gọn / mở rộng trực tiếp */}
+        <div className="border-t border-white/12 px-3 py-2 text-[11px] text-slate-300/85 shrink-0 relative z-10 space-y-1">
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(false);
+                setLegalModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-medium text-indigo-200/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Scale className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span className="truncate">Pháp lý &amp; Bảo mật NĐ 13/2023</span>
+              </span>
+              <span className="font-mono text-[10px] text-indigo-200/75">v1.0</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleSidebarCollapsed}
             title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
             aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-            className={`hidden lg:flex w-full items-center rounded-xl py-2 text-xs font-medium text-indigo-100 hover:text-white hover:bg-white/10 transition-colors ${
+            className={`hidden lg:flex w-full items-center rounded-xl py-1.5 text-xs font-medium text-indigo-100 hover:text-white hover:bg-white/10 transition-colors ${
               sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-2.5'
             }`}
           >
@@ -465,22 +476,10 @@ export default function MainLayout() {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>Thu gọn menu</span>
                 </span>
-                <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-indigo-200/85">
-                  v1.0.0
-                  <ChevronsLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
+                <ChevronsLeft className="w-3.5 h-3.5 text-indigo-200/85" aria-hidden="true" />
               </>
             )}
           </button>
-
-          {/* Hiển thị dòng phiên bản trên Mobile */}
-          <div className="flex lg:hidden items-center justify-between px-1 py-0.5">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>VHB Workspace</span>
-            </span>
-            <span className="font-mono">v1.0.0</span>
-          </div>
         </div>
       </aside>
 
@@ -492,16 +491,13 @@ export default function MainLayout() {
           className="hidden lg:flex fixed left-[88px] -translate-y-1/2 z-50 pointer-events-none items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141B45] text-white text-xs font-semibold shadow-xl border border-white/15"
         >
           <span>{hoveredTooltip.title}</span>
-          <span className="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[10px] text-indigo-200">
-            {hoveredTooltip.code}
-          </span>
         </div>
       )}
 
-      {/* VÙNG NỘI DUNG BÊN PHẢI: Co dãn tự động theo độ rộng Sidebar */}
+      {/* VÙNG NỘI DUNG BÊN PHẢI: Co dãn tự động cho Laptop nhỏ (1024-1279), Laptop vừa (1280-1535) & Màn hình lớn (1920+) */}
       <div
         className={`min-h-dvh flex flex-col min-w-0 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-[296px]'
+          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-[258px] xl:pl-[288px]'
         }`}
       >
         <header className="h-14 sm:h-16 bg-card/95 backdrop-blur-md border-b border-border/80 px-3 sm:px-6 lg:px-7 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 lg:static">
@@ -521,10 +517,7 @@ export default function MainLayout() {
                 {headerContextText}
               </p>
               <div className="flex items-center gap-1.5 sm:gap-2 sm:mt-0.5 min-w-0">
-                <span className="px-1.5 py-0.2 rounded-md bg-accent-soft text-primary font-mono text-[10px] font-bold shrink-0">
-                  {currentNavInfo.code}
-                </span>
-                <p className="text-[13px] sm:text-[13.5px] font-bold text-heading truncate">
+                <p className="text-[13px] sm:text-[14px] font-bold text-heading truncate">
                   {currentNavInfo.title}
                 </p>
               </div>
@@ -773,7 +766,11 @@ export default function MainLayout() {
           </div>
         )}
 
-        <main className="flex-1 flex flex-col w-full pt-3 px-3 pb-[19px] sm:pt-4 sm:px-5 sm:pb-[19px] lg:pt-4 lg:px-6 lg:pb-[19px]">
+        <main
+          className={`flex-1 flex flex-col w-full pt-3 px-2.5 sm:pt-3.5 sm:px-4 lg:pt-4 lg:px-5 xl:px-6 2xl:px-8 ${
+            user?.role === 'student' ? 'pb-[76px] md:pb-[19px]' : 'pb-[19px]'
+          }`}
+        >
           <Suspense
             fallback={
               <div className="flex-1 flex flex-col space-y-5 animate-pulse" aria-hidden="true">
@@ -796,7 +793,84 @@ export default function MainLayout() {
         </main>
       </div>
 
+      {/* THANH ĐIỀU HƯỚNG ĐÁY CHẠM NGÓN CÁI DÀNH RIÊNG CHO SINH VIÊN TRÊN ĐIỆN THOẠI (< 768px) */}
+      {user?.role === 'student' && (
+        <nav
+          data-vhb-mobile-dock="true"
+          aria-label="Điều hướng nhanh trên điện thoại cho Sinh viên"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-card/96 backdrop-blur-md border-t border-border shadow-[0_-6px_22px_rgba(20,27,69,0.1)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-5 h-14 px-1">
+            {[
+              {
+                key: 'home',
+                label: 'Tổng quan',
+                to: '/',
+                active: pathname === '/',
+                icon: LayoutDashboard,
+              },
+              {
+                key: 'projects',
+                label: 'Đề tài SV',
+                to: '/nckh-sinh-vien',
+                active: pathname === '/nckh-sinh-vien' && !String(search || '').includes('disbursements'),
+                icon: GraduationCap,
+              },
+              {
+                key: 'finance',
+                label: 'Kinh phí',
+                to: '/nckh-sinh-vien?type=disbursements',
+                active: pathname === '/nckh-sinh-vien' && String(search || '').includes('disbursements'),
+                icon: Wallet,
+                badgeCount: counts.pendingDisbursementConfirmCount || 0,
+              },
+              {
+                key: 'pubs',
+                label: 'Công bố',
+                to: '/cong-bo',
+                active: pathname === '/cong-bo',
+                icon: BookOpenText,
+              },
+              {
+                key: 'docs',
+                label: 'Thể lệ',
+                to: '/van-ban',
+                active: pathname === '/van-ban',
+                icon: FileText,
+              },
+            ].map((item) => {
+              const DockIcon = item.icon;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => navigate(item.to)}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 transition-colors cursor-pointer ${
+                    item.active
+                      ? 'text-primary font-bold bg-accent-soft/80'
+                      : 'text-muted-foreground font-medium hover:text-heading'
+                  }`}
+                >
+                  <div className="relative">
+                    <DockIcon className="w-4.5 h-4.5" />
+                    {item.badgeCount > 0 && (
+                      <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold flex items-center justify-center">
+                        {item.badgeCount}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] leading-tight truncate max-w-full px-0.5">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
       <ChangePasswordModal open={changePwOpen} onClose={() => setChangePwOpen(false)} />
+      <LegalComplianceModal open={legalModalOpen} onClose={() => setLegalModalOpen(false)} />
 
       <UserProfileModal
         open={profileModalOpen}

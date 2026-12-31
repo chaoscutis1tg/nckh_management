@@ -54,7 +54,7 @@ export function ChangePasswordModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={handleClose}
-      title="Đổi mật khẩu cá nhân (UC01)"
+      title="Đổi mật khẩu cá nhân"
       description="Áp dụng cho tài khoản đang đăng nhập."
       size="sm"
       footer={

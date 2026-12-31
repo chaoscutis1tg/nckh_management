@@ -14,15 +14,15 @@ import { systemOverviewApi } from '../../features/dashboard/api/system.api.js';
 
 const REPORT_SCOPE_OPTIONS = [
   { value: 'executive', label: 'Báo cáo Tổng kết KHCN toàn diện (Trình Ban Giám hiệu / Bộ / Sở)' },
-  { value: 'M11', label: 'Báo cáo Tổng hợp Khối lượng & Giờ chuẩn NCKH Giảng viên (M11)' },
-  { value: 'M04', label: 'Báo cáo Danh mục Đề tài & Nhiệm vụ KHCN các cấp (M04)' },
-  { value: 'M05', label: 'Báo cáo Tổng hợp Hoạt động NCKH & Khởi nghiệp Sinh viên (M05)' },
-  { value: 'M06', label: 'Báo cáo Danh mục Công bố Khoa học – Tạp chí & Kỷ yếu (M06)' },
-  { value: 'M07', label: 'Báo cáo Danh mục Giáo trình, Học liệu số & Sách xuất bản (M07)' },
-  { value: 'M08', label: 'Báo cáo Sở hữu Trí tuệ, Triển lãm & Hội thảo Khoa học (M08)' },
-  { value: 'M09', label: 'Báo cáo Hoạt động các Nhóm Nghiên cứu Tiềm năng & Nhóm Mạnh (M09)' },
-  { value: 'M03', label: 'Báo cáo Đội ngũ Giảng viên, Chuyên gia & Sinh viên NCKH (M03)' },
-  { value: 'M10', label: 'Báo cáo Danh mục Văn bản Quản lý Khoa học & Công nghệ (M10)' },
+  { value: 'M11', label: 'Báo cáo Tổng hợp Khối lượng & Giờ chuẩn NCKH Giảng viên' },
+  { value: 'M04', label: 'Báo cáo Danh mục Đề tài & Nhiệm vụ KHCN Giảng viên các cấp' },
+  { value: 'M05', label: 'Báo cáo Tổng hợp Hoạt động NCKH & Khởi nghiệp Sinh viên' },
+  { value: 'M06', label: 'Báo cáo Danh mục Công bố Khoa học – Tạp chí & Kỷ yếu' },
+  { value: 'M07', label: 'Báo cáo Danh mục Giáo trình, Học liệu số & Sách xuất bản' },
+  { value: 'M08', label: 'Báo cáo Sở hữu Trí tuệ, Triển lãm & Hội thảo Khoa học' },
+  { value: 'M09', label: 'Báo cáo Hoạt động các Nhóm Nghiên cứu Tiềm năng & Nhóm Mạnh' },
+  { value: 'M03', label: 'Báo cáo Đội ngũ Giảng viên, Chuyên gia & Sinh viên NCKH' },
+  { value: 'M10', label: 'Báo cáo Danh mục Văn bản Quản lý Khoa học & Công nghệ' },
 ];
 
 const ACADEMIC_YEAR_OPTIONS = [
@@ -543,7 +543,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">1</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Đề tài &amp; Nhiệm vụ KHCN các cấp (M04)
+                        Đề tài &amp; Nhiệm vụ KHCN Giảng viên các cấp
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Đề tài</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">
@@ -556,7 +556,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">2</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Đề tài NCKH &amp; Dự án Khởi nghiệp Sinh viên (M05)
+                        Đề tài NCKH &amp; Dự án Khởi nghiệp Sinh viên
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Đề tài SV</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">
@@ -569,7 +569,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">3</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Công bố khoa học trong nước &amp; quốc tế (M06)
+                        Công bố khoa học trong nước &amp; quốc tế
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Bài báo</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">
@@ -582,7 +582,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">4</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Giáo trình, Bài giảng, Học liệu số &amp; Sách xuất bản (M07)
+                        Giáo trình, Bài giảng, Học liệu số &amp; Sách xuất bản
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Đầu sách</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">
@@ -595,7 +595,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">5</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Văn bằng Sở hữu trí tuệ &amp; Sự kiện Triển lãm/Hội thảo (M08)
+                        Văn bằng Sở hữu trí tuệ &amp; Sự kiện Triển lãm/Hội thảo
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Hồ sơ</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">
@@ -608,7 +608,7 @@ export function OfficialReportModal({
                     <tr>
                       <td className="border border-black px-2.5 py-1.5 text-center">6</td>
                       <td className="border border-black px-2.5 py-1.5">
-                        Nhóm Nghiên cứu tiềm năng &amp; Nhóm mạnh (M09)
+                        Nhóm Nghiên cứu tiềm năng &amp; Nhóm mạnh
                       </td>
                       <td className="border border-black px-2.5 py-1.5 text-center">Nhóm NC</td>
                       <td className="border border-black px-2.5 py-1.5 text-center font-bold">

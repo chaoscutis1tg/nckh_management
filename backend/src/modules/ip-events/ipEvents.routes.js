@@ -307,7 +307,7 @@ const ipBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['grantDate'],
-        message: 'Ngày cấp văn bằng không được trước ngày nộp đơn (F05).',
+        message: 'Ngày cấp văn bằng không được trước ngày nộp đơn.',
       });
     }
   });

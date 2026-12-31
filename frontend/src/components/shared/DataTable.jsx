@@ -133,21 +133,25 @@ export function DataTable({
 
       const viewportW = document.documentElement.clientWidth || window.innerWidth;
       const viewportH = document.documentElement.clientHeight || window.innerHeight;
-      const availableH = Math.floor(viewportH - docTop - bottomGap);
+      const hasMobileDock =
+        viewportW < 768 && Boolean(document.querySelector('[data-vhb-mobile-dock="true"]'));
+      const effectiveBottomGap = hasMobileDock ? bottomGap + 56 : bottomGap;
+      const availableH = Math.floor(viewportH - docTop - effectiveBottomGap);
       const isDesktopOrLaptop = viewportW >= 1024;
 
       let nextHeight;
       if (isDesktopOrLaptop) {
-        if (docTop < viewportH - 220 && availableH >= 320) {
+        // Hỗ trợ trọn vẹn cả màn hình Laptop nhỏ (1280x720, 1366x768) lẫn Màn hình lớn (1080p, 2K, 4K) không bao giờ tràn đáy 20px
+        if (docTop < viewportH - 180 && availableH >= 250) {
           nextHeight = availableH;
         } else {
-          nextHeight = Math.max(340, Math.min(640, Math.floor(viewportH - bottomGap * 2)));
+          nextHeight = Math.max(280, Math.min(640, Math.floor(viewportH - effectiveBottomGap * 2)));
         }
       } else {
-        if (docTop < viewportH - 250 && availableH >= 340) {
+        if (docTop < viewportH - 210 && availableH >= 270) {
           nextHeight = availableH;
         } else {
-          nextHeight = Math.max(380, Math.min(580, Math.floor(viewportH * 0.72)));
+          nextHeight = Math.max(320, Math.min(560, Math.floor(viewportH * 0.68)));
         }
       }
 
@@ -240,7 +244,7 @@ export function DataTable({
               ))}
             </div>
           ) : visibleRows.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3.5 content-start">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 min-[1900px]:grid-cols-4 gap-2.5 sm:gap-3.5 content-start">
               {visibleRows.map((row, idx) => {
                 const keyVal = row[rowKey] || row.code || idx;
                 if (renderCard) {

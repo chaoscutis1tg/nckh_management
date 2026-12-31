@@ -514,7 +514,7 @@ export default function ResearchGroupsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingItem ? `Cập nhật nhóm: ${editingItem.code}` : 'Thành lập Nhóm Nghiên cứu mới (Form F08)'}
+        title={editingItem ? `Cập nhật nhóm: ${editingItem.code}` : 'Thành lập Nhóm Nghiên cứu mới'}
         size="xl"
         footer={
           <>
@@ -522,7 +522,7 @@ export default function ResearchGroupsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu nhóm nghiên cứu (F08)
+              Lưu nhóm nghiên cứu
             </Button>
           </>
         }
@@ -617,7 +617,7 @@ export default function ResearchGroupsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Textarea
-              label="Kế hoạch phát triển & Chỉ tiêu sản phẩm 3–5 năm (F08)"
+              label="Kế hoạch phát triển & Chỉ tiêu sản phẩm 3–5 năm"
               rows={3}
               value={form.fiveYearPlan}
               onChange={(e) => setForm((p) => ({ ...p, fiveYearPlan: e.target.value }))}
@@ -637,7 +637,7 @@ export default function ResearchGroupsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Quyết định thành lập nhóm & Đề án hoạt động 3–5 năm (UC08)"
+            title="Quyết định thành lập nhóm & Đề án hoạt động 3–5 năm"
           />
         </form>
       </Modal>
@@ -702,7 +702,7 @@ export default function ResearchGroupsPage() {
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-bold text-heading uppercase">Quyết định &amp; Hồ sơ minh chứng (UC08)</h4>
+              <h4 className="font-bold text-heading uppercase">Quyết định &amp; Hồ sơ minh chứng</h4>
               <EvidenceManager
                 refModule="M09"
                 refId={detailItem._id}
@@ -716,7 +716,7 @@ export default function ResearchGroupsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh sách Nhóm Nghiên cứu từ Excel (UC09)"
+        title="Nhập danh sách Nhóm Nghiên cứu từ Excel"
         templateEndpoint="/research-groups/excel/template"
         previewEndpoint="/research-groups/excel/preview"
         importEndpoint="/research-groups/excel/import"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -10,6 +10,7 @@ import {
   Film,
   Image as ImageIcon,
   Maximize2,
+  Minimize2,
   Music,
   RotateCw,
   ZoomIn,
@@ -60,12 +61,22 @@ export function MediaPreviewModal({ open, onClose, media }) {
   const [rotation, setRotation] = useState(0);
   const [copied, setCopied] = useState(false);
   const [failedImageUrl, setFailedImageUrl] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setZoom(1);
+    setRotation(0);
+    setCopied(false);
+    setFailedImageUrl(null);
+    setExpanded(false);
+  }, [media?.url, media?.embedUrl, open]);
 
   const handleClose = () => {
     setZoom(1);
     setRotation(0);
     setCopied(false);
     setFailedImageUrl(null);
+    setExpanded(false);
     onClose?.();
   };
 
@@ -91,7 +102,7 @@ export function MediaPreviewModal({ open, onClose, media }) {
     <Modal
       open={open}
       onClose={handleClose}
-      size="xl"
+      size={expanded ? 'full' : 'xl'}
       title={media.title || media.fileName || 'Xem trực tiếp minh chứng'}
       description={
         media.subtitle ||
@@ -157,7 +168,18 @@ export function MediaPreviewModal({ open, onClose, media }) {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {(kind === 'video' || kind === 'pdf' || kind === 'iframe' || kind === 'image') && (
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={expanded ? Minimize2 : Maximize2}
+                onClick={() => setExpanded((v) => !v)}
+                className="hidden sm:inline-flex"
+              >
+                {expanded ? 'Thu vừa' : 'Rộng toàn khung'}
+              </Button>
+            )}
             {externalTargetUrl && !media.isLocalBlob && (
               <a href={externalTargetUrl} target="_blank" rel="noopener noreferrer">
                 <Button variant="outline" size="sm" leftIcon={ExternalLink}>
@@ -180,7 +202,11 @@ export function MediaPreviewModal({ open, onClose, media }) {
       }
     >
       {kind === 'image' && (
-        <div className="w-full min-h-[240px] sm:min-h-[360px] max-h-[66dvh] overflow-auto rounded-xl bg-slate-900/95 flex items-center justify-center p-3 sm:p-6">
+        <div
+          className={`w-full min-h-[220px] sm:min-h-[320px] ${
+            expanded ? 'max-h-[76dvh]' : 'max-h-[62dvh]'
+          } overflow-auto rounded-xl bg-slate-900/95 flex items-center justify-center p-2.5 sm:p-5`}
+        >
           {failedImageUrl === media.url ? (
             <div className="text-center space-y-2.5 px-4 py-8 text-slate-300">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-white/10 flex items-center justify-center">
@@ -197,7 +223,9 @@ export function MediaPreviewModal({ open, onClose, media }) {
               src={media.url}
               alt={media.title || media.fileName || 'Hình ảnh minh chứng'}
               onError={() => setFailedImageUrl(media.url)}
-              className="max-w-full max-h-[58dvh] w-auto h-auto object-contain rounded-lg shadow-xl transition-transform duration-200 select-none origin-center"
+              className={`max-w-full ${
+                expanded ? 'max-h-[70dvh]' : 'max-h-[54dvh]'
+              } w-auto h-auto object-contain rounded-lg shadow-xl transition-transform duration-200 select-none origin-center`}
               style={{
                 transform: `scale(${zoom}) rotate(${rotation}deg)`,
               }}
@@ -207,7 +235,7 @@ export function MediaPreviewModal({ open, onClose, media }) {
       )}
 
       {kind === 'video' && (
-        <div className="w-full aspect-video max-h-[66dvh] rounded-xl overflow-hidden bg-slate-950 shadow-inner flex items-center justify-center">
+        <div className="w-full flex items-center justify-center rounded-xl bg-slate-950 p-1 sm:p-2 overflow-hidden">
           <video
             key={media.url}
             src={media.url}
@@ -215,7 +243,9 @@ export function MediaPreviewModal({ open, onClose, media }) {
             controls
             playsInline
             preload="metadata"
-            className="w-full h-full object-contain"
+            className={`w-full ${
+              expanded ? 'max-h-[74dvh]' : 'max-h-[58dvh]'
+            } aspect-video object-contain rounded-lg`}
           >
             Trình duyệt của bạn không hỗ trợ phát video trực tiếp.
           </video>
@@ -223,11 +253,11 @@ export function MediaPreviewModal({ open, onClose, media }) {
       )}
 
       {kind === 'audio' && (
-        <div className="w-full rounded-xl bg-gradient-to-br from-[#141B45] via-[#1C2766] to-[#2B3B96] p-6 sm:p-8 text-white flex flex-col items-center justify-center gap-5">
-          <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shadow-lg">
-            <Music className="w-8 h-8 text-indigo-200" />
+        <div className="w-full rounded-xl bg-gradient-to-br from-[#141B45] via-[#1C2766] to-[#2B3B96] p-5 sm:p-8 text-white flex flex-col items-center justify-center gap-4">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shadow-lg">
+            <Music className="w-7 h-7 sm:w-8 sm:h-8 text-indigo-200" />
           </div>
-          <div className="text-center space-y-1 max-w-md">
+          <div className="text-center space-y-1 max-w-md px-2">
             <p className="text-sm font-bold text-white truncate">
               {media.fileName || media.title}
             </p>
@@ -240,11 +270,22 @@ export function MediaPreviewModal({ open, onClose, media }) {
       )}
 
       {(kind === 'pdf' || kind === 'iframe') && (
-        <div className="w-full h-[58dvh] sm:h-[66dvh] rounded-xl overflow-hidden border border-border bg-surface-subtle">
+        <div
+          className={
+            String(media.providerLabel || '').toLowerCase().includes('youtube')
+              ? `w-full mx-auto aspect-video ${
+                  expanded ? 'max-h-[75dvh]' : 'max-h-[58dvh]'
+                } rounded-xl overflow-hidden border border-border bg-slate-950`
+              : `w-full ${
+                  expanded ? 'h-[75dvh]' : 'h-[54dvh] sm:h-[62dvh]'
+                } rounded-xl overflow-hidden border border-border bg-surface-subtle`
+          }
+        >
           <iframe
             title={media.title || media.fileName || 'Xem tài liệu minh chứng'}
             src={media.embedUrl || media.url}
-            allow="autoplay; fullscreen"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
             className="w-full h-full border-0"
           />
         </div>

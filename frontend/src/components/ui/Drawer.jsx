@@ -4,9 +4,9 @@ import { X } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 
 const DRAWER_SIZES = {
-  md: 'max-w-xl',
-  lg: 'max-w-2xl',
-  xl: 'max-w-3xl',
+  md: 'max-w-full sm:max-w-lg lg:max-w-xl 2xl:max-w-2xl',
+  lg: 'max-w-full sm:max-w-xl lg:max-w-2xl 2xl:max-w-3xl',
+  xl: 'max-w-full sm:max-w-2xl lg:max-w-3xl 2xl:max-w-4xl',
 };
 
 export function Drawer({

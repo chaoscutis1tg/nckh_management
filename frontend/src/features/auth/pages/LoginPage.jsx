@@ -3,13 +3,14 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock } from 'lucide-react';
+import { Lock, Scale } from 'lucide-react';
 import AuthSplitLayout from '../../../layouts/AuthSplitLayout.jsx';
 import { VhbBrandLogo } from '../../../assets/VhbBrandLogo.jsx';
 import {
   Alert,
   Button,
   Input,
+  LegalComplianceModal,
   Modal,
   PasswordInput,
 } from '../../../components/index.js';
@@ -26,6 +27,7 @@ export default function LoginPage() {
   const { isAuthenticated, authNotice, setSession, clearNotice } = useAuthStore();
   const themeMode = useUiStore((s) => s.themeMode);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
   const [serverError, setServerError] = useState(null);
 
   const {
@@ -148,11 +150,23 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="pt-3 border-t border-border/70 flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-          <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
-          <span>Phiên đăng nhập bảo mật · Tài khoản do quản trị viên cấp</span>
+        <div className="pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+            <span>Phiên đăng nhập bảo mật · Tuân thủ NĐ 13/2023/NĐ-CP</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setLegalOpen(true)}
+            className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
+          >
+            <Scale className="w-3.5 h-3.5 shrink-0" />
+            <span>Pháp lý &amp; Bảo mật DLCN</span>
+          </button>
         </div>
       </div>
+
+      <LegalComplianceModal open={legalOpen} onClose={() => setLegalOpen(false)} />
 
       <Modal
         open={forgotOpen}

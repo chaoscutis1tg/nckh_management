@@ -120,7 +120,7 @@ export function CouncilEvaluationSection({
         <div className="flex items-center gap-2">
           <Award className="w-4 h-4 text-primary" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
-            Hội đồng đánh giá &amp; Kết quả nghiệm thu (UC11)
+            Hội đồng đánh giá &amp; Kết quả nghiệm thu
           </h3>
         </div>
         {activeGrade && (
@@ -132,7 +132,7 @@ export function CouncilEvaluationSection({
 
       {conflictNames.length > 0 && (
         <Alert variant="warning">
-          Cảnh báo xung đột UC11: Thành viên hội đồng <strong>{conflictNames.join(', ')}</strong> đang trùng với nhân sự thực hiện/hướng dẫn đề tài này.
+          Cảnh báo xung đột lợi ích: Thành viên hội đồng <strong>{conflictNames.join(', ')}</strong> đang trùng với nhân sự thực hiện/hướng dẫn đề tài này.
         </Alert>
       )}
 

@@ -8,10 +8,12 @@ import {
   FileDown,
   FileSignature,
   Film,
+  Handshake,
   Layers,
   Lock,
   Printer,
   QrCode,
+  Scale,
   Send,
   ShieldCheck,
   Sparkles,
@@ -27,6 +29,7 @@ import { Modal } from '../ui/Modal.jsx';
 import { Select } from '../ui/Select.jsx';
 import { Textarea } from '../ui/Textarea.jsx';
 import { FormEvidenceSection } from './FormEvidenceSection.jsx';
+import { LegalComplianceModal } from './LegalComplianceModal.jsx';
 import { PersonSnapshotPicker } from './PersonSnapshotPicker.jsx';
 import { uploadPendingEvidenceFiles } from '../../lib/evidenceUpload.js';
 import {
@@ -224,7 +227,7 @@ export function ProposalWorkflowPanel({
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-primary" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
-                Luồng Đăng ký &amp; Phê duyệt Đề tài 3 Cấp ({refModule})
+                Luồng Đăng ký &amp; Phê duyệt Đề tài 3 Cấp
               </h4>
             </div>
             <Badge variant={stMeta.variant}>{stMeta.label}</Badge>
@@ -469,11 +472,14 @@ export function OnlineProposalModal({
   const [summary, setSummary] = useState('');
   const [keywords, setKeywords] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
+  const [acceptedLegal, setAcceptedLegal] = useState(true);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setActiveStep('general');
+    setAcceptedLegal(true);
     setTitleVi('');
     setTitleEn('');
     setSubType(isM05 ? 'de_tai_nckh' : 'de_tai');
@@ -655,6 +661,12 @@ export function OnlineProposalModal({
       toast.warning('Vui lòng mô tả mục tiêu nghiên cứu và nội dung thực hiện chính của đề tài.');
       return;
     }
+    if (!acceptedLegal) {
+      toast.warning(
+        'Vui lòng tích xác nhận Cam kết Liêm chính học thuật và Quy định bảo vệ dữ liệu cá nhân (NĐ 13/2023/NĐ-CP) trước khi gửi.'
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -734,8 +746,8 @@ export function OnlineProposalModal({
       size="2xl"
       title={
         isM05
-          ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên (M05)'
-          : 'Đăng ký Thuyết minh Đề xuất Đề tài NCKH Giảng viên (M04)'
+          ? 'Đăng ký Đề xuất Đề tài NCKH & Khởi nghiệp Sinh viên'
+          : 'Đăng ký Thuyết minh Đề xuất Đề tài NCKH Giảng viên'
       }
       description={`Quy trình 3 cấp: Gửi thuyết minh & đa phương tiện → Hội đồng Khoa (${user?.unit?.name || 'Khoa'}) sơ duyệt → Phòng QLKH&XB phê duyệt Quyết định & Hợp đồng NCKH.`}
       footer={
@@ -1210,7 +1222,39 @@ export function OnlineProposalModal({
             />
           </div>
         )}
+
+        {/* Cam kết Pháp lý, Liêm chính Học thuật & Bảo vệ Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP) */}
+        <div className="p-3 rounded-xl border border-border bg-surface-subtle/90 flex items-start gap-2.5 text-xs">
+          <input
+            id="proposal-legal-consent"
+            type="checkbox"
+            checked={acceptedLegal}
+            onChange={(e) => setAcceptedLegal(e.target.checked)}
+            className="mt-0.5 rounded border-border text-primary focus:ring-primary shrink-0"
+          />
+          <label htmlFor="proposal-legal-consent" className="text-muted-foreground leading-relaxed cursor-pointer">
+            Tôi cam kết hồ sơ đề xuất tuân thủ <strong className="text-heading">Quy định Liêm chính học thuật</strong> (không đạo văn, trung thực số liệu, không xâm phạm quyền SHTT) và đồng thuận xử lý dữ liệu học thuật theo{' '}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                setLegalModalOpen(true);
+              }}
+              className="font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Scale className="w-3 h-3" />
+              <span>Nghị định 13/2023/NĐ-CP &amp; Quy chế KHCN VHB</span>
+            </button>
+            .
+          </label>
+        </div>
       </form>
+
+      <LegalComplianceModal
+        open={legalModalOpen}
+        onClose={() => setLegalModalOpen(false)}
+        initialTab="integrity"
+      />
     </Modal>
   );
 }
@@ -1319,6 +1363,59 @@ export function CertificateAndDecisionModal({
         </tr>
       </table>
     `;
+
+    const contractNoText =
+      record.contractNumber || `${record.code}/HĐ-KHCN-VHB`;
+
+    if (docType === 'contract') {
+      const schoolAmt = Number(record.schoolBudget ?? record.budget ?? 0);
+      const counterpartAmt = Number(record.counterpartBudget ?? 0);
+      const totalAmt = Number(record.budget ?? schoolAmt + counterpartAmt);
+      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Hop_Dong_NCKH_${record.code}</title><style>${commonCss}</style></head><body>
+        ${nationalHeader}
+        <div class="title-main" style="font-size:15.5pt;">HỢP ĐỒNG NGHIÊN CỨU KHOA HỌC VÀ PHÁT TRIỂN CÔNG NGHỆ</div>
+        <div class="subtitle">Số hợp đồng: <b>${contractNoText}</b> · Mã nhiệm vụ: <b>${record.code}</b></div>
+        <p><i>Căn cứ Bộ luật Dân sự năm 2015, Luật Khoa học và Công nghệ và Luật Sở hữu trí tuệ hiện hành;</i></p>
+        <p><i>Căn cứ Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân và Quy chế Quản lý KH&amp;CN Trường Đại học Victoria Hòa Bình,</i></p>
+        <p><b>BÊN A (Cơ quan giao nhiệm vụ): TRƯỜNG ĐẠI HỌC VICTORIA HÒA BÌNH</b><br/>Đại diện: Hiệu trưởng Trường Đại học Victoria Hòa Bình – Đơn vị thường trực: Phòng Quản lý Khoa học và Xuất bản.</p>
+        <p><b>BÊN B (Chủ nhiệm nhiệm vụ): ${formatPersonWithDegree(leader.academicDegree, leader.fullName)}</b> ${leader.code ? `(Mã cán bộ: <b>${leader.code}</b>)` : ''}<br/>Đơn vị chuyên môn: <b>${unitName}</b>${otherMembers.length > 0 ? ` · Thành viên tham gia: ${otherMembers.map((m) => m.fullName).join(', ')}` : ''}.</p>
+        <p><b>Điều 1. Nội dung &amp; Thời hạn thực hiện:</b> Bên A giao và Bên B nhận thực hiện nhiệm vụ <i>“${record.titleVi}”</i> (${record.level || 'Cấp Trường'}, thời gian thực hiện: <b>${record.durationMonths || 12} tháng</b>, năm học <b>${record.academicYear || '2026-2027'}</b>).</p>
+        <p><b>Điều 2. Sản phẩm cam kết giao nộp:</b><br/>
+          - Sản phẩm Khoa học (Dạng I): ${record.outputs?.scientific?.description || 'Bài báo khoa học chuyên ngành & Báo cáo tổng kết'}.<br/>
+          - Sản phẩm Đào tạo &amp; SHTT (Dạng II): ${record.outputs?.training?.description || 'Hỗ trợ đào tạo / hướng dẫn sinh viên NCKH'}.<br/>
+          - Sản phẩm Ứng dụng / Chuyển giao (Dạng III): ${record.outputs?.application?.description || 'Quy trình / mô hình ứng dụng thực tiễn'}.
+        </p>
+        <p><b>Điều 3. Kinh phí &amp; Phương thức giải ngân đối soát 2 phía:</b> Tổng kinh phí thực hiện: <b>${formatCurrencyVND(totalAmt)}</b> (Trong đó: Ngân sách Trường cấp <b>${formatCurrencyVND(schoolAmt)}</b>${counterpartAmt > 0 ? `; Kinh phí đối ứng <b>${formatCurrencyVND(counterpartAmt)}</b> từ ${record.counterpartSource || 'đơn vị phối hợp'}` : ''}). Kinh phí được giải ngân theo tiến độ và xác nhận điện tử 02 phía theo Thông tư 03/2023/TT-BTC.</p>
+        <p><b>Điều 4. Quyền Sở hữu trí tuệ, Liêm chính học thuật &amp; Bảo mật dữ liệu:</b> Bên B cam kết tuyệt đối tuân thủ liêm chính khoa học, không đạo văn, bảo vệ dữ liệu cá nhân khảo sát theo Nghị định 13/2023/NĐ-CP. Quyền sở hữu tài sản trí tuệ phát sinh từ ngân sách Trường thuộc Trường Đại học Victoria Hòa Bình; nhóm tác giả hưởng quyền nhân thân và phân chia lợi ích theo Quy chế của Trường.</p>
+        <table style="margin-top:20px;">
+          <tr>
+            <td style="width:34%;text-align:center;vertical-align:top;"><b>ĐẠI DIỆN BÊN B</b><br/><i>(Chủ nhiệm ký, ghi rõ họ tên)</i><div style="height:76px;"></div><b>${formatPersonWithDegree(leader.academicDegree, leader.fullName)}</b></td>
+            <td style="width:30%;text-align:center;vertical-align:top;" class="qr-box"><div style="display:inline-block;padding:5px;border:1px solid #CBD5E1;background:#fff;">${qrSvg}</div><div style="margin-top:4px;font-weight:bold;">QR HỢP ĐỒNG ĐIỆN TỬ</div></td>
+            <td style="width:36%;text-align:center;vertical-align:top;"><b>ĐẠI DIỆN BÊN A</b><br/><i>(Ký, ghi rõ họ tên và đóng dấu)</i><div style="height:76px;"></div><b>HIỆU TRƯỞNG</b></td>
+          </tr>
+        </table>
+      </body></html>`;
+    }
+
+    if (docType === 'liquidation') {
+      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Thanh_Ly_Hop_Dong_${record.code}</title><style>${commonCss}</style></head><body>
+        ${nationalHeader}
+        <div class="title-main" style="font-size:15.5pt;">BIÊN BẢN NGHIỆM THU VÀ THANH LÝ HỢP ĐỒNG NCKH</div>
+        <div class="subtitle">(Kèm theo Hợp đồng NCKH số <b>${contractNoText}</b> · Mã đề tài: <b>${record.code}</b>)</div>
+        <p><b>1. Tên nhiệm vụ KH&amp;CN:</b> <i>“${record.titleVi}”</i> – Đơn vị: <b>${unitName}</b>.</p>
+        <p><b>2. Chủ nhiệm thực hiện (Bên B):</b> <b>${formatPersonWithDegree(leader.academicDegree, leader.fullName)}</b>.</p>
+        <p><b>3. Đánh giá kết quả thực hiện chuyên môn:</b> Đề tài đã được Hội đồng KH&amp;CN đánh giá nghiệm thu theo Quyết định số <b>${decisionNo}</b> với điểm trung bình <b>${council.averageScore ?? '—'}/100</b> – Xếp loại: <b>${gradeText}</b>. Đã giao nộp đầy đủ báo cáo tổng kết và minh chứng sản phẩm.</p>
+        <p><b>4. Đối soát quyết toán tài chính 2 phía:</b> Tổng kinh phí phê duyệt: <b>${formatCurrencyVND(record.budget ?? 0)}</b> · Tổng kinh phí đã giải ngân và xác nhận thực nhận 2 phía: <b>${formatCurrencyVND(record.confirmedDisbursedAmount ?? record.disbursedAmount ?? 0)}</b>.</p>
+        <p><b>5. Kết luận thanh lý:</b> Hai bên thống nhất thanh lý Hợp đồng NCKH số <b>${contractNoText}</b> kể từ ngày ký. Hồ sơ được khóa lưu trữ điện tử phục vụ công tác kiểm định chất lượng giáo dục đại học.</p>
+        <table style="margin-top:20px;">
+          <tr>
+            <td style="width:34%;text-align:center;vertical-align:top;"><b>CHỦ NHIỆM ĐỀ TÀI (BÊN B)</b><br/><i>(Ký, ghi rõ họ tên)</i><div style="height:76px;"></div><b>${formatPersonWithDegree(leader.academicDegree, leader.fullName)}</b></td>
+            <td style="width:30%;text-align:center;vertical-align:top;" class="qr-box"><div style="display:inline-block;padding:5px;border:1px solid #CBD5E1;background:#fff;">${qrSvg}</div><div style="margin-top:4px;font-weight:bold;">QR XÁC THỰC THANH LÝ</div></td>
+            <td style="width:36%;text-align:center;vertical-align:top;"><b>ĐẠI DIỆN TRƯỜNG ĐH VICTORIA HÒA BÌNH</b><br/><i>(Ký, ghi rõ họ tên và đóng dấu)</i><div style="height:76px;"></div><b>HIỆU TRƯỞNG</b></td>
+          </tr>
+        </table>
+      </body></html>`;
+    }
 
     if (docType === 'certificate') {
       return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"/><title>Giay_Chung_Nhan_${record.code}</title><style>${commonCss}</style></head><body>
@@ -1435,7 +1532,11 @@ export function CertificateAndDecisionModal({
         ? 'Giay_Chung_Nhan'
         : docType === 'minutes'
           ? 'Bien_Ban_Hoi_Dong'
-          : 'Quyet_Dinh_Nghiem_Thu';
+          : docType === 'contract'
+            ? 'Hop_Dong_NCKH'
+            : docType === 'liquidation'
+              ? 'Thanh_Ly_Hop_Dong'
+              : 'Quyet_Dinh_Nghiem_Thu';
     a.download = `${prefix}_${record.code}.doc`;
     document.body.appendChild(a);
     a.click();
@@ -1449,8 +1550,8 @@ export function CertificateAndDecisionModal({
       open={open}
       onClose={onClose}
       size="xl"
-      title={`Xuất Chứng nhận, Quyết định & Biên bản HĐ kèm Mã QR – ${record.code}`}
-      description="Biểu mẫu hành chính chuẩn Nghị định 30/2020/NĐ-CP tích hợp mã QR Vector quét xác thực trực tiếp bằng điện thoại."
+      title={`Xuất Văn bản Pháp lý, Hợp đồng & Chứng nhận kèm Mã QR – ${record.code}`}
+      description="Biểu mẫu hành chính & pháp lý chuẩn Nghị định 30/2020/NĐ-CP, Thông tư 03/2023/TT-BTC và Nghị định 13/2023/NĐ-CP tích hợp mã QR Vector xác thực."
       footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>
@@ -1466,9 +1567,19 @@ export function CertificateAndDecisionModal({
       }
     >
       <div className="space-y-4">
-        {/* Bộ chọn 3 loại văn bản xuất tự động */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {/* Bộ chọn các loại văn bản pháp lý xuất tự động */}
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${isM05 ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-2`}>
           {[
+            ...(!isM05
+              ? [
+                  {
+                    key: 'contract',
+                    icon: Handshake,
+                    title: 'Hợp đồng NCKH',
+                    desc: 'Hợp đồng giao nhiệm vụ Bên A – Bên B',
+                  },
+                ]
+              : []),
             {
               key: 'certificate',
               icon: Award,
@@ -1478,15 +1589,25 @@ export function CertificateAndDecisionModal({
             {
               key: 'decision',
               icon: FileSignature,
-              title: 'Quyết định công nhận nghiệm thu',
+              title: 'Quyết định nghiệm thu',
               desc: 'Chuẩn Điều 1 – Điều 2 – Điều 3 NĐ 30/2020',
             },
             {
               key: 'minutes',
               icon: ClipboardCheck,
-              title: 'Biên bản họp & Bảng điểm HĐ',
-              desc: 'Tổng hợp phiếu chấm từng thành viên UC11',
+              title: 'Biên bản & Bảng điểm HĐ',
+              desc: 'Tổng hợp phiếu chấm từng thành viên Hội đồng',
             },
+            ...(!isM05
+              ? [
+                  {
+                    key: 'liquidation',
+                    icon: ShieldCheck,
+                    title: 'Thanh lý Hợp đồng',
+                    desc: 'Đối soát nghiệm thu & quyết toán 2 phía',
+                  },
+                ]
+              : []),
           ].map((tab) => {
             const Icon = tab.icon;
             const active = docType === tab.key;
@@ -1534,7 +1655,11 @@ export function CertificateAndDecisionModal({
                 ? 'GIẤY CHỨNG NHẬN NGHIÊN CỨU KHOA HỌC'
                 : docType === 'minutes'
                   ? 'BIÊN BẢN HỌP HỘI ĐỒNG ĐÁNH GIÁ NGHIỆM THU'
-                  : 'QUYẾT ĐỊNH CÔNG NHẬN KẾT QUẢ NGHIỆM THU ĐỀ TÀI'}
+                  : docType === 'contract'
+                    ? 'HỢP ĐỒNG NGHIÊN CỨU KHOA HỌC & PHÁT TRIỂN CÔNG NGHỆ'
+                    : docType === 'liquidation'
+                      ? 'BIÊN BẢN NGHIỆM THU & THANH LÝ HỢP ĐỒNG NCKH'
+                      : 'QUYẾT ĐỊNH CÔNG NHẬN KẾT QUẢ NGHIỆM THU ĐỀ TÀI'}
             </h3>
             <p className="text-xs italic text-slate-600">
               Mã hồ sơ: <strong className="font-mono text-slate-900">{record.code}</strong> · Năm

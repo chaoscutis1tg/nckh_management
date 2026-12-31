@@ -155,7 +155,7 @@ router.delete(
       });
 
       return sendSuccess(res, {
-        message: `Đơn vị đang được ${totalRefs} hồ sơ tham chiếu nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" (UC07).`,
+        message: `Đơn vị đang được ${totalRefs} hồ sơ tham chiếu nên hệ thống tự động chuyển sang trạng thái "Ngừng sử dụng" để bảo toàn lịch sử.`,
         data: { deactivatedInstead: true, item: unit },
       });
     }
@@ -342,7 +342,7 @@ router.delete(
       });
 
       return sendSuccess(res, {
-        message: `Danh mục đang được ${refCount} hồ sơ sử dụng nên được chuyển sang "Ngừng sử dụng" (UC07).`,
+        message: `Danh mục đang được ${refCount} hồ sơ sử dụng nên được chuyển sang trạng thái "Ngừng sử dụng".`,
         data: { deactivatedInstead: true, item },
       });
     }

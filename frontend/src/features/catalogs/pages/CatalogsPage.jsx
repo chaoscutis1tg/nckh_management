@@ -36,7 +36,7 @@ const CATALOG_GROUPS = [
   { value: 'cap_quan_ly', label: 'Cấp quản lý' },
   { value: 'trang_thai_de_tai', label: 'Trạng thái đề tài' },
   { value: 'hoc_vi', label: 'Học vị / Chức danh' },
-  { value: 'dinh_muc_gio', label: 'Định mức giờ NCKH (M11)' },
+  { value: 'dinh_muc_gio', label: 'Định mức giờ chuẩn NCKH' },
   { value: 'phan_loai_tap_chi', label: 'Phân loại tạp chí' },
   { value: 'phan_loai_ky_yeu', label: 'Phân loại kỷ yếu' },
   { value: 'loai_shtt', label: 'Loại sở hữu trí tuệ' },
@@ -392,7 +392,7 @@ export default function CatalogsPage() {
         title="Danh mục & Đơn vị dùng chung"
         description={
           canManage
-            ? 'Quản lý Khoa/Viện/Phòng và 7 nhóm danh mục chuẩn KHCN (UC03). Danh mục đang được tham chiếu sẽ tự chuyển sang Ngừng sử dụng khi xóa (UC07).'
+            ? 'Quản lý Khoa/Viện/Phòng và 7 nhóm danh mục chuẩn KHCN. Danh mục đang được tham chiếu sẽ tự chuyển sang Ngừng sử dụng khi xóa để bảo toàn dữ liệu lịch sử.'
             : 'Chế độ tra cứu danh mục & đơn vị dành cho Chuyên viên Phòng QLKH&XB.'
         }
         actions={
@@ -643,7 +643,7 @@ export default function CatalogsPage() {
         open={Boolean(deletingTarget)}
         onClose={() => setDeletingTarget(null)}
         onConfirm={handleConfirmDelete}
-        title="Xác nhận xóa danh mục / đơn vị (UC07)"
+        title="Xác nhận xóa danh mục / đơn vị"
         description={`Xóa "${deletingTarget?.row?.name}"? Lưu ý: Nếu mục này đang được hồ sơ nhân sự hoặc đề tài tham chiếu, hệ thống sẽ tự động chuyển sang trạng thái "Ngừng sử dụng" để bảo toàn dữ liệu lịch sử.`}
         confirmText="Thực hiện"
       />

@@ -1492,3 +1492,68 @@ test('[Black-Box 12] Nghiệp vụ Chuyên sâu Đề tài NCKH Giảng viên (M
   assert.equal(foundWithMedia.mediaSummary.pdfCount, 1);
   assert.equal(foundWithMedia.mediaSummary.items[0].mediaKind, 'video');
 });
+
+test('[Black-Box 13] Ràng buộc Vòng đời Nghiệp vụ & Bảo mật HTTP Production (Chặn giải ngân Đề tài chưa duyệt, Tự đồng bộ Hiệu lực Văn bản, Security Headers)', async () => {
+  const lecturerMe = await apiCall('/api/auth/me', { role: 'lecturer' });
+  const lecUser = lecturerMe.json.data;
+
+  // 1. Tạo 1 đề xuất mới đang ở trạng thái 'de_xuat' -> Chặn lập đơn giải ngân sớm trước khi được phê duyệt (400)
+  const propRes = await apiCall('/api/projects/propose', {
+    method: 'POST',
+    role: 'lecturer',
+    body: {
+      recordCategory: 'de_tai',
+      level: 'Cấp Trường',
+      durationMonths: 12,
+      titleVi: 'Đề tài kiểm thử chặn giải ngân khi chưa qua phê duyệt cấp Trường',
+      academicYear: '2026-2027',
+      proposedBudget: 25_000_000,
+      summary: 'Mục tiêu kiểm thử nghiêm ngặt vòng đời đề tài và tài chính trước khi triển khai Production.',
+      members: [{ fullName: lecUser.fullName, role: 'chu_nhiem' }],
+    },
+  });
+  assert.equal(propRes.status, 201);
+  const unapprovedProj = propRes.json.data;
+
+  const prematureDisburse = await apiCall('/api/disbursements', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      refModule: 'M04',
+      projectId: String(unapprovedProj._id),
+      installmentLabel: 'Đợt 1 trái vòng đời',
+      amount: 5_000_000,
+    },
+  });
+  assert.equal(prematureDisburse.status, 400, 'Phải chặn giải ngân cho đề tài đang ở trạng thái Đề xuất');
+
+  // 2. Tạo văn bản có ngày hiệu lực trong tương lai (năm 2029) -> Tự động gắn trạng thái 'chua_hieu_luc'
+  const futureDocRes = await apiCall('/api/documents', {
+    method: 'POST',
+    role: 'staff',
+    body: {
+      code: 'VB-LIFECYCLE-2029',
+      documentNumber: '999/QĐ-VHB-2029',
+      title: 'Quy chế KHCN giai đoạn 2029–2035 kiểm thử tự động chuyển vòng đời hiệu lực',
+      issuingLevel: 'truong',
+      documentCategory: 'quy_che',
+      issuedDate: '2026-12-30',
+      effectiveDate: '2029-09-01',
+      status: 'con_hieu_luc',
+    },
+  });
+  assert.equal(futureDocRes.status, 201);
+  assert.equal(futureDocRes.json.data.status, 'chua_hieu_luc');
+
+  // 3. Kiểm tra HTTP Security Headers chuẩn Production
+  const healthRes = await fetch(`${baseUrl}/api/health`);
+  assert.equal(healthRes.status, 200);
+  assert.equal(
+    healthRes.headers.get('permissions-policy'),
+    'camera=(), microphone=(), geolocation=()'
+  );
+  assert.equal(
+    healthRes.headers.get('referrer-policy'),
+    'strict-origin-when-cross-origin'
+  );
+});

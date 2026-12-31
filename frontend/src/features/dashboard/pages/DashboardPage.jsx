@@ -259,7 +259,7 @@ export default function DashboardPage() {
           id: 'stu-projects',
           label: 'Đề tài NCKH & Khởi nghiệp',
           total: counts.studentProjects ?? 0,
-          badge: 'M05 · F02',
+          badge: 'ĐỀ TÀI SV',
           icon: GraduationCap,
           accentBg: 'bg-accent-soft',
           accentText: 'text-primary',
@@ -276,7 +276,7 @@ export default function DashboardPage() {
           total:
             (counts.pendingDisbursementConfirmCount ?? 0) +
             (counts.pendingDisbursementApprovalCount ?? 0),
-          badge: 'M05 · CHI PHÍ',
+          badge: 'CHI PHÍ SV',
           icon: Wallet,
           accentBg: 'bg-amber-50 dark:bg-amber-500/18',
           accentText: 'text-amber-700 dark:text-amber-300',
@@ -299,7 +299,7 @@ export default function DashboardPage() {
           id: 'stu-publications',
           label: 'Bài báo & Kỷ yếu tham gia',
           total: counts.publicationsTotal ?? 0,
-          badge: 'M06 · F03',
+          badge: 'CÔNG BỐ',
           icon: BookOpenText,
           accentBg: 'bg-teal-50 dark:bg-teal-500/18',
           accentText: 'text-teal-700 dark:text-teal-300',
@@ -314,7 +314,7 @@ export default function DashboardPage() {
           id: 'stu-docs',
           label: 'Thông báo & Thể lệ NCKH',
           total: counts.documents ?? 0,
-          badge: 'M10 · F09',
+          badge: 'VĂN BẢN',
           icon: FileText,
           accentBg: 'bg-blue-50 dark:bg-sky-500/18',
           accentText: 'text-blue-700 dark:text-sky-300',
@@ -331,7 +331,7 @@ export default function DashboardPage() {
           id: 'projects',
           label: isLecturer ? 'Đề tài GV & HD Sinh viên' : 'Đề tài Giảng viên & SV',
           total: (counts.projects ?? 0) + (counts.studentProjects ?? 0),
-          badge: 'M04 · M05',
+          badge: 'ĐỀ TÀI NCKH',
           icon: FolderKanban,
           accentBg: 'bg-accent-soft',
           accentText: 'text-primary',
@@ -354,7 +354,7 @@ export default function DashboardPage() {
           id: 'publications',
           label: 'Công bố & Giáo trình',
           total: (counts.publicationsTotal ?? 0) + (counts.teachingMaterials ?? 0),
-          badge: 'M06 · M07',
+          badge: 'CÔNG BỐ & SÁCH',
           icon: BookOpenText,
           accentBg: 'bg-teal-50 dark:bg-teal-500/18',
           accentText: 'text-teal-700 dark:text-teal-300',
@@ -377,7 +377,7 @@ export default function DashboardPage() {
           id: 'ip-groups',
           label: 'SHTT, Sự kiện & Nhóm NC',
           total: (counts.ipEventsTotal ?? 0) + (counts.researchGroups ?? 0),
-          badge: 'M08 · M09',
+          badge: 'SHTT & NHÓM',
           icon: Award,
           accentBg: 'bg-violet-50 dark:bg-violet-500/18',
           accentText: 'text-violet-700 dark:text-violet-300',
@@ -393,7 +393,7 @@ export default function DashboardPage() {
               id: 'lecturer-hours-docs',
               label: 'Giờ NCKH & Văn bản KHCN',
               total: counts.convertedHoursTotal ?? 0,
-              badge: 'M11 · M10',
+              badge: 'GIỜ NCKH',
               icon: Calculator,
               accentBg: 'bg-blue-50 dark:bg-sky-500/18',
               accentText: 'text-blue-700 dark:text-sky-300',
@@ -412,7 +412,7 @@ export default function DashboardPage() {
               id: 'people-docs',
               label: isFacultyLeader ? 'Nhân sự Khoa & Văn bản' : 'Nhân sự & Văn bản KHCN',
               total: counts.peopleTotal ?? 0,
-              badge: 'M03 · M10',
+              badge: 'NHÂN SỰ & VB',
               icon: UserCheck,
               accentBg: 'bg-blue-50 dark:bg-sky-500/18',
               accentText: 'text-blue-700 dark:text-sky-300',
@@ -589,18 +589,6 @@ export default function DashboardPage() {
                     </Button>
                   </Link>
                 </>
-              )}
-              {isAdmin && (
-                <Link to="/ui-kit">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    leftIcon={Layers}
-                    className="bg-white/10 text-white border border-white/15 hover:bg-white/20 hover:text-white"
-                  >
-                    UI &amp; Đa phương tiện
-                  </Button>
-                </Link>
               )}
             </div>
           </div>
@@ -1320,7 +1308,7 @@ export default function DashboardPage() {
               <div className="pt-4 border-t border-border/70 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    {isFacultyLeader ? 'Đội ngũ Nhân sự Khoa (M03)' : 'Cơ cấu Hồ sơ Nhân sự (M03)'}
+                    {isFacultyLeader ? 'Đội ngũ Nhân sự Khoa' : 'Cơ cấu Hồ sơ Nhân sự'}
                   </span>
                   <Link
                     to="/ho-so-nhan-su"
@@ -1375,7 +1363,7 @@ export default function DashboardPage() {
                       : 'text-muted-foreground hover:text-heading'
                   }`}
                 >
-                  Hoạt động (UC15)
+                  Hoạt động gần đây
                 </button>
                 <button
                   type="button"
@@ -1446,9 +1434,6 @@ export default function DashboardPage() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-primary">
-                              {mod.code}
-                            </span>
                             <span className="text-xs font-bold text-heading truncate">
                               {mod.name}
                             </span>
@@ -1506,7 +1491,7 @@ export default function DashboardPage() {
                 </Badge>
                 <Link to={`/quy-doi-bao-cao?year=${quotaTargetYear}`}>
                   <Button size="sm" variant="outline" leftIcon={Calculator}>
-                    Mở M11 Quy đổi
+                    Mở Bảng Quy đổi Giờ
                   </Button>
                 </Link>
               </div>

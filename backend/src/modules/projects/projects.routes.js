@@ -16,6 +16,10 @@ import {
   cascadeBeforeProjectSoftDelete,
   syncLinkedDisbursementsAfterProjectUpdate,
 } from '../../shared/services/relationalIntegrity.service.js';
+import {
+  assertProposalReviewLifecycleAllowed,
+  assertValidProjectStatusTransition,
+} from '../../shared/services/lifecycle.service.js';
 import { uploadExcelMemory } from '../../shared/middlewares/excelUpload.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -392,7 +396,7 @@ const councilSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['members'],
-          message: `Thành viên hội đồng "${m.fullName}" bị lặp lại nhiều vai trò trong cùng hội đồng (UC11).`,
+          message: `Thành viên hội đồng "${m.fullName}" bị lặp lại nhiều vai trò trong cùng hội đồng.`,
         });
         break;
       }
@@ -497,7 +501,7 @@ const projectBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['endDate'],
-        message: 'Ngày kết thúc không được trước ngày bắt đầu (F01).',
+        message: 'Ngày kết thúc không được trước ngày bắt đầu.',
       });
     }
     const leaders = (data.members || []).filter((m) => m.role === 'chu_nhiem');
@@ -505,7 +509,7 @@ const projectBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['members'],
-        message: 'Đề tài bắt buộc phải có đúng 01 Chủ nhiệm (F01).',
+        message: 'Đề tài bắt buộc phải có đúng 01 Chủ nhiệm.',
       });
     }
   });
@@ -894,6 +898,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const doc = await Project.findOne({ _id: req.params.id, deletedAt: null });
     if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề xuất đề tài.');
+    assertProposalReviewLifecycleAllowed(doc, 'faculty');
     if (
       req.user.role === ROLES.FACULTY_LEADER &&
       String(doc.unitId || '') !== String(req.user.unitId || '')
@@ -944,6 +949,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const doc = await Project.findOne({ _id: req.params.id, deletedAt: null });
     if (!doc) throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài cần phê duyệt.');
+    assertProposalReviewLifecycleAllowed(doc, 'office');
 
     const isApproved = req.body.decision === 'approved';
     const approvedBudget = isApproved ? Number(req.body.approvedBudget || 0) : 0;
@@ -1098,7 +1104,7 @@ router.post(
       statusCode: 201,
       message:
         conflicts.length > 0
-          ? `Đã lưu đề tài. Cảnh báo UC11: Phát hiện ${conflicts.length} thành viên hội đồng trùng với nhóm thực hiện đề tài.`
+          ? `Đã lưu đề tài. Cảnh báo xung đột: Phát hiện ${conflicts.length} thành viên hội đồng trùng với nhóm thực hiện đề tài.`
           : 'Thêm mới đề tài KHCN thành công.',
       data: created,
       meta: conflicts.length > 0 ? { councilConflicts: conflicts.map((c) => c.fullName) } : null,
@@ -1122,6 +1128,7 @@ router.patch(
 
     const currentDoc = await projectRepo.findByIdOrFail(req.params.id, { lean: true });
     assertSettlementLockNotViolated(currentDoc, payload, req.user);
+    assertValidProjectStatusTransition(currentDoc, payload);
     if (
       Number(payload.budget || 0) < Number(currentDoc.disbursedAmount || 0)
     ) {
@@ -1152,7 +1159,7 @@ router.patch(
     sendSuccess(res, {
       message:
         conflicts.length > 0
-          ? `Đã cập nhật đề tài. Cảnh báo UC11: Có ${conflicts.length} thành viên hội đồng trùng nhóm thực hiện.`
+          ? `Đã cập nhật đề tài. Cảnh báo xung đột: Có ${conflicts.length} thành viên hội đồng trùng nhóm thực hiện.`
           : 'Cập nhật đề tài KHCN thành công.',
       data: enrichProjectFlags(refreshed || updated.toObject?.() || updated),
       meta: conflicts.length > 0 ? { councilConflicts: conflicts.map((c) => c.fullName) } : null,

@@ -35,7 +35,7 @@ import { ScientificCvModal } from '../components/ScientificCvModal.jsx';
 const PERSON_TYPE_TABS = [
   { value: '', label: 'Tất cả nhân sự' },
   { value: 'lecturer', label: 'Giảng viên' },
-  { value: 'expert', label: 'Chuyên gia (Form F07)' },
+  { value: 'expert', label: 'Chuyên gia ngoài trường' },
   { value: 'student', label: 'Sinh viên' },
 ];
 
@@ -477,7 +477,7 @@ export default function PeoplePage() {
         description={
           isFacultyLeader
             ? 'Danh sách giảng viên và sinh viên nghiên cứu khoa học thuộc Khoa/Viện, hỗ trợ tra cứu thông tin học thuật và xuất Phiếu Lý lịch Khoa học (PDF/Word).'
-            : 'Quản lý dữ liệu nhân sự KHCN tập trung, thông tin định danh học thuật quốc tế (ORCID, Scopus, WoS, h-index), hợp đồng chuyên gia (Form F07) và tệp minh chứng.'
+            : 'Quản lý dữ liệu nhân sự KHCN tập trung, thông tin định danh học thuật quốc tế (ORCID, Scopus, WoS, h-index), hợp đồng chuyên gia và tệp minh chứng.'
         }
         actions={
           <>
@@ -631,7 +631,7 @@ export default function PeoplePage() {
         title={
           editingPerson
             ? `Cập nhật hồ sơ: ${editingPerson.fullName} (${editingPerson.code})`
-            : 'Thêm mới hồ sơ Nhân sự / Chuyên gia (M03 · F07)'
+            : 'Thêm mới hồ sơ Nhân sự / Chuyên gia'
         }
         size="xl"
         footer={
@@ -653,7 +653,7 @@ export default function PeoplePage() {
               required
               options={[
                 { value: 'lecturer', label: 'Giảng viên / Cán bộ' },
-                { value: 'expert', label: 'Chuyên gia (Form F07)' },
+                { value: 'expert', label: 'Chuyên gia ngoài trường' },
                 { value: 'student', label: 'Sinh viên' },
               ]}
               {...register('personType', {
@@ -772,7 +772,7 @@ export default function PeoplePage() {
             <div className="p-4 rounded-xl bg-surface-subtle border border-border space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                  Hồ sơ học thuật quốc tế &amp; Đặc tả Chuyên gia (Form F07)
+                  Hồ sơ học thuật quốc tế &amp; Thông tin Chuyên gia
                 </p>
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
                   <input type="checkbox" {...register('isInternal')} />
@@ -810,7 +810,7 @@ export default function PeoplePage() {
 
               {watchedType === 'expert' && (
                 <Textarea
-                  label="Khai báo xung đột lợi ích (Form F07)"
+                  label="Khai báo xung đột lợi ích"
                   rows={2}
                   placeholder="Ghi chú các đơn vị, nhóm nghiên cứu hoặc đề tài không được xếp chung hội đồng phản biện..."
                   {...register('conflictOfInterestNote')}
@@ -825,7 +825,7 @@ export default function PeoplePage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Bằng cấp, Hợp đồng chuyên gia & Minh chứng nhân sự (UC08)"
+            title="Bằng cấp, Hợp đồng chuyên gia & Minh chứng nhân sự"
           />
         </form>
       </Modal>
@@ -924,7 +924,7 @@ export default function PeoplePage() {
             {detailPerson.personType !== 'student' && (
               <div className="space-y-2 text-xs">
                 <h3 className="font-bold text-heading uppercase tracking-wider">
-                  Định danh học thuật &amp; Hợp đồng (F07)
+                  Định danh học thuật &amp; Hợp đồng chuyên gia
                 </h3>
                 <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-border bg-card">
                   <div>
@@ -973,7 +973,7 @@ export default function PeoplePage() {
 
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-heading uppercase tracking-wider">
-                Tệp minh chứng đính kèm (UC08)
+                Tệp minh chứng đính kèm
               </h3>
               <EvidenceManager
                 refModule="M03"
@@ -995,7 +995,7 @@ export default function PeoplePage() {
       <ExcelImportModal
         open={importModalOpen}
         onClose={() => setImportModalOpen(false)}
-        title="Nhập danh sách Nhân sự / Chuyên gia / Sinh viên từ Excel (UC09)"
+        title="Nhập danh sách Nhân sự / Chuyên gia / Sinh viên từ Excel"
         templateEndpoint="/people/excel/template"
         previewEndpoint="/people/excel/preview"
         importEndpoint="/people/excel/import"
@@ -1009,7 +1009,7 @@ export default function PeoplePage() {
         open={Boolean(deletingPerson)}
         onClose={() => setDeletingPerson(null)}
         onConfirm={handleConfirmDelete}
-        title="Xóa mềm hồ sơ nhân sự (UC07)"
+        title="Xóa mềm hồ sơ nhân sự"
         description={`Đánh dấu xóa hồ sơ "${deletingPerson?.fullName}" (${deletingPerson?.code})? Dữ liệu lịch sử và minh chứng vẫn được bảo toàn.`}
         confirmText="Đánh dấu xóa"
       />

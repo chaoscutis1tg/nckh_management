@@ -14,7 +14,7 @@ import { toast } from '../../stores/toast.store.js';
 export function ExcelImportModal({
   open,
   onClose,
-  title = 'Nhập dữ liệu từ Excel (UC09)',
+  title = 'Nhập dữ liệu từ tệp Excel',
   templateEndpoint,
   previewEndpoint,
   importEndpoint,

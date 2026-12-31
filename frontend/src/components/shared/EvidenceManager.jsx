@@ -266,7 +266,7 @@ export function EvidenceManager({ refModule, refId, canEdit = true }) {
             <div className="space-y-2">
               <div className="grid grid-cols-1 @[420px]:grid-cols-[185px_1fr] gap-2.5 items-start">
                 <Select
-                  label="Loại minh chứng (UC08)"
+                  label="Loại minh chứng"
                   value={evidenceType}
                   onChange={(e) => setEvidenceType(e.target.value)}
                   options={EVIDENCE_OPTIONS}

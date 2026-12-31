@@ -586,7 +586,7 @@ export default function TeachingMaterialsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingItem ? `Cập nhật tài liệu: ${editingItem.code}` : 'Thêm mới Tài liệu Giảng dạy (Form F04)'}
+        title={editingItem ? `Cập nhật tài liệu: ${editingItem.code}` : 'Thêm mới Tài liệu Giảng dạy & Sách'}
         size="xl"
         footer={
           <>
@@ -594,7 +594,7 @@ export default function TeachingMaterialsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu tài liệu (F04)
+              Lưu tài liệu
             </Button>
           </>
         }
@@ -707,7 +707,7 @@ export default function TeachingMaterialsPage() {
             <>
               <div className="p-4 rounded-2xl bg-surface-subtle border border-border space-y-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                  Thông tin Học phần – Dành cho Giáo trình &amp; Bài giảng (Form F04)
+                  Thông tin Học phần – Dành cho Giáo trình &amp; Bài giảng
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Input
@@ -779,7 +779,7 @@ export default function TeachingMaterialsPage() {
           ) : (
             <div className="p-4 rounded-2xl bg-surface-subtle border border-border space-y-4">
               <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                Thông tin Xuất bản – Dành cho Sách Chuyên khảo &amp; Tham khảo (Form F04)
+                Thông tin Xuất bản – Dành cho Sách Chuyên khảo &amp; Tham khảo
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -846,7 +846,7 @@ export default function TeachingMaterialsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Bản thảo Giáo trình/Sách, Quyết định nghiệm thu & Bìa ISBN (UC08)"
+            title="Bản thảo Giáo trình/Sách, Quyết định nghiệm thu & Bìa ISBN"
           />
         </form>
       </Modal>
@@ -917,7 +917,7 @@ export default function TeachingMaterialsPage() {
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-bold text-heading uppercase">Tệp bản thảo / Quyết định / Minh chứng (UC08)</h4>
+              <h4 className="font-bold text-heading uppercase">Tệp bản thảo / Quyết định / Minh chứng</h4>
               <EvidenceManager
                 refModule="M07"
                 refId={detailItem._id}
@@ -931,7 +931,7 @@ export default function TeachingMaterialsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh sách Tài liệu Giảng dạy từ Excel (UC09)"
+        title="Nhập danh sách Tài liệu Giảng dạy từ Excel"
         templateEndpoint="/teaching-materials/excel/template"
         previewEndpoint="/teaching-materials/excel/preview"
         importEndpoint="/teaching-materials/excel/import"

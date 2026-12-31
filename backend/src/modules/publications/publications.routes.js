@@ -490,7 +490,7 @@ const publicationBodySchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['acceptedDate'],
-          message: 'Ngày chấp nhận đăng không được sau ngày xuất bản (F03).',
+          message: 'Ngày chấp nhận đăng không được sau ngày xuất bản.',
         });
       }
     } else if (!data.conferenceName) {
@@ -509,7 +509,7 @@ const ensureUniqueDoi = async (doi, excludeId = null) => {
   if (excludeId) query._id = { $ne: excludeId };
   const existing = await Publication.findOne(query).select('_id code').lean();
   if (existing) {
-    throw new ApiError(409, `Chỉ số DOI "${cleanDoi}" đã tồn tại ở hồ sơ ${existing.code} (F03).`, {
+    throw new ApiError(409, `Chỉ số DOI "${cleanDoi}" đã tồn tại ở hồ sơ ${existing.code}.`, {
       doi: `DOI này đã tồn tại ở hồ sơ ${existing.code}`,
     });
   }

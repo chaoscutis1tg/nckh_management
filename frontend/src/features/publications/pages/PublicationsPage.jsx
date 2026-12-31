@@ -639,7 +639,7 @@ export default function PublicationsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingItem ? `Cập nhật công bố: ${editingItem.code}` : 'Thêm mới Công bố Khoa học (Form F03)'}
+        title={editingItem ? `Cập nhật công bố: ${editingItem.code}` : 'Thêm mới Công bố Khoa học'}
         size="xl"
         footer={
           <>
@@ -647,7 +647,7 @@ export default function PublicationsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu công bố (F03)
+              Lưu công bố
             </Button>
           </>
         }
@@ -750,7 +750,7 @@ export default function PublicationsPage() {
           {form.publicationType === 'journal' ? (
             <div className="p-4 rounded-2xl bg-surface-subtle border border-border space-y-4">
               <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                Thông tin Tạp chí Khoa học (Form F03 – Nhánh Tạp chí)
+                Thông tin Tạp chí Khoa học
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -814,7 +814,7 @@ export default function PublicationsPage() {
 
               <div>
                 <p className="text-xs font-semibold text-heading mb-2">
-                  Phân loại Tạp chí (Checkbox chọn được nhiều theo đặc tả F03):
+                  Phân loại Tạp chí (Có thể chọn nhiều chỉ mục):
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {JOURNAL_CLASS_OPTIONS.map((opt) => {
@@ -840,7 +840,7 @@ export default function PublicationsPage() {
           ) : (
             <div className="p-4 rounded-2xl bg-surface-subtle border border-border space-y-4">
               <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                Thông tin Kỷ yếu / Hội thảo (Form F03 – Nhánh Kỷ yếu)
+                Thông tin Kỷ yếu / Hội thảo Khoa học
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -908,7 +908,7 @@ export default function PublicationsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Toàn văn bài báo PDF, Trang bìa/Mục lục Kỷ yếu & Minh chứng chỉ mục (UC08)"
+            title="Toàn văn bài báo PDF, Trang bìa/Mục lục Kỷ yếu & Minh chứng chỉ mục"
           />
         </form>
       </Modal>
@@ -973,7 +973,7 @@ export default function PublicationsPage() {
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-bold text-heading uppercase">Tệp bài báo / Minh chứng (UC08)</h4>
+              <h4 className="font-bold text-heading uppercase">Tệp bài báo / Minh chứng đính kèm</h4>
               <EvidenceManager
                 refModule="M06"
                 refId={detailItem._id}
@@ -987,7 +987,7 @@ export default function PublicationsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh sách Công bố Khoa học từ Excel (UC09)"
+        title="Nhập danh sách Công bố Khoa học từ Excel"
         templateEndpoint="/publications/excel/template"
         previewEndpoint="/publications/excel/preview"
         importEndpoint="/publications/excel/import"

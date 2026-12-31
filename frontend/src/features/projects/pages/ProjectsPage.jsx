@@ -514,7 +514,7 @@ export default function ProjectsPage() {
       setPendingFiles([]);
 
       if (res?.meta?.councilConflicts?.length > 0) {
-        toast.warning(res.message, { title: 'Cảnh báo trùng thành viên Hội đồng (UC11)' });
+        toast.warning(res.message, { title: 'Cảnh báo trùng thành viên Hội đồng' });
       } else {
         toast.success(res.message);
       }
@@ -793,8 +793,8 @@ export default function ProjectsPage() {
           isLecturer
             ? 'Không gian đề tài & nhiệm vụ KHCN dành cho đội ngũ Giảng viên trong Khoa: đăng ký thuyết minh đề xuất, theo dõi Hợp đồng NCKH, sản phẩm cam kết Dạng I–II–III và xác nhận giải ngân 2 phía.'
             : isFacultyLeader
-              ? 'Quản lý chuyên biệt đề tài NCKH & nhiệm vụ KHCN của đội ngũ Giảng viên thuộc Khoa (sơ duyệt thuyết minh, hợp đồng, kiểm tra giữa kỳ, gia hạn, nghiệm thu). Đề tài của Sinh viên quản lý riêng tại mục M05.'
-              : 'Quản lý toàn diện đề tài & nhiệm vụ NCKH Giảng viên các cấp (Cấp Khoa, Trường, Bộ/Tỉnh, Quốc gia), Hợp đồng NCKH, kinh phí đối ứng, sản phẩm cam kết Dạng I–II–III, Hội đồng nghiệm thu (UC11) và giải ngân 2 phía.'
+              ? 'Quản lý chuyên biệt đề tài NCKH & nhiệm vụ KHCN của đội ngũ Giảng viên thuộc Khoa (sơ duyệt thuyết minh, hợp đồng, kiểm tra giữa kỳ, gia hạn, nghiệm thu). Đề tài Sinh viên chuyển nhanh trên thanh chọn phía trên.'
+              : 'Quản lý toàn diện đề tài & nhiệm vụ NCKH Giảng viên các cấp (Cấp Khoa, Trường, Bộ/Tỉnh, Quốc gia), Hợp đồng NCKH, kinh phí đối ứng, sản phẩm cam kết Dạng I–II–III, Hội đồng nghiệm thu và giải ngân 2 phía.'
         }
         actions={
           <>
@@ -835,7 +835,7 @@ export default function ProjectsPage() {
 
       {/* Thanh Tab Phân nhóm & Tab Đơn duyệt chi phí tập trung */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5 shrink-0">
-        <div role="tablist" aria-label="Phân nhóm hồ sơ Đề tài Giảng viên M04" className="vhb-chip-scroll">
+        <div role="tablist" aria-label="Phân nhóm hồ sơ Đề tài Giảng viên" className="vhb-chip-scroll">
           {[
             { value: '', label: 'Tất cả đề tài GV', icon: FolderKanban },
             { value: 'de_tai', label: 'Đề tài NCKH Giảng viên' },
@@ -1054,7 +1054,7 @@ export default function ProjectsPage() {
         title={
           editingItem
             ? `Cập nhật Đề tài NCKH Giảng viên: ${editingItem.code}`
-            : 'Thêm mới Đề tài / Nhiệm vụ NCKH Giảng viên (Form F01)'
+            : 'Thêm mới Đề tài / Nhiệm vụ NCKH Giảng viên'
         }
         description="Chuẩn quản lý đề tài KHCN Giảng viên đại học: Hợp đồng NCKH, Thuyết minh chuyên môn, Sản phẩm cam kết Dạng I–II–III, Kinh phí Trường cấp & Đối ứng, Gia hạn tiến độ và Hội đồng nghiệm thu."
         size="2xl"
@@ -1064,7 +1064,7 @@ export default function ProjectsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu hồ sơ Đề tài GV (F01)
+              Lưu hồ sơ Đề tài GV
             </Button>
           </>
         }
@@ -1470,7 +1470,7 @@ export default function ProjectsPage() {
             <div className="p-4 rounded-xl bg-surface-subtle border border-border space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-heading inline-flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-primary" />
-                <span>Tổ chức Chủ trì (Form F01)</span>
+                <span>Tổ chức Chủ trì</span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
@@ -1755,7 +1755,7 @@ export default function ProjectsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Thuyết minh phê duyệt, Hợp đồng NCKH, Quyết định giao & Biên bản nghiệm thu (UC08)"
+            title="Thuyết minh phê duyệt, Hợp đồng NCKH, Quyết định giao & Biên bản nghiệm thu"
           />
         </form>
       </Modal>
@@ -1905,7 +1905,7 @@ export default function ProjectsPage() {
               >
                 <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
                 <span className="truncate">
-                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 'UC08'})
+                  Minh chứng ({detailItem.mediaSummary?.totalCount ?? 0})
                 </span>
               </button>
             </div>
@@ -1921,7 +1921,7 @@ export default function ProjectsPage() {
             ) : drawerTab === 'evidence' ? (
               <div className="space-y-2.5">
                 <h4 className="font-bold text-heading uppercase">
-                  Tệp minh chứng &amp; Liên kết lưu trữ đám mây (UC08)
+                  Tệp minh chứng &amp; Liên kết lưu trữ đám mây
                 </h4>
                 <EvidenceManager
                   refModule={detailItem.refModule || 'M04'}
@@ -2167,7 +2167,7 @@ export default function ProjectsPage() {
                   <div className="p-4 rounded-2xl border border-border bg-card space-y-2">
                     <h4 className="font-bold text-heading uppercase inline-flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5 text-primary" />
-                      <span>Tổ chức Chủ trì (Form F01)</span>
+                      <span>Tổ chức Chủ trì</span>
                     </h4>
                     <p className="font-semibold text-heading">
                       {detailItem.hostOrganization?.name || 'Trường Đại học Victoria Hòa Bình'}
@@ -2339,7 +2339,7 @@ export default function ProjectsPage() {
                 <div className="p-4 rounded-2xl border border-border bg-card space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-bold text-heading uppercase">
-                      Hội đồng đánh giá &amp; Nghiệm thu (UC11)
+                      Hội đồng đánh giá &amp; Nghiệm thu
                     </h4>
                     {detailItem.councilEvaluation?.gradeLabel ? (
                       <Badge variant="success">
@@ -2510,7 +2510,7 @@ export default function ProjectsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh sách Đề tài & Nhiệm vụ KHCN từ Excel (UC09)"
+        title="Nhập danh sách Đề tài & Nhiệm vụ KHCN từ Excel"
         templateEndpoint="/projects/excel/template"
         previewEndpoint="/projects/excel/preview"
         importEndpoint="/projects/excel/import"
@@ -2524,7 +2524,7 @@ export default function ProjectsPage() {
         open={Boolean(deletingItem)}
         onClose={() => setDeletingItem(null)}
         onConfirm={handleDelete}
-        title="Xóa mềm đề tài KHCN (UC07)"
+        title="Xóa mềm đề tài KHCN"
         description={`Đánh dấu xóa đề tài "${deletingItem?.titleVi}" (${deletingItem?.code})?`}
         confirmText="Đánh dấu xóa"
       />

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PERMISSIONS } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import { resolveOfficialDocumentStatus } from '../../shared/services/lifecycle.service.js';
 import {
   cascadeAfterRecordRestore,
   cascadeBeforeGenericRecordSoftDelete,
@@ -263,7 +264,7 @@ const docBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['expirationDate'],
-        message: 'Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực (F09).',
+        message: 'Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực.',
       });
     }
   });
@@ -299,8 +300,9 @@ router.post(
   requirePermission(PERMISSIONS.RECORDS_WRITE),
   validate({ body: docBodySchema }),
   asyncHandler(async (req, res) => {
+    const normalizedStatus = resolveOfficialDocumentStatus(req.body);
     const created = await docRepo.create(
-      { ...req.body, code: req.body.code.toUpperCase() },
+      { ...req.body, status: normalizedStatus, code: req.body.code.toUpperCase() },
       req.user.sub
     );
 
@@ -323,9 +325,10 @@ router.patch(
   validate({ body: docBodySchema }),
   asyncHandler(async (req, res) => {
     const { expectedUpdatedAt, ...rest } = req.body;
+    const normalizedStatus = resolveOfficialDocumentStatus(rest);
     const updated = await docRepo.updateById(
       req.params.id,
-      { ...rest, code: rest.code.toUpperCase() },
+      { ...rest, status: normalizedStatus, code: rest.code.toUpperCase() },
       { actorId: req.user.sub, expectedUpdatedAt }
     );
 

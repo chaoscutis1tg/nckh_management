@@ -25,6 +25,7 @@ export { ExcelActionBar } from './shared/ExcelActionBar.jsx';
 export { ExcelImportModal } from './shared/ExcelImportModal.jsx';
 export { FileUploadBox } from './shared/FileUploadBox.jsx';
 export { FormEvidenceSection } from './shared/FormEvidenceSection.jsx';
+export { LegalComplianceModal } from './shared/LegalComplianceModal.jsx';
 export { MediaPreviewModal } from './shared/MediaPreviewModal.jsx';
 export { OfficialReportModal } from './shared/OfficialReportModal.jsx';
 export { PageHeader } from './shared/PageHeader.jsx';

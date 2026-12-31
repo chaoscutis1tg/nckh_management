@@ -388,7 +388,7 @@ const materialBodySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['members'],
-        message: 'Tài liệu cần ít nhất 01 Chủ biên (F04).',
+        message: 'Tài liệu cần ít nhất 01 Chủ biên.',
       });
     }
   });
@@ -467,7 +467,7 @@ router.post(
       statusCode: 201,
       message:
         conflicts.length > 0
-          ? `Đã lưu tài liệu. Cảnh báo UC11: Phát hiện ${conflicts.length} thành viên hội đồng trùng nhóm biên soạn.`
+          ? `Đã lưu tài liệu. Cảnh báo xung đột: Phát hiện ${conflicts.length} thành viên hội đồng trùng nhóm biên soạn.`
           : 'Lưu tài liệu giảng dạy thành công.',
       data: created,
       meta: conflicts.length > 0 ? { councilConflicts: conflicts.map((c) => c.fullName) } : null,

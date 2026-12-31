@@ -43,6 +43,8 @@ app.use(
           'https://drive.google.com',
           'https://docs.google.com',
           'https://www.youtube.com',
+          'https://www.youtube-nocookie.com',
+          'https://onedrive.live.com',
         ],
         connectSrc: isProd
           ? ["'self'", 'https://api.crossref.org']
@@ -52,8 +54,14 @@ app.use(
         upgradeInsecureRequests: null,
       },
     },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
+
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 
 const allowedOrigins = new Set(
   String(env.clientUrl || '')
@@ -79,7 +87,7 @@ app.use(
 );
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 app.use(compressionMiddleware);
 

@@ -55,12 +55,12 @@ const RULE_YEAR_OPTIONS = [
 ];
 
 const PRODUCT_CATEGORY_OPTIONS = [
-  { value: 'project', label: 'Đề tài & Nhiệm vụ KHCN (M04)' },
-  { value: 'student_project', label: 'Hướng dẫn NCKH Sinh viên (M05)' },
-  { value: 'journal', label: 'Bài báo Tạp chí Khoa học (M06)' },
-  { value: 'proceeding', label: 'Bài báo Kỷ yếu Hội thảo (M06)' },
-  { value: 'teaching_material', label: 'Tài liệu Giảng dạy & Sách (M07)' },
-  { value: 'ip_asset', label: 'Văn bằng Sở hữu Trí tuệ (M08)' },
+  { value: 'project', label: 'Đề tài & Nhiệm vụ KHCN Giảng viên' },
+  { value: 'student_project', label: 'Hướng dẫn NCKH Sinh viên' },
+  { value: 'journal', label: 'Bài báo Tạp chí Khoa học' },
+  { value: 'proceeding', label: 'Bài báo Kỷ yếu Hội thảo' },
+  { value: 'teaching_material', label: 'Tài liệu Giảng dạy & Sách' },
+  { value: 'ip_asset', label: 'Văn bằng Sở hữu Trí tuệ' },
 ];
 
 const CATEGORY_SHORT_LABELS = {
@@ -839,7 +839,7 @@ export default function ConversionsPage() {
             ? 'Theo dõi kết quả quy đổi điểm/giờ NCKH cá nhân qua các năm học, đánh giá định mức bắt buộc và tra cứu bảng công thức quy đổi.'
             : isFacultyLeader
               ? 'Theo dõi xếp hạng giờ NCKH của đội ngũ giảng viên trong Khoa/Viện và xuất sổ báo cáo tổng hợp.'
-              : 'Cấu hình công thức quy đổi theo phiên bản bất biến (UC12), tính thử & chốt giờ NCKH năm học (UC13), xuất sổ báo cáo Excel 3 Sheet (UC10, UC14).'
+              : 'Cấu hình công thức quy đổi theo phiên bản bất biến, tính thử & chốt sổ giờ NCKH năm học, xuất sổ báo cáo tổng hợp Excel 3 Sheet.'
         }
         actions={
           <>
@@ -930,7 +930,7 @@ export default function ConversionsPage() {
             }`}
           >
             <Settings2 className="w-3.5 h-3.5" />
-            {isAdmin ? 'Quy tắc Quy đổi (UC12)' : 'Bảng Định mức Quy đổi'}
+            {isAdmin ? 'Quy tắc Quy đổi' : 'Bảng Định mức Quy đổi'}
           </button>
         </div>
 
@@ -1058,7 +1058,7 @@ export default function ConversionsPage() {
         open={Boolean(detailRow)}
         onClose={() => setDetailRow(null)}
         title={detailRow ? `${detailRow.sourceCode} · ${detailRow.personName}` : 'Chi tiết quy đổi'}
-        subtitle="Truy vết công thức & phiên bản quy tắc áp dụng tại thời điểm chốt (UC12, UC13)"
+        subtitle="Truy vết công thức & phiên bản quy tắc áp dụng tại thời điểm chốt sổ"
         footer={
           <Button variant="outline" size="sm" onClick={() => setDetailRow(null)}>
             Đóng
@@ -1115,7 +1115,7 @@ export default function ConversionsPage() {
 
             <div className="pt-3 border-t border-border space-y-1.5 text-xs">
               <p className="text-muted-foreground font-semibold uppercase">
-                Phiên bản quy tắc bất biến (UC12)
+                Phiên bản quy tắc áp dụng bất biến
               </p>
               <p className="font-semibold text-heading">
                 {detailRow.ruleName} ({detailRow.ruleGroupCode} · v{detailRow.ruleVersion})
@@ -1134,7 +1134,7 @@ export default function ConversionsPage() {
             ? `${selectedRule.ruleGroupCode} (v${selectedRule.version})`
             : 'Chi tiết Quy tắc quy đổi'
         }
-        subtitle="Định mức điểm & giờ chuẩn NCKH theo phiên bản bất biến (UC12)"
+        subtitle="Định mức điểm & giờ chuẩn NCKH theo phiên bản bất biến"
         footer={
           <div className="flex items-center gap-2">
             {isAdmin && selectedRule && !selectedRule.deletedAt && (
@@ -1164,7 +1164,7 @@ export default function ConversionsPage() {
                   Phiên bản v{selectedRule.version}
                 </Badge>
                 {selectedRule.isLockedBySnapshot && (
-                  <Badge variant="warning">Đã khóa lịch sử chốt (UC12)</Badge>
+                  <Badge variant="warning">Đã khóa bảo toàn lịch sử chốt sổ</Badge>
                 )}
                 <Badge variant={selectedRule.isActive ? 'success' : 'neutral'}>
                   {selectedRule.isActive ? 'Đang áp dụng' : 'Ngừng áp dụng'}
@@ -1264,7 +1264,7 @@ export default function ConversionsPage() {
             />
             <div className="flex items-end">
               <Alert variant="info" className="w-full py-2">
-                Khi chốt chính thức, các quy tắc được dùng sẽ khóa phiên bản bất biến (UC12).
+                Khi chốt chính thức, các quy tắc được dùng sẽ khóa phiên bản bất biến để bảo toàn lịch sử.
               </Alert>
             </div>
           </div>
@@ -1310,7 +1310,7 @@ export default function ConversionsPage() {
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
                     <span>
                       Phát hiện {dryRunResult.unmatchedProducts.length} sản phẩm đủ điều kiện nhưng
-                      CHƯA KHỚP quy tắc quy đổi (hệ thống tách riêng, không tự gán 0 giờ – UC13):
+                      CHƯA KHỚP quy tắc quy đổi (hệ thống tách riêng để rà soát, không tự gán 0 giờ):
                     </span>
                   </div>
                   <ul className="space-y-1 text-xs text-amber-900/90 dark:text-amber-100/90 max-h-28 overflow-y-auto pl-6 list-disc">
@@ -1387,7 +1387,7 @@ export default function ConversionsPage() {
         title={
           editingRule
             ? `Chỉnh sửa quy tắc: ${editingRule.ruleGroupCode} (v${editingRule.version})`
-            : 'Thêm mới Quy tắc Quy đổi Điểm/Giờ NCKH (UC12)'
+            : 'Thêm mới Quy tắc Quy đổi Điểm/Giờ NCKH'
         }
         description="Nếu một sản phẩm khớp nhiều quy tắc, hệ thống tự động chọn quy tắc có mức giờ chuẩn cao nhất."
         footer={
@@ -1409,7 +1409,7 @@ export default function ConversionsPage() {
               Quy tắc <strong>{editingRule.ruleGroupCode} (v{editingRule.version})</strong> đã được
               sử dụng trong bảng chốt giờ lịch sử. Khi lưu thay đổi, hệ thống sẽ tự động nhân bản
               thành <strong>phiên bản v{editingRule.version + 1}</strong> để không làm sai lệch số
-              liệu các năm trước (UC12).
+              liệu các năm trước.
             </Alert>
           )}
 

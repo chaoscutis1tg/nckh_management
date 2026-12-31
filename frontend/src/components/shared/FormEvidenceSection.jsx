@@ -14,7 +14,7 @@ export function FormEvidenceSection({
   onPendingFilesChange,
   canEdit = true,
   defaultEvidenceType = 'quyet_dinh',
-  title = 'Tệp minh chứng & Tư liệu đính kèm hồ sơ (UC08)',
+  title = 'Tệp minh chứng & Tư liệu đính kèm hồ sơ',
 }) {
   return (
     <div className="pt-4 border-t border-border space-y-2.5">

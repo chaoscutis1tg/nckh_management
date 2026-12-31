@@ -135,7 +135,7 @@ export function PersonSnapshotPicker({
                   setQuery(e.target.value);
                   setDropdownOpen(true);
                 }}
-                placeholder="Tìm nhanh nhân sự từ M03..."
+                placeholder="Tìm nhanh nhân sự trong danh mục..."
                 className="w-full h-9 pl-8 pr-3 rounded-lg border border-input-border bg-input text-foreground placeholder:text-muted-foreground text-xs focus:outline-none focus:border-primary"
               />
 
@@ -186,7 +186,7 @@ export function PersonSnapshotPicker({
 
       {items.length === 0 ? (
         <p className="text-xs text-muted-foreground py-4 text-center rounded-xl border border-dashed border-border bg-surface-subtle">
-          Chưa có nhân sự nào. Gõ tên vào ô tìm nhanh ở trên để lấy từ danh mục M03 hoặc bấm &ldquo;Nhập tay&rdquo;.
+          Chưa có nhân sự nào. Gõ tên vào ô tìm nhanh ở trên để chọn từ danh sách nhân sự hoặc bấm &ldquo;Nhập tay&rdquo;.
         </p>
       ) : (
         <div className="space-y-2">

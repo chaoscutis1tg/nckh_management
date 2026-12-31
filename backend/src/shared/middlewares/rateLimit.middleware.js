@@ -11,6 +11,7 @@ export function createRateLimiter({
   message = 'Bạn gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít phút.',
 } = {}) {
   const buckets = new Map();
+  const MAX_BUCKETS = 10_000;
 
   const cleanupTimer = setInterval(() => {
     const now = Date.now();
@@ -34,6 +35,10 @@ export function createRateLimiter({
     let entry = buckets.get(ip);
 
     if (!entry || entry.resetAt <= now) {
+      if (!entry && buckets.size >= MAX_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) buckets.delete(oldestKey);
+      }
       entry = { count: 0, resetAt: now + windowMs };
       buckets.set(ip, entry);
     }
@@ -44,6 +49,8 @@ export function createRateLimiter({
     res.setHeader('X-RateLimit-Remaining', String(remaining));
 
     if (entry.count > maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
       return next(new ApiError(429, message));
     }
     return next();

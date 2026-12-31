@@ -463,7 +463,7 @@ export default function DocumentsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingItem ? `Cập nhật văn bản: ${editingItem.documentNumber}` : 'Thêm mới Văn bản Quản lý KHCN (Form F09)'}
+        title={editingItem ? `Cập nhật văn bản: ${editingItem.documentNumber}` : 'Thêm mới Văn bản Quản lý KHCN'}
         size="xl"
         footer={
           <>
@@ -471,7 +471,7 @@ export default function DocumentsPage() {
               Hủy
             </Button>
             <Button size="sm" loading={saving} onClick={handleSave}>
-              Lưu văn bản (F09)
+              Lưu văn bản
             </Button>
           </>
         }
@@ -588,7 +588,7 @@ export default function DocumentsPage() {
             pendingFiles={pendingFiles}
             onPendingFilesChange={setPendingFiles}
             canEdit={canWrite}
-            title="Tệp văn bản gốc PDF / DOCX có dấu đỏ đính kèm (UC08)"
+            title="Tệp văn bản gốc PDF / DOCX có dấu đỏ đính kèm"
           />
         </form>
       </Modal>
@@ -634,7 +634,7 @@ export default function DocumentsPage() {
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-bold text-heading uppercase">Tệp toàn văn PDF / DOCX đính kèm (UC08)</h4>
+              <h4 className="font-bold text-heading uppercase">Tệp toàn văn PDF / DOCX đính kèm</h4>
               <EvidenceManager
                 refModule="M10"
                 refId={detailItem._id}
@@ -648,7 +648,7 @@ export default function DocumentsPage() {
       <ExcelImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Nhập danh mục Văn bản KHCN từ Excel (UC09)"
+        title="Nhập danh mục Văn bản KHCN từ Excel"
         templateEndpoint="/documents/excel/template"
         previewEndpoint="/documents/excel/preview"
         importEndpoint="/documents/excel/import"

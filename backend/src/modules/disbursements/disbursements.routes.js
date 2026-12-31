@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { BaseRepository } from '../../shared/base/base.repository.js';
 import { requireAuth, requirePermission } from '../../shared/middlewares/auth.middleware.js';
+import { assertProjectEligibleForDisbursement } from '../../shared/services/lifecycle.service.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
 import { ApiError, sendSuccess } from '../../shared/utils/apiResponse.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
@@ -341,6 +342,7 @@ router.post(
     if (!projectDoc) {
       throw new ApiError(404, 'Không tìm thấy hồ sơ đề tài cần lập đơn chi trả.');
     }
+    assertProjectEligibleForDisbursement(projectDoc);
 
     const isStaffOrAdmin =
       req.user.role === ROLES.ADMIN || req.user.role === ROLES.STAFF;
@@ -470,6 +472,7 @@ router.patch(
     const TargetModel = getTargetProjectModel(doc.refModule);
     const projectDoc = await TargetModel.findOne({ _id: doc.projectId, deletedAt: null }).lean();
     if (!projectDoc) throw new ApiError(404, 'Không tìm thấy đề tài gốc của đơn này.');
+    assertProjectEligibleForDisbursement(projectDoc);
 
     // Kiểm tra lại tổng các đơn khác (ngoại trừ chính đơn này) không vượt trần kinh phí đề tài
     const otherRows = await Disbursement.find({
@@ -527,6 +530,7 @@ router.patch(
     const TargetModel = getTargetProjectModel(doc.refModule);
     const projectDoc = await TargetModel.findOne({ _id: doc.projectId, deletedAt: null }).lean();
     if (!projectDoc) throw new ApiError(404, 'Không tìm thấy đề tài gốc.');
+    assertProjectEligibleForDisbursement(projectDoc);
 
     const otherRows = await Disbursement.find({
       deletedAt: null,
