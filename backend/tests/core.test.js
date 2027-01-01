@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { createDbReadinessGuard, shouldFallbackToSpaIndex } from '../src/app.js';
+import { buildDockerMongoCandidateUris } from '../src/config/db.js';
 import {
   attachStaleViteHmrUpgradeBridge,
   buildWebSocketTextFrame,
@@ -653,4 +654,21 @@ test('Chịu lỗi Sập Máy chủ, Gián đoạn CSDL & Cầu nối WebSocket 
   } finally {
     await new Promise((resolve) => testServer.close(resolve));
   }
+
+  // 7. Tự động dò kết nối MongoDB bên trong Docker khi tệp .env vô tình chứa 127.0.0.1 / localhost
+  const dockerCandidates = buildDockerMongoCandidateUris(
+    'mongodb://127.0.0.1:27017/nckh_vhb',
+    true
+  );
+  assert.equal(dockerCandidates[0], 'mongodb://mongodb:27017/nckh_vhb');
+  assert.ok(dockerCandidates.includes('mongodb://vhb-iris-mongodb:27017/nckh_vhb'));
+  assert.ok(dockerCandidates.includes('mongodb://mongo:27017/nckh_vhb'));
+  assert.ok(dockerCandidates.includes('mongodb://host.docker.internal:27017/nckh_vhb'));
+  assert.ok(dockerCandidates.includes('mongodb://172.17.0.1:27017/nckh_vhb'));
+
+  // Khi chạy ngoài máy thật (inDocker = false), giữ nguyên đúng 1 URI cấu hình
+  assert.deepEqual(
+    buildDockerMongoCandidateUris('mongodb://127.0.0.1:27017/nckh_vhb', false),
+    ['mongodb://127.0.0.1:27017/nckh_vhb']
+  );
 });

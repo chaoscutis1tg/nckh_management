@@ -12,6 +12,7 @@ RUN apk add --no-cache tzdata
 WORKDIR /app
 
 ENV NODE_ENV=production \
+    IS_DOCKER_CONTAINER=true \
     PORT=3005 \
     HOST=0.0.0.0 \
     TZ=Asia/Ho_Chi_Minh \
