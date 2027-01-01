@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getDbStatus } from '../../config/db.js';
+import { ensureDbReconnecting, getDbStatus, isDbConnected } from '../../config/db.js';
 import { PERMISSIONS, ROLES } from '../../config/permissions.js';
 import { requireAuth, requirePermission, requireRole } from '../../shared/middlewares/auth.middleware.js';
 import { validate } from '../../shared/middlewares/validate.middleware.js';
@@ -191,6 +191,9 @@ function buildModuleScopedMatches(user, yearOption = parseAcademicYearFilter('AL
 }
 
 router.get('/health', (_req, res) => {
+  if (!isDbConnected()) {
+    ensureDbReconnecting();
+  }
   sendSuccess(res, {
     message: 'API Hệ thống VHB IRIS đang hoạt động',
     data: {

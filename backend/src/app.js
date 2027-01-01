@@ -82,7 +82,9 @@ app.use(
       useDefaults: true,
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: isProd ? ["'self'"] : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        scriptSrc: isProd
+          ? ["'self'", 'https://static.cloudflareinsights.com']
+          : ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://static.cloudflareinsights.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
@@ -97,8 +99,16 @@ app.use(
           'https://onedrive.live.com',
         ],
         connectSrc: isProd
-          ? ["'self'", 'https://api.crossref.org']
-          : ["'self'", 'ws:', 'wss:', 'http:', 'https:', 'https://api.crossref.org'],
+          ? ["'self'", 'https://api.crossref.org', 'https://cloudflareinsights.com']
+          : [
+              "'self'",
+              'ws:',
+              'wss:',
+              'http:',
+              'https:',
+              'https://api.crossref.org',
+              'https://cloudflareinsights.com',
+            ],
         objectSrc: ["'none'"],
         // Tắt upgrade-insecure-requests để truy cập qua HTTP IP mạng LAN (VD: http://192.168.x.x:3005) trên Điện thoại / PC không bị trình duyệt ép sang HTTPS gây ERR_SSL_PROTOCOL_ERROR
         upgradeInsecureRequests: null,

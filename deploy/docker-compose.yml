@@ -20,6 +20,8 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "3005:3005"
     environment:
