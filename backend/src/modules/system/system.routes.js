@@ -1715,6 +1715,7 @@ router.post(
         text: tpl.text,
         html: tpl.html,
         category: 'deadline_reminder',
+        triggerKey: 'deadline_reminder',
       });
       deliveries.push({
         ...result,
@@ -1823,6 +1824,7 @@ router.post(
         text: tpl.text,
         html: tpl.html,
         category: 'disbursement_reminder',
+        triggerKey: 'disbursement_confirm_request',
       });
       deliveries.push({
         ...result,

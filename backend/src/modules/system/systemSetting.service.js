@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { env } from '../../config/env.js';
+import { DEFAULT_EMAIL_TRIGGERS } from './emailTemplates.service.js';
 import { evaluateProposalWindowStatus } from './proposalIntelligence.service.js';
 import { SystemSetting } from './systemSetting.model.js';
 
@@ -46,6 +47,11 @@ const DEFAULT_RUNTIME_SETTINGS = {
   smtpFrom:
     env.smtpFrom ||
     '"VHB IRIS – Phòng QLKH & Xuất bản" <qlkh@vhbiris.io.vn>',
+  emailMasterEnabled: true,
+  emailSignatureTitle: 'Phòng Quản lý Khoa học và Xuất bản',
+  emailFooterNote:
+    'Thư điện tử này được gửi tự động từ Hệ thống Quản lý KH&CN VHB IRIS. Nếu cần hỗ trợ nghiệp vụ, vui lòng liên hệ đầu mối Phòng QLKH&XB.',
+  emailTriggers: { ...DEFAULT_EMAIL_TRIGGERS },
 };
 
 let cachedSettings = null;
@@ -81,6 +87,10 @@ export async function getRuntimeSettings({ forceRefresh = false } = {}) {
     const merged = {
       ...DEFAULT_RUNTIME_SETTINGS,
       ...(doc || {}),
+      emailTriggers: {
+        ...DEFAULT_EMAIL_TRIGGERS,
+        ...(doc?.emailTriggers || {}),
+      },
     };
     if (!String(merged.systemName || '').trim()) {
       merged.systemName = DEFAULT_RUNTIME_SETTINGS.systemName;
@@ -154,6 +164,14 @@ export async function updateRuntimeSettings(patch = {}, actorId = null) {
     nextUpdate.smtpPass = current.smtpPass || '';
   }
 
+  if (nextUpdate.emailTriggers && typeof nextUpdate.emailTriggers === 'object') {
+    nextUpdate.emailTriggers = {
+      ...DEFAULT_EMAIL_TRIGGERS,
+      ...(current.emailTriggers || {}),
+      ...nextUpdate.emailTriggers,
+    };
+  }
+
   if (actorId) {
     nextUpdate.updatedBy = actorId;
   }
@@ -167,6 +185,10 @@ export async function updateRuntimeSettings(patch = {}, actorId = null) {
   cachedSettings = {
     ...DEFAULT_RUNTIME_SETTINGS,
     ...(saved || {}),
+    emailTriggers: {
+      ...DEFAULT_EMAIL_TRIGGERS,
+      ...(saved?.emailTriggers || {}),
+    },
   };
   cachedAt = Date.now();
   return cachedSettings;

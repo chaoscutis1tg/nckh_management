@@ -187,7 +187,38 @@ const systemSettingSchema = new mongoose.Schema(
       trim: true,
       default:
         env.smtpFrom ||
-        '"Phòng QLKH & Xuất bản – ĐH Victoria Hòa Bình" <qlkh@vhb.edu.vn>',
+        '"VHB IRIS – Phòng QLKH & Xuất bản" <qlkh@vhbiris.io.vn>',
+    },
+
+    // 6. Công tắc Thanh trượt Giới hạn Gửi Email Tự động & Tùy biến Chân thư VHB IRIS
+    emailMasterEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    emailSignatureTitle: {
+      type: String,
+      trim: true,
+      default: 'Phòng Quản lý Khoa học và Xuất bản',
+    },
+    emailFooterNote: {
+      type: String,
+      trim: true,
+      default:
+        'Thư điện tử này được gửi tự động từ Hệ thống Quản lý KH&CN VHB IRIS. Nếu cần hỗ trợ nghiệp vụ, vui lòng liên hệ đầu mối Phòng QLKH&XB.',
+    },
+    emailTriggers: {
+      password_reset_otp: { type: Boolean, default: true },
+      account_provisioned: { type: Boolean, default: false },
+      admin_password_reset: { type: Boolean, default: true },
+      proposal_submitted: { type: Boolean, default: true },
+      proposal_faculty_reviewed: { type: Boolean, default: true },
+      proposal_office_approved: { type: Boolean, default: true },
+      project_accepted_certificate: { type: Boolean, default: true },
+      disbursement_review_result: { type: Boolean, default: false },
+      disbursement_confirm_request: { type: Boolean, default: true },
+      disbursement_discrepancy_alert: { type: Boolean, default: true },
+      deadline_reminder: { type: Boolean, default: true },
+      campus_announcement: { type: Boolean, default: true },
     },
 
     updatedBy: {

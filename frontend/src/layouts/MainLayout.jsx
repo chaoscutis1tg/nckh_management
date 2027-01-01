@@ -4,8 +4,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Menu,
   X,
+  ArrowLeft,
+  ArrowRight,
   ChevronsLeft,
   ChevronsRight,
+  Settings2,
+  ShieldCheck,
   Wallet,
   Search,
   Undo2,
@@ -16,7 +20,9 @@ import {
   FileText,
 } from 'lucide-react';
 import {
+  getAdminConsoleGroups,
   getNavigationGroupsForRole,
+  isAdminConsoleRoute,
   resolveNavInfoForRole,
 } from '../config/navigation.js';
 import {
@@ -151,14 +157,26 @@ export default function MainLayout() {
     (counts.teachingMaterials || 0) +
     (counts.ipEventsTotal || 0);
 
+  const isAdminConsole =
+    user?.role === 'admin' && isAdminConsoleRoute(pathname);
+
+  const activeAdminTab = useMemo(() => {
+    if (!isAdminConsole || pathname !== '/he-thong') return '';
+    const params = new URLSearchParams(search || '');
+    return params.get('tab') || 'health';
+  }, [isAdminConsole, pathname, search]);
+
   const roleNavGroups = useMemo(
-    () => getNavigationGroupsForRole(user?.role),
-    [user?.role]
+    () =>
+      isAdminConsole
+        ? getAdminConsoleGroups()
+        : getNavigationGroupsForRole(user?.role),
+    [isAdminConsole, user?.role]
   );
 
   const currentNavInfo = useMemo(
-    () => resolveNavInfoForRole(pathname, user?.role),
-    [pathname, user?.role]
+    () => resolveNavInfoForRole(pathname, user?.role, search),
+    [pathname, user?.role, search]
   );
 
   const headerContextText = useMemo(() => {
@@ -349,22 +367,69 @@ export default function MainLayout() {
           </button>
         </div>
 
-        {/* Danh sách phân hệ theo đúng vai trò đang đăng nhập: Cuộn độc lập bên trong Sidebar */}
+        {/* Danh sách phân hệ theo đúng vai trò đang đăng nhập (hoặc Không gian Điều hành Admin riêng biệt) */}
         {!sidebarCollapsed && user?.role && (
-          <div className="px-3.5 pt-3 pb-0.5 shrink-0 relative z-10">
-            <div className="rounded-xl bg-white/[0.08] border border-white/12 px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 truncate">
-                  {ROLE_LABELS[user.role] || user.role}
-                </span>
-                <span className="text-[10px] font-mono text-indigo-200/85 shrink-0">
-                  {roleNavGroups.reduce((acc, g) => acc + g.items.length, 0)} mục
-                </span>
+          <div className="px-3.5 pt-3 pb-0.5 shrink-0 relative z-10 space-y-2">
+            {isAdminConsole ? (
+              <>
+                <div className="rounded-xl bg-gradient-to-r from-amber-400/18 via-indigo-400/12 to-white/[0.06] border border-amber-300/30 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 truncate inline-flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>ADMIN CONSOLE</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-amber-100/90 shrink-0">
+                      {roleNavGroups.reduce((acc, g) => acc + g.items.length, 0)} mục
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-white/95 truncate mt-0.5">
+                    Vận hành &amp; Điều hành Hệ thống
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    navigate('/');
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/18 text-white text-xs font-semibold transition-all cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <ArrowLeft className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span className="truncate">Về Không gian Nghiệp vụ</span>
+                  </span>
+                </button>
+              </>
+            ) : (
+              <div className="rounded-xl bg-white/[0.08] border border-white/12 px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 truncate">
+                    {ROLE_LABELS[user.role] || user.role}
+                  </span>
+                  <span className="text-[10px] font-mono text-indigo-200/85 shrink-0">
+                    {roleNavGroups.reduce((acc, g) => acc + g.items.length, 0)} mục
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-indigo-100/85 truncate mt-0.5">
+                  {ROLE_WORKSPACE_LABELS[user.role] || 'Không gian NCKH VHB'}
+                </p>
               </div>
-              <p className="text-[11px] font-medium text-indigo-100/85 truncate mt-0.5">
-                {ROLE_WORKSPACE_LABELS[user.role] || 'Không gian NCKH VHB'}
-              </p>
-            </div>
+            )}
+          </div>
+        )}
+
+        {sidebarCollapsed && isAdminConsole && (
+          <div className="hidden lg:flex px-2.5 pt-3 pb-0.5 justify-center shrink-0 relative z-10">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              title="Quay về Không gian Nghiệp vụ NCKH"
+              aria-label="Quay về Không gian Nghiệp vụ NCKH"
+              className="w-10 h-10 rounded-xl bg-white/14 hover:bg-white/22 border border-white/20 text-emerald-300 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4.5 h-4.5" />
+            </button>
           </div>
         )}
 
@@ -399,7 +464,10 @@ export default function MainLayout() {
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const labelText = item.displayTitle || item.title;
-                    const forceMatched = Boolean(item.matchPaths?.includes(pathname));
+                    const isAdminTabItem = Boolean(item.tabKey && item.basePath === '/he-thong');
+                    const forceMatched = isAdminTabItem
+                      ? pathname === '/he-thong' && activeAdminTab === item.tabKey
+                      : Boolean(item.matchPaths?.includes(pathname));
                     return (
                       <li key={item.path}>
                         <NavLink
@@ -410,7 +478,7 @@ export default function MainLayout() {
                           onMouseLeave={() => setHoveredTooltip(null)}
                           aria-label={labelText}
                           className={({ isActive }) => {
-                            const active = isActive || forceMatched;
+                            const active = isAdminTabItem ? forceMatched : isActive || forceMatched;
                             return `group flex items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white ${
                               sidebarCollapsed
                                 ? 'justify-between gap-2 px-3 py-2 lg:justify-center lg:px-0 lg:py-2.5'
@@ -423,7 +491,7 @@ export default function MainLayout() {
                           }}
                         >
                           {({ isActive }) => {
-                            const active = isActive || forceMatched;
+                            const active = isAdminTabItem ? forceMatched : isActive || forceMatched;
                             return (
                             <>
                               <span
@@ -460,8 +528,35 @@ export default function MainLayout() {
           })}
         </nav>
 
-        {/* Chân Sidebar: Pháp lý NĐ 13/2023 & Nút thu gọn / mở rộng trực tiếp */}
-        <div className="border-t border-white/12 px-3 py-2 text-[11px] text-slate-300/85 shrink-0 relative z-10 space-y-1">
+        {/* Chân Sidebar: Nút chuyển sang Không gian Điều hành Admin riêng biệt + Pháp lý NĐ 13/2023 + Nút thu gọn */}
+        <div className="border-t border-white/12 px-3 py-2 text-[11px] text-slate-300/85 shrink-0 relative z-10 space-y-1.5">
+          {user?.role === 'admin' && !isAdminConsole && (
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(false);
+                navigate('/he-thong?tab=health');
+              }}
+              title="Mở Không gian Điều hành & Cài đặt Hệ thống (Sidebar riêng)"
+              aria-label="Mở Không gian Điều hành và Cài đặt Hệ thống"
+              className={`w-full flex items-center rounded-xl py-2 text-xs font-bold bg-gradient-to-r from-amber-400/20 via-indigo-400/15 to-white/10 hover:from-amber-400/30 hover:to-white/18 border border-amber-300/35 text-amber-200 hover:text-white transition-all cursor-pointer shadow-2xs ${
+                sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-2.5'
+              }`}
+            >
+              {sidebarCollapsed ? (
+                <Settings2 className="w-4.5 h-4.5 text-amber-300" aria-hidden="true" />
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Settings2 className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Điều hành &amp; Cài đặt Hệ thống</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-amber-200 shrink-0" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          )}
+
           {!sidebarCollapsed && (
             <button
               type="button"

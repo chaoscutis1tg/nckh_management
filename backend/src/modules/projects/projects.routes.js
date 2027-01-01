@@ -33,6 +33,12 @@ import { maskListForUser } from '../../shared/utils/scopeFilter.js';
 import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Unit } from '../catalogs/unit.model.js';
 import { attachMediaSummaryToRecords } from '../attachments/mediaSummary.service.js';
+import {
+  notifyProjectAcceptedWithCertificate,
+  notifyProposalFacultyReviewed,
+  notifyProposalOfficeApproved,
+  notifyProposalSubmitted,
+} from '../system/emailWorkflowNotifications.js';
 import { syncProjectDisbursementSummary } from '../disbursements/disbursement.service.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
@@ -890,6 +896,8 @@ router.post(
       summary: `${req.user.fullName} gửi đề xuất đề tài trực tuyến "${created.titleVi}" (${created.code}) chờ Trưởng khoa sơ duyệt`,
     });
 
+    notifyProposalSubmitted({ projectDoc: created, isStudentProject: false });
+
     sendSuccess(res, {
       statusCode: 201,
       message: `Đã gửi đề xuất đề tài "${created.code}" thành công! Hồ sơ đang chờ Trưởng khoa sơ duyệt cấp Khoa.`,
@@ -938,6 +946,14 @@ router.patch(
       targetId: doc._id,
       targetCode: doc.code,
       summary: `Trưởng khoa ${isApproved ? 'thông qua sơ duyệt' : 'yêu cầu chỉnh sửa'} đề xuất ${doc.code}`,
+    });
+
+    notifyProposalFacultyReviewed({
+      projectDoc: doc,
+      isStudentProject: false,
+      isApproved,
+      reviewerName: req.user.fullName || req.user.username,
+      comment: doc.proposalWorkflow?.facultyComment || '',
     });
 
     sendSuccess(res, {
@@ -1009,6 +1025,17 @@ router.patch(
       targetId: doc._id,
       targetCode: doc.code,
       summary: `Phòng QLKH&XB ${isApproved ? `phê duyệt chính thức (${approvedBudget.toLocaleString('vi-VN')} đ)` : 'yêu cầu bổ sung'} đề tài ${doc.code}`,
+    });
+
+    notifyProposalOfficeApproved({
+      projectDoc: doc,
+      isStudentProject: false,
+      isApproved,
+      approvedBudget,
+      officialDecisionNo: req.body.officialDecisionNo || '',
+      contractNumber: req.body.contractNumber || '',
+      reviewerName: req.user.fullName || 'Phòng Quản lý Khoa học & Xuất bản',
+      comment: doc.proposalWorkflow?.officeComment || '',
     });
 
     sendSuccess(res, {
@@ -1167,6 +1194,12 @@ router.patch(
       targetCode: updated.code,
       summary: `Cập nhật đề tài/nhiệm vụ KHCN "${updated.titleVi}" (${updated.code})`,
       changes: { before: updated.__beforeSnapshot },
+    });
+
+    notifyProjectAcceptedWithCertificate({
+      previousStatus: currentDoc?.status,
+      updatedDoc: refreshed || updated,
+      isStudentProject: false,
     });
 
     sendSuccess(res, {

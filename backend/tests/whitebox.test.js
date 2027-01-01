@@ -82,6 +82,13 @@ import {
   buildOfficialCertificateMeta,
   parseCertificateSerialLookup,
 } from '../src/shared/utils/certificateSerial.js';
+import {
+  DEFAULT_EMAIL_TRIGGERS,
+  EMAIL_TEMPLATE_CATALOG,
+  EMAIL_TONE_PALETTES,
+  renderVhbIrisEmailTemplate,
+} from '../src/modules/system/emailTemplates.service.js';
+import { isEmailTriggerEnabled } from '../src/modules/system/email.service.js';
 
 // ==================== KIỂM THỬ HỘP TRẮNG (WHITE-BOX TESTING) ====================
 
@@ -970,4 +977,81 @@ test('[White-Box 15] Official Merit Certificate Serial & Registry Number Generat
   const parsedForged = parseCertificateSerialLookup(forgedSerial);
   assert.ok(parsedForged);
   assert.equal(parsedForged.checksumValid, false);
+});
+
+test('[White-Box 16] VHB IRIS Email Design System (13 Mẫu Thư, 4 Tone Màu Ngữ cảnh) & Cơ chế Thanh trượt Bật/Tắt True/False', () => {
+  // 1. Đủ 13 mẫu email phủ kín 4 nhóm nghiệp vụ & 4 bảng màu ngữ cảnh chuẩn Royal Indigo
+  assert.equal(EMAIL_TEMPLATE_CATALOG.length, 13);
+  assert.deepEqual(Object.keys(EMAIL_TONE_PALETTES), ['indigo', 'emerald', 'amber', 'rose']);
+  assert.equal(Object.keys(DEFAULT_EMAIL_TRIGGERS).length, 12);
+
+  // 2. Render kiểm tra toàn bộ 13 mẫu không lỗi, có HTML inline table chuẩn, chứa nhận diện VHB IRIS & chân trang tùy biến
+  const customSettings = {
+    systemName: 'VHB IRIS',
+    universityName: 'Trường Đại học Victoria Hòa Bình',
+    departmentName: 'Phòng Quản lý Khoa học và Xuất bản',
+    publicBaseUrl: 'https://vhbiris.io.vn',
+    contactEmail: 'qlkh@vhb.edu.vn',
+    emailSignatureTitle: 'Hội đồng Khoa học & Đào tạo – VHB IRIS',
+    emailFooterNote: 'Thư điện tử chuẩn hóa từ Cổng VHB IRIS.',
+  };
+
+  for (const tpl of EMAIL_TEMPLATE_CATALOG) {
+    const rendered = renderVhbIrisEmailTemplate(tpl.key, {}, customSettings);
+    assert.ok(rendered.subject.includes('[VHB IRIS'), `Subject mẫu ${tpl.key} phải gắn nhãn [VHB IRIS`);
+    assert.ok(rendered.html.includes('<!DOCTYPE html>'), `HTML mẫu ${tpl.key} phải là tài liệu chuẩn`);
+    assert.ok(rendered.html.includes('Hội đồng Khoa học &amp; Đào tạo – VHB IRIS') || rendered.html.includes('Hội đồng Khoa học'));
+    assert.ok(rendered.html.includes('Thư điện tử chuẩn hóa từ Cổng VHB IRIS.'));
+    assert.ok(rendered.text.length > 20, `Plain-text fallback mẫu ${tpl.key} phải đầy đủ nội dung`);
+    assert.ok(['indigo', 'emerald', 'amber', 'rose'].includes(rendered.tone));
+  }
+
+  // 3. Kiểm tra đổi biến thể (variant) đổi đúng tone màu ngữ cảnh (Ví dụ: Sơ duyệt Khoa Đạt -> emerald, Yêu cầu chỉnh sửa -> amber)
+  const facApproved = renderVhbIrisEmailTemplate(
+    'proposal_faculty_reviewed',
+    { variant: 'approved' },
+    customSettings
+  );
+  assert.equal(facApproved.tone, 'emerald');
+  const facRevision = renderVhbIrisEmailTemplate(
+    'proposal_faculty_reviewed',
+    { variant: 'revision' },
+    customSettings
+  );
+  assert.equal(facRevision.tone, 'amber');
+
+  const overdueReminder = renderVhbIrisEmailTemplate(
+    'deadline_reminder',
+    { variant: 'overdue' },
+    customSettings
+  );
+  assert.equal(overdueReminder.tone, 'rose');
+
+  // 4. Logic Thanh trượt Bật/Tắt True/False giới hạn số lượng Email gửi ra
+  assert.equal(isEmailTriggerEnabled('password_reset_otp', { emailMasterEnabled: true }), true);
+  assert.equal(
+    isEmailTriggerEnabled('account_provisioned', { emailMasterEnabled: true }),
+    false,
+    'Cấp tài khoản mới mặc định TẮT để tránh tốn quota khi cấp phát hàng loạt'
+  );
+  assert.equal(
+    isEmailTriggerEnabled('password_reset_otp', {
+      emailMasterEnabled: true,
+      emailTriggers: { password_reset_otp: false },
+    }),
+    false
+  );
+  assert.equal(
+    isEmailTriggerEnabled('deadline_reminder', {
+      emailMasterEnabled: false,
+      emailTriggers: { deadline_reminder: true },
+    }),
+    false,
+    'Khi Công tắc Email tổng = false thì toàn bộ luồng tự động phải dừng gửi'
+  );
+  assert.equal(
+    isEmailTriggerEnabled('smtp_test', { emailMasterEnabled: false }),
+    true,
+    'Thư kiểm thử kết nối SMTP của Admin luôn được phép chạy khi bấm thủ công'
+  );
 });

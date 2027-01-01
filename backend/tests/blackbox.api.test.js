@@ -2427,3 +2427,107 @@ test('[Black-Box 19] Cấu hình Tên miền Chính thức vhbiris.io.vn, Địn
   assert.equal(validSaveRes.json.data.systemName, 'VHB IRIS');
   assert.equal(validSaveRes.json.data.publicBaseUrl, 'https://vhbiris.io.vn');
 });
+
+test('[Black-Box 20] Trung tâm Email & Mẫu thư VHB IRIS: Xem trước 13 Mẫu thư, Thanh trượt Giới hạn True/False, Gửi thử & Phát Thông báo Toàn trường', async () => {
+  // 1. Phân quyền chặt chẽ: Chuyên viên / Giảng viên không được truy cập Trung tâm Điều phối Email Hệ thống -> 403
+  const forbiddenStaff = await apiCall('/api/system/email-templates', { role: 'staff' });
+  assert.equal(forbiddenStaff.status, 403);
+
+  // 2. Admin lấy danh mục 13 mẫu Email chuẩn hóa kèm trạng thái 12 thanh trượt True/False
+  const catalogRes = await apiCall('/api/system/email-templates', { role: 'admin' });
+  assert.equal(catalogRes.status, 200);
+  assert.equal(catalogRes.json.data.templates.length, 13);
+  assert.equal(typeof catalogRes.json.data.emailMasterEnabled, 'boolean');
+  assert.equal(Object.keys(catalogRes.json.data.emailTriggers).length, 12);
+
+  // 3. Xem trước trực tiếp biến thể mẫu thư (Ví dụ: Đơn duyệt chi bị từ chối -> tone 'rose')
+  const previewRes = await apiCall('/api/system/email-templates/preview', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      templateKey: 'disbursement_review_result',
+      variant: 'rejected',
+    },
+  });
+  assert.equal(previewRes.status, 200);
+  assert.equal(previewRes.json.data.tone, 'rose');
+  assert.match(previewRes.json.data.html, /VHB IRIS/);
+
+  // 4. Tắt thanh trượt 'deadline_reminder' = false -> Gọi API nhắc hạn nghiệm thu sẽ chặn gửi thư để tiết kiệm quota
+  const toggleOffRes = await apiCall('/api/system/email-templates/triggers', {
+    method: 'PATCH',
+    role: 'admin',
+    body: {
+      emailMasterEnabled: true,
+      emailTriggers: {
+        deadline_reminder: false,
+      },
+      emailSignatureTitle: 'Phòng Quản lý Khoa học & Xuất bản – VHB IRIS',
+    },
+  });
+  assert.equal(toggleOffRes.status, 200);
+  assert.equal(toggleOffRes.json.data.emailTriggers.deadline_reminder, false);
+
+  // Ngay cả khi thanh trượt đang TẮT, Admin bấm Gửi thử mẫu thư thủ công (`force: true`) vẫn hoạt động bình thường
+  const sendTestRes = await apiCall('/api/system/email-templates/send-test', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      templateKey: 'deadline_reminder',
+      variant: 'upcoming',
+      to: 'dovankhoa091@gmail.com',
+    },
+  });
+  assert.equal(sendTestRes.status, 200);
+  assert.notEqual(sendTestRes.json.data.status, 'skipped_trigger_off');
+
+  // Khôi phục lại thanh trượt 'deadline_reminder' = true & 'campus_announcement' = true
+  const toggleOnRes = await apiCall('/api/system/email-templates/triggers', {
+    method: 'PATCH',
+    role: 'admin',
+    body: {
+      emailMasterEnabled: true,
+      emailTriggers: {
+        deadline_reminder: true,
+        campus_announcement: true,
+      },
+    },
+  });
+  assert.equal(toggleOnRes.status, 200);
+  assert.equal(toggleOnRes.json.data.emailTriggers.deadline_reminder, true);
+
+  // 5. Trình Soạn & Phát Thông báo Đợt NCKH Toàn trường (kiểm tra đối tượng dryRun trước khi gửi thật)
+  const dryRunBroadcast = await apiCall('/api/system/email-templates/broadcast', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      targetRoles: ['admin', 'lecturer'],
+      tone: 'indigo',
+      badgeText: 'Thông báo Mở cổng NCKH',
+      subjectTitle: 'Thông báo Mở đợt Đăng ký Đề tài NCKH Năm học 2026–2027',
+      windowName: 'Đợt 1 – Năm học 2026–2027',
+      deadlineText: '17:00 ngày 30/09/2026',
+      messageBody: 'Đề nghị Quý Thầy/Cô hoàn tất nộp thuyết minh trực tuyến trên hệ thống VHB IRIS đúng thời hạn.',
+      maxRecipients: 15,
+      dryRun: true,
+    },
+  });
+  assert.equal(dryRunBroadcast.status, 200);
+  assert.equal(dryRunBroadcast.json.data.dryRun, true);
+  assert.ok(dryRunBroadcast.json.data.validEmailCount >= 1);
+
+  const realBroadcast = await apiCall('/api/system/email-templates/broadcast', {
+    method: 'POST',
+    role: 'admin',
+    body: {
+      targetRoles: ['admin'],
+      tone: 'emerald',
+      subjectTitle: 'Thông báo Vận hành Trung tâm Email VHB IRIS',
+      messageBody: 'Hệ thống biểu mẫu Email VHB IRIS đã sẵn sàng phục vụ điều hành.',
+      maxRecipients: 5,
+      dryRun: false,
+    },
+  });
+  assert.equal(realBroadcast.status, 200);
+  assert.ok(realBroadcast.json.data.totalSentOrQueued >= 1);
+});

@@ -13,6 +13,11 @@ import { isUserParticipantOnRecord } from '../../shared/utils/scopeFilter.js';
 import { Unit } from '../catalogs/unit.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
 import {
+  notifyDisbursementDisbursedPhase1,
+  notifyDisbursementDiscrepancy,
+  notifyDisbursementReviewResult,
+} from '../system/emailWorkflowNotifications.js';
+import {
   Disbursement,
   DISBURSEMENT_MODULES,
   DISBURSEMENT_STATUSES,
@@ -445,6 +450,10 @@ router.post(
         : `Lập đơn đề xuất chi trả ${created.installmentLabel} (${amount.toLocaleString('vi-VN')} đ – ${percentOfBudget}%) cho đề tài ${projectDoc.code}`,
     });
 
+    if (canDispatchNow) {
+      notifyDisbursementDisbursedPhase1({ disbursementDoc: created, projectDoc });
+    }
+
     sendSuccess(res, {
       statusCode: 201,
       message: canDispatchNow
@@ -503,6 +512,13 @@ router.patch(
       targetId: doc._id,
       targetCode: doc.requestCode,
       summary: `Phê duyệt đơn chi phí ${doc.requestCode} (${doc.amount.toLocaleString('vi-VN')} đ) của đề tài ${doc.projectCode}`,
+    });
+
+    notifyDisbursementReviewResult({
+      disbursementDoc: doc,
+      projectDoc,
+      decision: 'approved',
+      note: 'Đơn đề nghị chi trả đã được phê duyệt và chờ thực hiện lệnh chuyển khoản.',
     });
 
     sendSuccess(res, {
@@ -574,6 +590,8 @@ router.patch(
       targetCode: doc.requestCode,
       summary: `Phía 1 (QLKH&XB) xác nhận đã giải ngân ${doc.requestCode} (${doc.amount.toLocaleString('vi-VN')} đ) cho đề tài ${doc.projectCode} – chờ ${doc.recipientName} xác nhận nhận tiền`,
     });
+
+    notifyDisbursementDisbursedPhase1({ disbursementDoc: doc, projectDoc });
 
     sendSuccess(res, {
       message: `Đã xác nhận giải ngân Phía 1 (${doc.amount.toLocaleString('vi-VN')} VNĐ). Hệ thống đã chuyển sang chờ ${doc.recipientName} xác nhận đã nhận tiền (Phía 2).`,
@@ -687,6 +705,12 @@ router.patch(
       summary: `${req.user.fullName} gửi phản hồi kiểm tra lại đợt giải ngân ${doc.requestCode}: "${req.body.issueNote}"`,
     });
 
+    notifyDisbursementDiscrepancy({
+      disbursementDoc: doc,
+      reporterName: req.user.fullName || doc.recipientName,
+      issueNote: req.body.issueNote,
+    });
+
     sendSuccess(res, {
       message: 'Đã gửi phản hồi tới Chuyên viên Phòng QLKH&XB để đối soát lại đợt giải ngân.',
       data: doc,
@@ -721,6 +745,15 @@ router.patch(
       targetId: doc._id,
       targetCode: doc.requestCode,
       summary: `Từ chối đơn chi phí ${doc.requestCode} (${doc.projectCode}): ${req.body.rejectionReason}`,
+    });
+
+    const TargetModel = getTargetProjectModel(doc.refModule);
+    const projectDoc = await TargetModel.findOne({ _id: doc.projectId, deletedAt: null }).lean();
+    notifyDisbursementReviewResult({
+      disbursementDoc: doc,
+      projectDoc,
+      decision: 'rejected',
+      note: req.body.rejectionReason,
     });
 
     sendSuccess(res, {

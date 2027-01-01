@@ -59,6 +59,7 @@ import {
   SystemHealthMonitorPanel,
   SystemSettingsPanel,
 } from '../components/SystemSettingsAndHealthPanels.jsx';
+import { EmailTemplateStudioPanel } from '../components/EmailTemplateStudioPanel.jsx';
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -84,7 +85,7 @@ const userFormSchema = z.object({
 
 export default function SystemPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useUrlState('tab', 'users');
+  const [activeTab] = useUrlState('tab', 'health');
 
   // Users state
   const [userKw, setUserKw] = useUrlState('q', '');
@@ -604,14 +605,61 @@ export default function SystemPage() {
     },
   ];
 
+  const sectionHeaderMeta = {
+    health: {
+      title: 'Giám sát Sức khỏe & Tài nguyên Máy chủ',
+      description:
+        'Theo dõi thời gian thực điểm sức khỏe hạ tầng, độ trễ MongoDB, CPU/RAM/V8 Heap, dung lượng đĩa và trạng thái 5 dịch vụ vận hành lõi.',
+    },
+    settings: {
+      title: 'Cấu hình Vận hành Hệ thống (Lưu trực tiếp CSDL)',
+      description:
+        'Điều chỉnh thông báo toàn trường, chế độ bảo trì, đợt nhận hồ sơ đề tài, ngưỡng cảnh báo hạn, lịch sao lưu 00:00 và thông số máy chủ SMTP.',
+    },
+    emails: {
+      title: 'Trung tâm Email, Xem trước 13 Mẫu thư & Thanh trượt Giới hạn',
+      description:
+        'Xem trước trực quan bộ mẫu Email chuẩn tone màu VHB IRIS, gửi thử về Gmail, gạt thanh trượt Bật/Tắt từng nghiệp vụ để giới hạn số lượng thư và phát thông báo.',
+    },
+    users: {
+      title: 'Quản lý Tài khoản, Cấp phát Hàng loạt & Phân quyền 5 Vai trò',
+      description:
+        'Quản trị tài khoản đăng nhập đa định danh, cấp phát tự động từ hồ sơ nhân sự, khóa/thu hồi phiên JWT tức thì và đặt lại mật khẩu.',
+    },
+    audits: {
+      title: 'Nhật ký Hoạt động & Truy vết Kiểm toán Hệ thống',
+      description:
+        'Ghi nhận đầy đủ lịch sử đăng nhập, xét duyệt đề tài, giải ngân kinh phí, thay đổi cấu hình và hoàn tác trên toàn bộ phân hệ.',
+    },
+    storage: {
+      title: 'Quản lý Lưu trữ Dài hạn & Sao lưu Khôi phục CSDL 00:00',
+      description:
+        'Theo dõi dung lượng 16 bảng MongoDB, kho minh chứng vật lý/đám mây, chạy sao lưu Gzip 5 bản xoay vòng và khôi phục thảm họa 1 chạm.',
+    },
+  };
+
+  const activeMeta = sectionHeaderMeta[activeTab] || sectionHeaderMeta.health;
+
   return (
     <div className="space-y-2.5 2xl:space-y-3.5">
       <PageHeader
-        title="Hệ thống: Cấu hình, Sức khỏe, Tài khoản & Sao lưu Dài hạn"
-        description="Cấu hình vận hành trực tiếp trên giao diện, giám sát sức khỏe máy chủ & cơ sở dữ liệu, quản lý phân quyền 5 vai trò, nhật ký hoạt động và sao lưu khôi phục."
+        title={activeMeta.title}
+        description={activeMeta.description}
         actions={
           activeTab === 'users' ? (
             <>
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-subtle border border-border text-xs font-medium text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeDeleted}
+                  onChange={(e) => {
+                    setIncludeDeleted(e.target.checked);
+                    setUserPage(1);
+                  }}
+                  className="rounded border-border text-primary focus:ring-primary"
+                />
+                <span>Hiện cả tài khoản xóa mềm</span>
+              </label>
               <Button
                 variant="secondary"
                 leftIcon={Users}
@@ -661,77 +709,6 @@ export default function SystemPage() {
           ) : null
         }
       />
-
-      {/* Tabs M01 */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5">
-        <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-xl bg-muted gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('users')}
-            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeTab === 'users' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Tài khoản &amp; Phân quyền</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('audits')}
-            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeTab === 'audits' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
-            }`}
-          >
-            <History className="w-4 h-4 shrink-0" />
-            <span>Nhật ký hoạt động</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('storage')}
-            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeTab === 'storage' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
-            }`}
-          >
-            <HardDrive className="w-4 h-4 shrink-0" />
-            <span>Lưu trữ &amp; Sao lưu Dài hạn</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeTab === 'settings' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
-            }`}
-          >
-            <Settings2 className="w-4 h-4 shrink-0" />
-            <span>Cấu hình Hệ thống</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('health')}
-            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeTab === 'health' ? 'bg-card text-heading shadow-xs' : 'text-muted-foreground hover:text-heading'
-            }`}
-          >
-            <Activity className="w-4 h-4 shrink-0" />
-            <span>Sức khỏe Hệ thống</span>
-          </button>
-        </div>
-
-        {activeTab === 'users' && (
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeDeleted}
-              onChange={(e) => {
-                setIncludeDeleted(e.target.checked);
-                setUserPage(1);
-              }}
-              className="rounded border-border text-primary focus:ring-primary"
-            />
-            <span>Hiển thị cả tài khoản đã xóa mềm</span>
-          </label>
-        )}
-      </div>
 
       {activeTab === 'users' ? (
         <>
@@ -1072,6 +1049,8 @@ export default function SystemPage() {
       {activeTab === 'settings' && <SystemSettingsPanel />}
 
       {activeTab === 'health' && <SystemHealthMonitorPanel />}
+
+      {activeTab === 'emails' && <EmailTemplateStudioPanel />}
 
       {/* Modal Thêm / Sửa Tài khoản */}
       <Modal

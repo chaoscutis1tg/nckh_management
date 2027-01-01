@@ -437,6 +437,7 @@ router.post(
     const tpl = buildPasswordResetOtpTemplate({
       recipientName: user.fullName,
       username: user.username,
+      identifierLabel: linkedPerson?.code || '',
       otpCode,
       expiresInMinutes: RESET_OTP_TTL_MINUTES,
     });
@@ -448,6 +449,7 @@ router.post(
       text: tpl.text,
       html: tpl.html,
       category: 'password_reset_otp',
+      triggerKey: 'password_reset_otp',
     });
 
     const maskedEmail = maskEmailAddress(targetEmail);

@@ -24,7 +24,12 @@ import {
   canRoleAccessPath,
   getPrimaryRecordsPathForRole,
 } from '../../frontend/src/config/permissions.js';
-import { getNavigationGroupsForRole } from '../../frontend/src/config/navigation.js';
+import {
+  getAdminConsoleGroups,
+  getNavigationGroupsForRole,
+  isAdminConsoleRoute,
+  resolveNavInfoForRole,
+} from '../../frontend/src/config/navigation.js';
 import { suggestEvaluationGrade } from '../src/shared/utils/grading.js';
 import { normalizeVietnamese } from '../src/shared/utils/vietnamese.js';
 import { formatSuggestedCode } from '../src/shared/utils/codeGenerator.js';
@@ -476,12 +481,24 @@ test('Ma trận Phân quyền & Thanh điều hướng 5 Vai trò – Tách bi�
   const countItems = (role) =>
     getNavigationGroupsForRole(role).reduce((acc, grp) => acc + grp.items.length, 0);
 
-  // Số lượng mục menu trên Sidebar phân hóa rõ rệt theo đúng nghiệp vụ 5 vai trò (đã hợp nhất gọn Đề tài NCKH và ẩn trang kỹ thuật nội bộ)
-  assert.equal(countItems(ROLES.ADMIN), 11);
+  // Số lượng mục menu trên Sidebar Nghiệp vụ phân hóa rõ rệt theo 5 vai trò (đã tách riêng Cài đặt & Điều hành Hệ thống của Admin sang Sidebar Admin Console độc lập)
+  assert.equal(countItems(ROLES.ADMIN), 10);
   assert.equal(countItems(ROLES.STAFF), 10);
   assert.equal(countItems(ROLES.FACULTY_LEADER), 9);
   assert.equal(countItems(ROLES.LECTURER), 8);
   assert.equal(countItems(ROLES.STUDENT), 4);
+
+  // Không gian Điều hành & Cài đặt Hệ thống (Admin Console Sidebar) độc lập hoàn toàn với 3 nhóm / 7 chức năng chuyên biệt
+  const adminConsoleGroups = getAdminConsoleGroups();
+  assert.equal(adminConsoleGroups.length, 3);
+  const adminConsoleItems = adminConsoleGroups.flatMap((grp) => grp.items);
+  assert.equal(adminConsoleItems.length, 7);
+  assert.ok(adminConsoleItems.some((item) => item.path === '/he-thong?tab=emails'));
+  assert.equal(isAdminConsoleRoute('/he-thong'), true);
+  assert.equal(isAdminConsoleRoute('/ui-kit'), true);
+  assert.equal(isAdminConsoleRoute('/de-tai'), false);
+  const emailNavInfo = resolveNavInfoForRole('/he-thong', ROLES.ADMIN, '?tab=emails');
+  assert.equal(emailNavInfo.title, 'Trung tâm Email & Mẫu thư');
 
   // Sinh viên chỉ được vào 4 trang cốt lõi (Tổng quan, NCKH SV, Công bố, Văn bản), chặn M04/M07/M03/M02/M11/UI-Kit
   assert.equal(canRoleAccessPath(ROLES.STUDENT, '/nckh-sinh-vien'), true);

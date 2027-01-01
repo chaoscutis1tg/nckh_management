@@ -1,18 +1,123 @@
 import {
-  LayoutDashboard,
-  FolderKanban,
-  GraduationCap,
-  BookOpenText,
-  LibraryBig,
+  Activity,
   Award,
-  UsersRound,
-  FileText,
+  BookOpenText,
   Calculator,
   Database,
+  FileText,
+  FolderKanban,
+  GraduationCap,
+  HardDrive,
+  History,
+  LayoutDashboard,
+  LibraryBig,
+  Mail,
+  Settings2,
+  Sparkles,
   UserCheck,
-  ShieldCheck,
+  Users,
+  UsersRound,
 } from 'lucide-react';
 import { ROLES, ROUTE_ALLOWED_ROLES, canRoleAccessPath } from './permissions.js';
+
+/**
+ * Thanh điều hướng Sidebar RIÊNG BIỆT dành riêng cho Không gian Điều hành & Vận hành Hệ thống của Admin
+ * (Tách hoàn toàn khỏi Sidebar Nghiệp vụ NCKH để chuyên biệt hóa công tác quản trị hạ tầng, email, tài khoản & sao lưu).
+ */
+export const ADMIN_CONSOLE_NAV_GROUPS = [
+  {
+    id: 'admin_ops',
+    label: 'Vận hành & Điều hành Hệ thống',
+    displayLabel: 'Vận hành & Điều hành',
+    items: [
+      {
+        path: '/he-thong?tab=health',
+        basePath: '/he-thong',
+        tabKey: 'health',
+        title: 'Sức khỏe & Tài nguyên',
+        displayTitle: 'Sức khỏe & Tài nguyên',
+        code: 'OPS',
+        icon: Activity,
+      },
+      {
+        path: '/he-thong?tab=settings',
+        basePath: '/he-thong',
+        tabKey: 'settings',
+        title: 'Cấu hình Vận hành Hệ thống',
+        displayTitle: 'Cấu hình Vận hành',
+        code: 'CFG',
+        icon: Settings2,
+      },
+      {
+        path: '/he-thong?tab=emails',
+        basePath: '/he-thong',
+        tabKey: 'emails',
+        title: 'Trung tâm Email & Mẫu thư',
+        displayTitle: 'Trung tâm Email & Mẫu thư',
+        code: 'MAIL',
+        icon: Mail,
+      },
+    ],
+  },
+  {
+    id: 'admin_security',
+    label: 'Tài khoản & Kiểm soát Bảo mật',
+    displayLabel: 'Tài khoản & Nhật ký',
+    items: [
+      {
+        path: '/he-thong?tab=users',
+        basePath: '/he-thong',
+        tabKey: 'users',
+        title: 'Tài khoản & Phân quyền',
+        displayTitle: 'Tài khoản & Phân quyền',
+        code: 'USR',
+        icon: Users,
+      },
+      {
+        path: '/he-thong?tab=audits',
+        basePath: '/he-thong',
+        tabKey: 'audits',
+        title: 'Nhật ký Hoạt động Hệ thống',
+        displayTitle: 'Nhật ký Hoạt động',
+        code: 'LOG',
+        icon: History,
+      },
+    ],
+  },
+  {
+    id: 'admin_storage',
+    label: 'Lưu trữ Dài hạn & Công cụ',
+    displayLabel: 'Lưu trữ & Công cụ',
+    items: [
+      {
+        path: '/he-thong?tab=storage',
+        basePath: '/he-thong',
+        tabKey: 'storage',
+        title: 'Lưu trữ & Sao lưu 00:00',
+        displayTitle: 'Lưu trữ & Sao lưu 00:00',
+        code: 'BAK',
+        icon: HardDrive,
+      },
+      {
+        path: '/ui-kit',
+        basePath: '/ui-kit',
+        title: 'Thư viện Giao diện & Media',
+        displayTitle: 'Thư viện Giao diện & Media',
+        code: 'KIT',
+        icon: Sparkles,
+      },
+    ],
+  },
+];
+
+export function isAdminConsoleRoute(pathname = '') {
+  const clean = String(pathname || '').split('?')[0];
+  return clean === '/he-thong' || clean.startsWith('/he-thong/') || clean === '/ui-kit';
+}
+
+export function getAdminConsoleGroups() {
+  return ADMIN_CONSOLE_NAV_GROUPS;
+}
 
 export const NAV_GROUPS = [
   {
@@ -151,9 +256,9 @@ export const NAV_GROUPS = [
   },
   {
     id: 'foundation',
-    label: 'Dữ liệu nền & Hệ thống',
+    label: 'Nhân sự & Danh mục nền',
     labelsByRole: {
-      [ROLES.ADMIN]: 'Dữ liệu nền & Hệ thống',
+      [ROLES.ADMIN]: 'Nhân sự & Danh mục chuẩn',
       [ROLES.STAFF]: 'Nhân sự & Danh mục chuẩn',
       [ROLES.FACULTY_LEADER]: 'Đội ngũ Nhân sự Khoa',
     },
@@ -177,13 +282,6 @@ export const NAV_GROUPS = [
         code: 'M02',
         icon: Database,
         roles: ROUTE_ALLOWED_ROLES['/danh-muc'],
-      },
-      {
-        path: '/he-thong',
-        title: 'Tài khoản & Nhật ký',
-        code: 'M01',
-        icon: ShieldCheck,
-        roles: ROUTE_ALLOWED_ROLES['/he-thong'],
       },
     ],
   },
@@ -216,7 +314,35 @@ export function getNavigationGroupsForRole(role) {
 /**
  * Tra cứu tiêu đề Breadcrumb trên Header tương ứng với đường dẫn và vai trò đang đăng nhập.
  */
-export function resolveNavInfoForRole(pathname, role) {
+export function resolveNavInfoForRole(pathname, role, search = '') {
+  if (isAdminConsoleRoute(pathname)) {
+    const params = new URLSearchParams(search || '');
+    const tab = params.get('tab') || 'health';
+    for (const grp of ADMIN_CONSOLE_NAV_GROUPS) {
+      for (const item of grp.items) {
+        if (pathname === '/ui-kit' && item.basePath === '/ui-kit') {
+          return {
+            title: item.displayTitle,
+            code: item.code,
+            groupLabel: 'Trung tâm Điều hành Hệ thống',
+          };
+        }
+        if (pathname === '/he-thong' && item.tabKey === tab) {
+          return {
+            title: item.displayTitle,
+            code: item.code,
+            groupLabel: 'Trung tâm Điều hành Hệ thống',
+          };
+        }
+      }
+    }
+    return {
+      title: 'Trung tâm Điều hành Hệ thống',
+      code: 'OPS',
+      groupLabel: 'Không gian Vận hành Admin',
+    };
+  }
+
   const groups = role ? getNavigationGroupsForRole(role) : NAV_GROUPS;
   if (pathname === '/de-tai' && role && role !== ROLES.STUDENT) {
     const opsGroup = groups.find((g) => g.id === 'operations');

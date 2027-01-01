@@ -32,9 +32,20 @@ import {
 } from './backup.cron.js';
 import {
   getEmailServiceStatusAsync,
+  isEmailTriggerEnabled,
   resetEmailTransporterCache,
-  sendSystemEmail,
+  sendTriggeredTemplateEmail,
 } from './email.service.js';
+import {
+  DEFAULT_EMAIL_TRIGGERS,
+  EMAIL_TEMPLATE_CATALOG,
+  EMAIL_TONE_PALETTES,
+  renderVhbIrisEmailTemplate,
+} from './emailTemplates.service.js';
+import {
+  notifyAccountProvisioned,
+  notifyAdminPasswordReset,
+} from './emailWorkflowNotifications.js';
 import {
   buildFullDatabaseBackupPayload,
   cleanupOrphanUploadFiles,
@@ -46,6 +57,7 @@ import {
 import { ANNOUNCEMENT_VARIANTS } from './systemSetting.model.js';
 import {
   getAdminSettingsView,
+  getRuntimeSettings,
   updateRuntimeSettings,
 } from './systemSetting.service.js';
 
@@ -156,6 +168,14 @@ router.post(
       summary: `Tạo mới tài khoản "${created.username}" (${created.fullName} – vai trò: ${created.role})`,
     });
 
+    notifyAccountProvisioned({
+      email: normalizedEmail,
+      fullName: created.fullName,
+      username: created.username,
+      roleLabel: created.role,
+      temporaryPassword: password,
+    });
+
     const plain = created.toObject();
     delete plain.passwordHash;
 
@@ -253,6 +273,14 @@ router.post(
       targetId: user._id,
       targetCode: user.username,
       summary: `Đặt lại mật khẩu và mở khóa tài khoản "${user.username}"`,
+    });
+
+    notifyAdminPasswordReset({
+      email: user.email,
+      fullName: user.fullName,
+      username: user.username,
+      newPassword: req.body.newPassword,
+      actorName: req.user.fullName || 'Quản trị viên Hệ thống',
     });
 
     sendSuccess(res, { message: 'Đã đặt lại mật khẩu và mở khóa tài khoản.' });
@@ -760,6 +788,25 @@ const updateSystemSettingsSchema = z.object({
   smtpUser: z.string().trim().max(200).optional(),
   smtpPass: z.string().max(300).optional(),
   smtpFrom: z.string().trim().max(240).optional(),
+  emailMasterEnabled: z.boolean().optional(),
+  emailSignatureTitle: z.string().trim().max(200).optional(),
+  emailFooterNote: z.string().trim().max(600).optional(),
+  emailTriggers: z
+    .object({
+      password_reset_otp: z.boolean().optional(),
+      account_provisioned: z.boolean().optional(),
+      admin_password_reset: z.boolean().optional(),
+      proposal_submitted: z.boolean().optional(),
+      proposal_faculty_reviewed: z.boolean().optional(),
+      proposal_office_approved: z.boolean().optional(),
+      project_accepted_certificate: z.boolean().optional(),
+      disbursement_review_result: z.boolean().optional(),
+      disbursement_confirm_request: z.boolean().optional(),
+      disbursement_discrepancy_alert: z.boolean().optional(),
+      deadline_reminder: z.boolean().optional(),
+      campus_announcement: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 router.get(
@@ -821,25 +868,371 @@ router.post(
   requireAuth,
   requirePermission(PERMISSIONS.USERS_MANAGE),
   asyncHandler(async (req, res) => {
-    const targetEmail = String(req.body?.to || '').trim() || 'qlkh@vhb.edu.vn';
-    const result = await sendSystemEmail({
+    const runtimeCfg = await getRuntimeSettings();
+    const targetEmail =
+      String(req.body?.to || '').trim() || runtimeCfg.contactEmail || 'qlkh@vhbiris.io.vn';
+    const result = await sendTriggeredTemplateEmail({
+      triggerKey: 'smtp_test',
+      templateKey: 'smtp_test',
       to: targetEmail,
-      recipientName: req.user.fullName || 'Quản trị viên',
-      subject: '[VHB IRIS] Kiểm tra kết nối dịch vụ Email thông báo hệ thống',
-      text: 'Đây là thư kiểm tra kết nối từ bảng Cấu hình Hệ thống VHB IRIS (https://vhbiris.io.vn).',
-      html: `<div style="font-family:Arial,sans-serif;padding:18px;border:1px solid #CBD5E1;border-radius:12px;">
-        <h3 style="color:#1C2766;margin:0 0 8px;">Kết nối dịch vụ Email VHB IRIS thành công</h3>
-        <p style="margin:0;color:#334155;font-size:13.5px;">Thư kiểm thử được gửi từ bảng <b>Cấu hình Hệ thống VHB IRIS</b> (<code>${env.publicDomain}</code>) lúc ${new Date().toLocaleString('vi-VN')}.</p>
-      </div>`,
-      category: 'test_connection',
+      recipientName: req.user.fullName || 'Quản trị viên Hệ thống',
+      payload: {
+        targetEmail,
+        smtpHost: runtimeCfg.smtpHost
+          ? `${runtimeCfg.smtpHost}:${runtimeCfg.smtpPort || 587}`
+          : 'Simulated Outbox (Chế độ mô phỏng nội bộ)',
+      },
+      force: true,
     });
 
     sendSuccess(res, {
       message:
         result.mode === 'smtp' && result.status === 'sent'
-          ? `Đã gửi thư kiểm thử thành công qua máy chủ SMTP tới ${targetEmail}.`
+          ? `Đã gửi thư kiểm thử chuẩn VHB IRIS thành công qua máy chủ SMTP tới ${targetEmail}.`
           : `Đã kiểm thử dịch vụ thông báo (${result.mode === 'smtp' ? 'chuyển sang hộp thư dự phòng' : 'Chế độ Hộp thư Mô phỏng An toàn'}) tới ${targetEmail}.`,
       data: result,
+    });
+  })
+);
+
+// ==================== TRUNG TÂM MẪU EMAIL, THANH TRƯỢT GIỚI HẠN & PHÁT THÔNG BÁO ====================
+
+const VALID_TEMPLATE_KEYS = new Set(EMAIL_TEMPLATE_CATALOG.map((t) => t.key));
+
+router.get(
+  '/email-templates',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  asyncHandler(async (_req, res) => {
+    const runtimeCfg = await getRuntimeSettings({ forceRefresh: true });
+    const emailStatus = await getEmailServiceStatusAsync();
+    const triggers = {
+      ...DEFAULT_EMAIL_TRIGGERS,
+      ...(runtimeCfg.emailTriggers || {}),
+    };
+
+    const templates = EMAIL_TEMPLATE_CATALOG.map((tpl) => {
+      const defaultVariant = tpl.variants?.[0]?.value || '';
+      const rendered = renderVhbIrisEmailTemplate(
+        tpl.key,
+        defaultVariant ? { variant: defaultVariant } : {},
+        runtimeCfg
+      );
+      return {
+        ...tpl,
+        enabled: tpl.triggerable ? Boolean(triggers[tpl.key]) : true,
+        effectiveActive: tpl.triggerable
+          ? Boolean(runtimeCfg.emailMasterEnabled !== false && triggers[tpl.key])
+          : true,
+        defaultVariant,
+        preview: {
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+          tone: rendered.tone,
+        },
+      };
+    });
+
+    sendSuccess(res, {
+      data: {
+        emailMasterEnabled: runtimeCfg.emailMasterEnabled !== false,
+        emailSignatureTitle:
+          runtimeCfg.emailSignatureTitle || 'Phòng Quản lý Khoa học và Xuất bản',
+        emailFooterNote: runtimeCfg.emailFooterNote || '',
+        contactEmail: runtimeCfg.contactEmail || '',
+        contactPhone: runtimeCfg.contactPhone || '',
+        publicBaseUrl: runtimeCfg.publicBaseUrl || 'https://vhbiris.io.vn',
+        emailTriggers: triggers,
+        tones: Object.values(EMAIL_TONE_PALETTES),
+        templates,
+        emailStatus,
+      },
+    });
+  })
+);
+
+const previewEmailBodySchema = z.object({
+  templateKey: z.string().trim(),
+  variant: z.string().trim().optional().default(''),
+  customPayload: z.record(z.string(), z.any()).optional().default({}),
+});
+
+router.post(
+  '/email-templates/preview',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: previewEmailBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { templateKey, variant, customPayload } = req.body;
+    if (!VALID_TEMPLATE_KEYS.has(templateKey)) {
+      throw new ApiError(400, `Mẫu email "${templateKey}" không tồn tại.`);
+    }
+    const runtimeCfg = await getRuntimeSettings();
+    const rendered = renderVhbIrisEmailTemplate(
+      templateKey,
+      { ...customPayload, ...(variant ? { variant } : {}) },
+      runtimeCfg
+    );
+    sendSuccess(res, { data: rendered });
+  })
+);
+
+const updateEmailTriggersBodySchema = z.object({
+  emailMasterEnabled: z.boolean().optional(),
+  emailSignatureTitle: z.string().trim().max(200).optional(),
+  emailFooterNote: z.string().trim().max(600).optional(),
+  emailTriggers: z
+    .object({
+      password_reset_otp: z.boolean().optional(),
+      account_provisioned: z.boolean().optional(),
+      admin_password_reset: z.boolean().optional(),
+      proposal_submitted: z.boolean().optional(),
+      proposal_faculty_reviewed: z.boolean().optional(),
+      proposal_office_approved: z.boolean().optional(),
+      project_accepted_certificate: z.boolean().optional(),
+      disbursement_review_result: z.boolean().optional(),
+      disbursement_confirm_request: z.boolean().optional(),
+      disbursement_discrepancy_alert: z.boolean().optional(),
+      deadline_reminder: z.boolean().optional(),
+      campus_announcement: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+router.patch(
+  '/email-templates/triggers',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: updateEmailTriggersBodySchema }),
+  asyncHandler(async (req, res) => {
+    const updated = await updateRuntimeSettings(req.body, req.user.sub);
+    const activeCount = Object.values(updated.emailTriggers || {}).filter(Boolean).length;
+
+    await recordAudit(req, {
+      action: 'UPDATE_SYSTEM_SETTINGS',
+      module: 'M01',
+      targetCode: 'EMAIL_TRIGGERS',
+      summary: `${req.user.fullName} cập nhật Thanh trượt điều phối Email tự động (Trạng thái tổng: ${updated.emailMasterEnabled !== false ? 'BẬT' : 'TẮT'} · Đang bật ${activeCount}/12 luồng gửi)`,
+      changes: {
+        emailMasterEnabled: updated.emailMasterEnabled !== false,
+        emailTriggers: updated.emailTriggers,
+      },
+    });
+
+    sendSuccess(res, {
+      message: `Đã lưu cấu hình Thanh trượt điều phối Email (Đang bật ${
+        updated.emailMasterEnabled !== false ? activeCount : 0
+      }/12 luồng tự động).`,
+      data: {
+        emailMasterEnabled: updated.emailMasterEnabled !== false,
+        emailSignatureTitle: updated.emailSignatureTitle,
+        emailFooterNote: updated.emailFooterNote,
+        emailTriggers: updated.emailTriggers,
+      },
+    });
+  })
+);
+
+const sendTemplateTestBodySchema = z.object({
+  templateKey: z.string().trim(),
+  variant: z.string().trim().optional().default(''),
+  to: z.string().trim().email('Vui lòng nhập đúng định dạng địa chỉ Email nhận thư thử nghiệm'),
+});
+
+router.post(
+  '/email-templates/send-test',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: sendTemplateTestBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { templateKey, variant, to } = req.body;
+    if (!VALID_TEMPLATE_KEYS.has(templateKey)) {
+      throw new ApiError(400, `Mẫu email "${templateKey}" không tồn tại.`);
+    }
+    const tplMeta = EMAIL_TEMPLATE_CATALOG.find((t) => t.key === templateKey);
+    const runtimeCfg = await getRuntimeSettings();
+    const result = await sendTriggeredTemplateEmail({
+      triggerKey: templateKey,
+      templateKey,
+      to,
+      recipientName: req.user.fullName || 'Quản trị viên Hệ thống',
+      payload: {
+        ...(variant ? { variant } : {}),
+        ...(templateKey === 'smtp_test'
+          ? {
+              targetEmail: to,
+              smtpHost: runtimeCfg.smtpHost
+                ? `${runtimeCfg.smtpHost}:${runtimeCfg.smtpPort || 587}`
+                : 'Simulated Outbox',
+            }
+          : {}),
+      },
+      force: true,
+    });
+
+    await recordAudit(req, {
+      action: 'SEND_EMAIL_REMINDER',
+      module: 'M01',
+      targetCode: templateKey.toUpperCase(),
+      summary: `${req.user.fullName} gửi thử mẫu Email "${tplMeta?.title || templateKey}" tới ${to} (${result.mode})`,
+    });
+
+    sendSuccess(res, {
+      message:
+        result.mode === 'smtp' && result.status === 'sent'
+          ? `Đã gửi mẫu "${tplMeta?.title || templateKey}" thành công về hộp thư ${to}!`
+          : `Đã gửi thử mẫu "${tplMeta?.title || templateKey}" tới ${to} ở chế độ ${
+              result.mode === 'smtp' ? 'dự phòng Outbox (kiểm tra lại thông số SMTP)' : 'Hộp thư Mô phỏng Nội bộ'
+            }.`,
+      data: result,
+    });
+  })
+);
+
+const broadcastEmailBodySchema = z.object({
+  targetRoles: z
+    .array(z.enum([ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY_LEADER, ROLES.LECTURER, ROLES.STUDENT]))
+    .min(1, 'Vui lòng chọn ít nhất 01 nhóm vai trò nhận thông báo'),
+  unitId: z.string().trim().optional().default(''),
+  tone: z.enum(['indigo', 'emerald', 'amber', 'rose']).optional().default('indigo'),
+  badgeText: z.string().trim().max(100).optional().default('Thông báo Điều hành KH&CN'),
+  subjectTitle: z.string().trim().min(5, 'Tiêu đề thông báo tối thiểu 5 ký tự').max(220),
+  windowName: z.string().trim().max(200).optional().default(''),
+  deadlineText: z.string().trim().max(120).optional().default(''),
+  messageBody: z.string().trim().min(10, 'Nội dung thông báo tối thiểu 10 ký tự').max(3000),
+  ctaLabel: z.string().trim().max(100).optional().default('Truy cập Cổng VHB IRIS'),
+  ctaPath: z.string().trim().max(160).optional().default('/de-tai'),
+  maxRecipients: z.coerce.number().int().min(1).max(300).optional().default(100),
+  dryRun: z.boolean().optional().default(false),
+});
+
+router.post(
+  '/email-templates/broadcast',
+  requireAuth,
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  validate({ body: broadcastEmailBodySchema }),
+  asyncHandler(async (req, res) => {
+    const {
+      targetRoles,
+      unitId,
+      tone,
+      badgeText,
+      subjectTitle,
+      windowName,
+      deadlineText,
+      messageBody,
+      ctaLabel,
+      ctaPath,
+      maxRecipients,
+      dryRun,
+    } = req.body;
+
+    const runtimeCfg = await getRuntimeSettings();
+    if (!dryRun && !isEmailTriggerEnabled('campus_announcement', runtimeCfg)) {
+      throw new ApiError(
+        409,
+        'Công tắc gửi "Thông báo Đợt Đăng ký NCKH / Công văn Toàn trường" hoặc Công tắc Email tổng hiện đang TẮT. Vui lòng bật thanh trượt trước khi phát thông báo.'
+      );
+    }
+
+    const userFilter = {
+      deletedAt: null,
+      isActive: { $ne: false },
+      role: { $in: targetRoles },
+    };
+    if (unitId && mongoose.Types.ObjectId.isValid(unitId)) {
+      userFilter.unitId = new mongoose.Types.ObjectId(unitId);
+    }
+
+    const matchedUsers = await User.find(userFilter)
+      .populate('personId', 'email fullName code')
+      .populate('unitId', 'code name')
+      .select('username fullName email role unitId personId')
+      .sort({ role: 1, fullName: 1 })
+      .lean();
+
+    const seenEmails = new Set();
+    const recipients = [];
+    for (const u of matchedUsers) {
+      const addr = String(u.email || u.personId?.email || '')
+        .trim()
+        .toLowerCase();
+      if (!addr || !addr.includes('@') || seenEmails.has(addr)) continue;
+      seenEmails.add(addr);
+      recipients.push({
+        email: addr,
+        fullName: u.fullName || u.personId?.fullName || u.username,
+        role: u.role,
+        unitName: u.unitId?.name || '',
+      });
+    }
+
+    const cappedRecipients = recipients.slice(0, maxRecipients);
+
+    if (dryRun) {
+      return sendSuccess(res, {
+        message: `Xem trước đối tượng nhận: Có ${recipients.length} tài khoản hợp lệ có địa chỉ Email (giới hạn gửi 1 đợt tối đa ${maxRecipients} thư).`,
+        data: {
+          dryRun: true,
+          totalMatchedAccounts: matchedUsers.length,
+          validEmailCount: recipients.length,
+          willSendCount: cappedRecipients.length,
+          sampleRecipients: cappedRecipients.slice(0, 10),
+        },
+      });
+    }
+
+    if (cappedRecipients.length === 0) {
+      throw new ApiError(
+        400,
+        'Không tìm thấy tài khoản nào có địa chỉ Email hợp lệ trong phạm vi Vai trò / Đơn vị đã chọn.'
+      );
+    }
+
+    let sentCount = 0;
+    let simulatedCount = 0;
+    for (const rec of cappedRecipients) {
+      const r = await sendTriggeredTemplateEmail({
+        triggerKey: 'campus_announcement',
+        templateKey: 'campus_announcement',
+        to: rec.email,
+        recipientName: rec.fullName,
+        payload: {
+          tone,
+          badgeText,
+          subjectTitle,
+          windowName,
+          deadlineText,
+          messageBody,
+          ctaLabel,
+          ctaPath,
+          scopeLabel: rec.unitName || 'Toàn trường',
+        },
+      });
+      if (r.status === 'sent') sentCount += 1;
+      else if (r.status === 'queued_outbox' || r.status === 'smtp_fallback_outbox') {
+        simulatedCount += 1;
+      }
+    }
+
+    await recordAudit(req, {
+      action: 'SEND_EMAIL_REMINDER',
+      module: 'M01',
+      targetCode: 'EMAIL-CAMPUS-BROADCAST',
+      summary: `${req.user.fullName} phát thông báo Email "${subjectTitle}" tới ${cappedRecipients.length} người nhận`,
+    });
+
+    return sendSuccess(res, {
+      message:
+        sentCount > 0
+          ? `Đã phát thành công ${sentCount}/${cappedRecipients.length} email thông báo "${subjectTitle}" qua máy chủ SMTP!`
+          : `Đã xử lý ${cappedRecipients.length} email thông báo "${subjectTitle}" (Chế độ Hộp thư Mô phỏng: ${simulatedCount} thư).`,
+      data: {
+        totalSentOrQueued: cappedRecipients.length,
+        sentSmtpCount: sentCount,
+        simulatedCount,
+      },
     });
   })
 );

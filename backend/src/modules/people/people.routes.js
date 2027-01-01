@@ -24,6 +24,10 @@ import { normalizeVietnamese } from '../../shared/utils/vietnamese.js';
 import { Catalog } from '../catalogs/catalog.model.js';
 import { Unit } from '../catalogs/unit.model.js';
 import { recordAudit } from '../system/auditLog.service.js';
+import {
+  notifyAccountProvisioned,
+  notifyAdminPasswordReset,
+} from '../system/emailWorkflowNotifications.js';
 import { User } from '../system/user.model.js';
 import { Project } from '../projects/project.model.js';
 import { StudentProject } from '../student-projects/studentProject.model.js';
@@ -931,6 +935,15 @@ router.post(
         summary: `${req.user.fullName} đặt lại mật khẩu & mở khóa tài khoản đăng nhập (${linkedUser.username}) cho ${personLabel} ${person.fullName} (${person.code})`,
       });
 
+      notifyAdminPasswordReset({
+        email: linkedUser.email || person.email || '',
+        fullName: person.fullName,
+        username: linkedUser.username,
+        personCode: person.code,
+        newPassword: req.body.newPassword,
+        actorName: req.user.fullName || 'Phòng Quản lý Khoa học & Xuất bản',
+      });
+
       return sendSuccess(res, {
         message: `Đã đặt lại mật khẩu mới cho ${personLabel} "${person.fullName}" (${person.code}). Người dùng có thể đăng nhập ngay bằng Mã số hoặc Email.`,
         data: {
@@ -982,6 +995,16 @@ router.post(
       targetId: createdUser._id,
       targetCode: person.code,
       summary: `${req.user.fullName} kích hoạt tài khoản (${createdUser.username}) và cấp mật khẩu mới cho ${personLabel} ${person.fullName} (${person.code})`,
+    });
+
+    notifyAccountProvisioned({
+      email: createdUser.email || person.email || '',
+      fullName: person.fullName,
+      username: createdUser.username,
+      personCode: person.code,
+      roleLabel: personLabel,
+      unitName: person.unitId?.name || '',
+      temporaryPassword: req.body.newPassword,
     });
 
     return sendSuccess(res, {

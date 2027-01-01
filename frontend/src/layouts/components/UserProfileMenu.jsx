@@ -3,8 +3,10 @@ import {
   ChevronDown,
   KeyRound,
   LogOut,
+  Mail,
   Monitor,
   Moon,
+  Settings2,
   Sparkles,
   Sun,
   User,
@@ -233,8 +235,55 @@ export function UserProfileMenu({
             </div>
           </div>
 
-          {/* Danh sách Tiện ích Cá nhân (Gọn sạch: Trang cá nhân, Đổi mật khẩu, Phiên & Thiết bị) */}
+          {/* Danh sách Tiện ích Cá nhân (Gọn sạch: Trang cá nhân, Đổi mật khẩu, Phiên & Thiết bị + Không gian Điều hành cho Admin) */}
           <div className="p-2 space-y-0.5">
+            {user.role === 'admin' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigate('/he-thong?tab=health');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl hover:bg-amber-500/10 dark:hover:bg-amber-400/12 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 border border-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/25 flex items-center justify-center shrink-0">
+                    <Settings2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-bold text-heading dark:text-white">
+                      Điều hành &amp; Cài đặt Hệ thống
+                    </p>
+                    <p className="text-[11px] text-muted-foreground dark:text-slate-400 truncate">
+                      Mở Không gian Vận hành riêng (Sức khỏe, Cấu hình, Sao lưu)
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigate('/he-thong?tab=emails');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl hover:bg-indigo-500/10 dark:hover:bg-indigo-400/12 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-700 border border-emerald-500/25 dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/25 flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-bold text-heading dark:text-white">
+                      Trung tâm Email &amp; Xem trước Mẫu thư
+                    </p>
+                    <p className="text-[11px] text-muted-foreground dark:text-slate-400 truncate">
+                      Xem 13 mẫu Email VHB IRIS &amp; thanh trượt giới hạn gửi
+                    </p>
+                  </div>
+                </button>
+              </>
+            )}
             <button
               type="button"
               role="menuitem"

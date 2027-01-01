@@ -33,4 +33,11 @@ export const systemAdminApi = {
   updateSystemSettings: (payload) => httpClient.put('/system/settings', payload),
   sendTestSystemEmail: (to) => httpClient.post('/system/settings/test-email', { to }),
   getHealthMonitor: () => httpClient.get('/system/health-monitor'),
+  getEmailTemplatesOverview: () => httpClient.get('/system/email-templates'),
+  previewEmailTemplate: (payload) => httpClient.post('/system/email-templates/preview', payload),
+  updateEmailTriggers: (payload) => httpClient.patch('/system/email-templates/triggers', payload),
+  sendTemplateTestEmail: (payload) =>
+    httpClient.post('/system/email-templates/send-test', payload),
+  broadcastCampusEmail: (payload) =>
+    httpClient.post('/system/email-templates/broadcast', payload),
 };
